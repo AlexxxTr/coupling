@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "lint": "cd web && bunx svelte-kit sync && cd .. && eslint --max-warnings 0 .",
+    "lint": "cd web && bunx --no-install svelte-kit sync && cd .. && eslint --max-warnings 0 .",
     "lint:fix": "bun run lint --fix"
   },
   "devDependencies": {
@@ -16,7 +16,7 @@
     "typescript": "^6.0.3",
     "typescript-eslint": "^8.79.0"
   },
-  "//overrides": "eslint-config-airbnb-extended 3.3.0 asks for ESLint 9, which is no longer supported. Every rule we use was checked on ESLint 10. Remove this when the package accepts 10.",
+  "//overrides": "eslint-config-airbnb-extended 3.3.0 asks for ESLint 9, which is no longer supported. With ESLint 10, our rules ran on the whole codebase without a crash. Remove this when the package accepts 10.",
   "overrides": {
     "eslint": "^10.17.0"
   }

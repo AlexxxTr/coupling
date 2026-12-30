@@ -6,6 +6,21 @@ import tseslint from 'typescript-eslint';
 
 const withTypes = ['**/*.ts', '**/*.svelte'];
 
+/** Statements that take several lines. */
+const severalLines = [
+  'multiline-block-like',
+  'multiline-const',
+  'multiline-let',
+  'multiline-expression',
+  'multiline-export',
+  'multiline-type',
+  'interface',
+  'class',
+  'function',
+];
+
+const shortDeclaration = ['singleline-const', 'singleline-let'];
+
 /** The Airbnb package only knows .js and .ts files. The scripts in .svelte files are TypeScript. */
 const forSvelteToo = (block) => (block.files?.includes('**/*.ts')
   ? { ...block, files: [...block.files, '**/*.svelte'] }
@@ -46,6 +61,27 @@ export default defineConfig(
       // Also Airbnb's own options. The package's extra one wants "." where we need "./index.ts".
       'import-x/no-useless-path-segments': ['error', { commonjs: true }],
 
+      // A name says what the value is. x, y, w and h are the map engine's own names (see the plan's
+      // "Shared contracts"), i is a plain index, and _ is a parameter that isn't used.
+      'id-length': ['error', {
+        min: 2,
+        properties: 'always',
+        exceptions: ['x', 'y', 'w', 'h', 'i', '_'],
+      }],
+
+      // Blank lines between the steps: around everything that takes several lines, and before a
+      // `return` unless it belongs to the short line above it. In a .svelte file the rule doesn't
+      // see the top level of the script, only what is inside functions.
+      '@stylistic/padding-line-between-statements': [
+        'error',
+        { blankLine: 'always', prev: severalLines, next: '*' },
+        { blankLine: 'always', prev: '*', next: severalLines },
+        { blankLine: 'any', prev: shortDeclaration, next: 'multiline-block-like' },
+        { blankLine: 'always', prev: '*', next: 'return' },
+        { blankLine: 'any', prev: [...shortDeclaration, 'if'], next: 'return' },
+        { blankLine: 'always', prev: severalLines, next: 'return' },
+      ],
+
       // Airbnb's rules for Node. Their successors are in eslint-plugin-n.
       'n/global-require': 'error',
       'n/no-new-require': 'error',
@@ -59,6 +95,15 @@ export default defineConfig(
       // The same rule under two names: the first one is deprecated.
       '@typescript-eslint/no-loop-func': 'off',
       'no-loop-func': 'error',
+
+      // Airbnb's own options, and one of the package that Airbnb doesn't have: `_` is the usual
+      // name for a parameter that is only there to reach the next one.
+      '@typescript-eslint/no-unused-vars': ['error', {
+        vars: 'all',
+        args: 'after-used',
+        ignoreRestSiblings: true,
+        argsIgnorePattern: '^_',
+      }],
 
       // The package leaves this one to TypeScript, but there it is only a hint in the editor.
       'no-unreachable': 'error',
@@ -85,6 +130,9 @@ export default defineConfig(
 
       // Svelte's rules switch this off for `list = list`, which runes have made useless.
       'no-self-assign': ['error', { props: true }],
+
+      // The compiler's own warnings, such as those about deprecated syntax.
+      'svelte/valid-compile': 'error',
 
       // Our links come from functions in links.ts, where this rule can't look. The site has no
       // base path, which is what resolve() is for.
