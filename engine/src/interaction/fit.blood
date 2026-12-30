@@ -18,9 +18,9 @@ pub fn fit_stations(map: engine.map.Map, stations: [u32], w: f64, h: f64, paddin
     if w <= 0.0 || h <= 0.0 || stations.is_empty() { return .None }
 
     let places: Vec<engine.geometry.Point> = Vec.with_capacity(stations.len())
-    for station in stations {
-        if station.to_u64() >= map.stations.len() { return .None }
-        places.push(map.stations[station.to_u64()].place)
+    for station_number in stations {
+        if station_number.to_u64() >= map.stations.len() { return .None }
+        places.push(map.stations[station_number.to_u64()].place)
     }
 
     let bounds = engine.geometry.Bounds.around(places)

@@ -2,23 +2,28 @@ namespace engine.interaction
 
 /// Fits the stations on the map in this file.
 priv fn fitted(file: [u32], stations: [u32], w: f64, h: f64, padding: f64) -> Camera fails { engine.map.InvalidFile } {
-    let opened = engine.testing.engine_of(file)?
-    let found = fit_stations(opened.map, stations, w, h, padding)
-    assert found.is_some()
-    found ?? Camera { cx: 0.0, cy: 0.0, zoom: 0.0 }
+    let map_engine = engine.testing.engine_of(file)?
+    let camera = fit_stations(map_engine.map, stations, w, h, padding)
+    assert camera.is_some()
+    camera ?? Camera { cx: 0.0, cy: 0.0, zoom: 0.0 }
 }
 
-priv fn is_same(a: Camera, b: Camera) -> bool { a.cx == b.cx && a.cy == b.cy && a.zoom == b.zoom }
+priv fn is_same(camera: Camera, other: Camera) -> bool {
+    camera.cx == other.cx && camera.cy == other.cy && camera.zoom == other.zoom
+}
 
 /// How far the outermost of the tiny map's stations is from the nearest side of the view.
 priv fn smallest_margin(camera: Camera, stations: [u32], w: f64, h: f64) -> f64 {
-    let shown = engine.geometry.View.from_centre(camera.cx, camera.cy, camera.zoom, w, h)
-    let .Some(view) = shown else { assert false; return 0.0 }
+    let possible_view = engine.geometry.View.from_centre(camera.cx, camera.cy, camera.zoom, w, h)
+    let .Some(view) = possible_view else {
+        assert false
+        return 0.0
+    }
     let smallest = std.f64.INFINITY
 
-    for station in stations {
+    for station_number in stations {
         // The tiny map's stations are 0.1 degree apart.
-        let place = engine.geometry.Point.from_degrees(4.0 + station.to_f64() * 0.1, 50.0001)
+        let place = engine.geometry.Point.from_degrees(4.0 + station_number.to_f64() * 0.1, 50.0001)
         for margin in [view.x(place), w - view.x(place), view.y(place), h - view.y(place)] {
             smallest = std.f64.min(smallest, margin)
         }
@@ -38,8 +43,11 @@ test "fit uses the height when that is the tighter side" {
     engine.testing.set_float(mut file, engine.testing.station_at(1) + engine.testing.LATITUDE, 50.2)
 
     let camera = fitted(file, [0u32, 1], 800.0, 300.0, 40.0)?
-    let shown = engine.geometry.View.from_centre(camera.cx, camera.cy, camera.zoom, 800.0, 300.0)
-    let .Some(view) = shown else { assert false; return }
+    let possible_view = engine.geometry.View.from_centre(camera.cx, camera.cy, camera.zoom, 800.0, 300.0)
+    let .Some(view) = possible_view else {
+        assert false
+        return
+    }
 
     assert engine.testing.is_close(view.y(engine.testing.station_a()), 260.0, 0.1)
     assert engine.testing.is_close(view.y(engine.geometry.Point.from_degrees(4.1, 50.2)), 40.0, 0.1)

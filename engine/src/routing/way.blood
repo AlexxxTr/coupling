@@ -5,12 +5,12 @@ pub struct Way { pub hops: Vec<Hop>, pub gap: Option<Gap> }
 
 /// An edge on a route. `forward` when it's travelled from its `from` node to its `to` node.
 @derive(Copy)
-pub struct Hop { pub edge: u32, pub forward: bool }
+pub struct Hop { pub edge_number: u32, pub forward: bool }
 
-/// The part of a way without tracks, from place to place. It comes before all hops or after them,
-/// never halfway.
+/// The part of a way without tracks, from place to place (see graph.blood). It comes before all hops
+/// or after them, never halfway.
 @derive(Copy)
-pub struct Gap { pub from: u32, pub to: u32, pub comes_first: bool }
+pub struct Gap { pub from_place: u32, pub to_place: u32, pub comes_first: bool }
 
 /// Finds the best way between two stations. One off the map is reached over the tracks up to where
 /// they stop leading closer to it.
@@ -19,31 +19,33 @@ pub fn Search.find_way(
     map: engine.map.Map,
     graph: Graph,
     allow_restricted: bool,
-    from: u32,
-    to: u32,
+    from_station: u32,
+    to_station: u32,
 ) -> Way {
-    let start = station_place(map, from)
-    let end = station_place(map, to)
-    let is_from_on_map = map.stations[from.to_u64()].is_on_map()
-    let is_to_on_map = map.stations[to.to_u64()].is_on_map()
+    let start_place = station_place(map, from_station)
+    let end_place = station_place(map, to_station)
+    let origin = map.stations[from_station.to_u64()]
+    let destination = map.stations[to_station.to_u64()]
 
-    if is_from_on_map && is_to_on_map {
-        if find_path(mut search, map, graph, allow_restricted, from, to) is .Some(hops) {
-            return Way { hops, gap: .None }
+    if origin.is_on_map() && destination.is_on_map() {
+        let path = find_path(mut search, map, graph, allow_restricted, from_station, to_station)
+        if path is .Some(hops) { return Way { hops, gap: .None } }
+    } else if origin.is_on_map() {
+        let way_out = find_way_out(mut search, map, graph, allow_restricted, from_station, destination.place)
+        if way_out is .Some((exit_node, hops)) {
+            let gap = Gap { from_place: exit_node, to_place: end_place, comes_first: false }
+            return Way { hops, gap: .Some(gap) }
         }
-    } else if is_from_on_map {
-        let destination = map.stations[to.to_u64()].place
-        if find_way_out(mut search, map, graph, allow_restricted, from, destination) is .Some((exit, hops)) {
-            return Way { hops, gap: .Some(Gap { from: exit, to: end, comes_first: false }) }
-        }
-    } else if is_to_on_map {
-        let origin = map.stations[from.to_u64()].place
-        if find_way_out(mut search, map, graph, allow_restricted, to, origin) is .Some((entry, hops)) {
-            return Way { hops: turned_round(move hops), gap: .Some(Gap { from: start, to: entry, comes_first: true }) }
+    } else if destination.is_on_map() {
+        // The way in is the way out of a train that goes back.
+        let way_back = find_way_out(mut search, map, graph, allow_restricted, to_station, origin.place)
+        if way_back is .Some((entry_node, hops)) {
+            let gap = Gap { from_place: start_place, to_place: entry_node, comes_first: true }
+            return Way { hops: turned_round(move hops), gap: .Some(gap) }
         }
     }
 
-    Way { hops: [], gap: .Some(Gap { from: start, to: end, comes_first: false }) }
+    Way { hops: [], gap: .Some(Gap { from_place: start_place, to_place: end_place, comes_first: false }) }
 }
 
 /// The edges of the best path between two stations, or `.None`.
@@ -52,14 +54,14 @@ priv fn find_path(
     map: engine.map.Map,
     graph: Graph,
     allow_restricted: bool,
-    from: u32,
-    to: u32,
+    from_station: u32,
+    to_station: u32,
 ) -> Option<Vec<Hop>> {
-    let start = station_place(map, from)
-    let goal = Goal.Place { place: station_place(map, to) }
-    let .Some(end) = explore(mut search, map, graph, allow_restricted, start, goal) else { return .None }
+    let start_place = station_place(map, from_station)
+    let goal = Goal.Place { place: station_place(map, to_station) }
+    let .Some(end_place) = explore(mut search, map, graph, allow_restricted, start_place, goal) else { return .None }
 
-    .Some(hops_between(search, map, start, end))
+    .Some(hops_between(search, map, start_place, end_place))
 }
 
 /// For a train from a station to a point off the map: the node where it leaves the tracks, and the
@@ -69,28 +71,28 @@ priv fn find_way_out(
     map: engine.map.Map,
     graph: Graph,
     allow_restricted: bool,
-    from: u32,
+    from_station: u32,
     point: engine.geometry.Point,
 ) -> Option<(u32, Vec<Hop>)> {
-    let start = station_place(map, from)
+    let start_place = station_place(map, from_station)
     let goal = Goal.Toward { point }
-    let .Some(exit) = explore(mut search, map, graph, allow_restricted, start, goal) else { return .None }
+    let .Some(exit_node) = explore(mut search, map, graph, allow_restricted, start_place, goal) else { return .None }
 
-    .Some((exit, hops_between(search, map, start, exit)))
+    .Some((exit_node, hops_between(search, map, start_place, exit_node)))
 }
 
-/// The way the last search came from `start` to `end`, without the links.
-priv fn hops_between(search: Search, map: engine.map.Map, start: u32, end: u32) -> Vec<Hop> {
+/// The way the last search came from one place to the other, without the links.
+priv fn hops_between(search: Search, map: engine.map.Map, start_place: u32, end_place: u32) -> Vec<Hop> {
     let hops: Vec<Hop> = []
-    let place = end
+    let place = end_place
 
-    while place != start {
+    while place != start_place {
         let arrival = search.arrivals[place.to_u64()]
-        if arrival.edge != NO_EDGE {
-            let forward = map.edges[arrival.edge.to_u64()].from == arrival.from
-            hops.push(Hop { edge: arrival.edge, forward })
+        if arrival.edge_number != NO_EDGE {
+            let forward = map.edges[arrival.edge_number.to_u64()].from == arrival.from_place
+            hops.push(Hop { edge_number: arrival.edge_number, forward })
         }
-        place = arrival.from
+        place = arrival.from_place
     }
 
     hops.reverse()

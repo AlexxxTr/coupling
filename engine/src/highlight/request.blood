@@ -1,6 +1,6 @@
 namespace engine.highlight
 
-// Reads the highlight words. Their format is in the plan's "Shared contracts".
+// Reads the highlight words. Their format is under "Shared contracts" in the plan that exports.blood names.
 
 /// The line styles for routes: a single train, and six journeys.
 priv const FIRST_ROUTE_STYLE: u32 = 10
@@ -42,18 +42,18 @@ priv fn read_layer(words: [u32], mut next: u64, station_count: u64) -> Requested
 }
 
 priv fn read_leg(words: [u32], mut next: u64, station_count: u64) -> RequestedLeg fails { MalformedWords } {
-    let allow_restricted = take_word(words, mut next)?
-    if allow_restricted > 1 { fail MalformedWords {} }
+    let restricted_word = take_word(words, mut next)?
+    if restricted_word > 1 { fail MalformedWords {} }
 
     let stops: Vec<u32> = []
     let stop_count = take_word(words, mut next)?
     for _ in 0..stop_count {
-        let station = take_word(words, mut next)?
-        if station.to_u64() >= station_count { fail MalformedWords {} }
+        let station_number = take_word(words, mut next)?
+        if station_number.to_u64() >= station_count { fail MalformedWords {} }
 
-        stops.push(station)
+        stops.push(station_number)
     }
-    RequestedLeg { allow_restricted: allow_restricted == 1, stops }
+    RequestedLeg { allow_restricted: restricted_word == 1, stops }
 }
 
 priv fn take_word(words: [u32], mut next: u64) -> u32 fails { MalformedWords } {

@@ -40,8 +40,8 @@ test "A to off-map D draws one dashed line and labels D" {
 
             let (west, east) = if is_dash { (C_X, D_X) } else { (A_X, C_X) }
             let goes_east = stops[0] == 0
-            let (from, to) = if goes_east { (west, east) } else { (east, west) }
-            assert engine.testing.spans(line, from, to)
+            let (from_x, to_x) = if goes_east { (west, east) } else { (east, west) }
+            assert engine.testing.spans(line, from_x, to_x)
         }
         assert dash_count == 1
     }
@@ -52,19 +52,19 @@ test "a pair without any path is one straight dash" {
     let file = engine.testing.tiny_file()
     file[engine.testing.link_at(0)] = 1
     file[engine.testing.link_at(1)] = 1
-    let unlinked = engine.testing.routed(file, engine.testing.one_leg(10, [0u32, 2]))?
-    assert unlinked.highlight.pairs_without_path == 1
+    let unlinked_engine = engine.testing.engine_with_routes(file, engine.testing.one_leg(10, [0u32, 2]))?
+    assert unlinked_engine.highlight.pairs_without_path == 1
 
-    let lines = engine.testing.with_style(engine.testing.view_of_all(unlinked), 10)
+    let lines = engine.testing.with_style(engine.testing.view_of_all(unlinked_engine), 10)
     assert lines.len() == 1 && lines[0].kind == engine.testing.DASHED_LINE
     assert engine.testing.runs_level(lines[0], engine.testing.STATION_Y, A_X, C_X)
 
     // Two stations off the map.
     file[engine.testing.station_at(0) + engine.testing.STATION_FLAGS] = 0
-    let both_off = engine.testing.routed(file, engine.testing.one_leg(10, [0u32, 3]))?
-    let straight = engine.testing.with_style(engine.testing.view_of_all(both_off), 10)
-    assert straight.len() == 1 && straight[0].kind == engine.testing.DASHED_LINE
-    assert engine.testing.runs_level(straight[0], engine.testing.STATION_Y, A_X, D_X)
+    let off_map_engine = engine.testing.engine_with_routes(file, engine.testing.one_leg(10, [0u32, 3]))?
+    let dashes = engine.testing.with_style(engine.testing.view_of_all(off_map_engine), 10)
+    assert dashes.len() == 1 && dashes[0].kind == engine.testing.DASHED_LINE
+    assert engine.testing.runs_level(dashes[0], engine.testing.STATION_Y, A_X, D_X)
 }
 
 test "a second layer picks the same parallel track as the first" {
@@ -75,12 +75,13 @@ test "a second layer picks the same parallel track as the first" {
     }
 
     // At zoom 14 the second track is 5.4 px north of the first.
-    let alone = engine.testing.routed(file, engine.testing.one_leg(11, [0u32, 1]))?
-    let second_track = engine.testing.with_style(engine.testing.drawn(alone, 4.05, 50.0, 14.0), 11)
+    let one_layer_engine = engine.testing.engine_with_routes(file, engine.testing.one_leg(11, [0u32, 1]))?
+    let second_track = engine.testing.with_style(engine.testing.drawn(one_layer_engine, 4.05, 50.0, 14.0), 11)
     assert std.f32.abs(second_track[0].rest[1] - (300.0 - 5.44)) < 0.1
 
-    let both = engine.testing.routed(file, engine.testing.layers_of([(11, [0u32, 2]), (12, [0u32, 1])]))?
-    let first_track = engine.testing.with_style(engine.testing.drawn(both, 4.05, 50.0, 14.0), 12)
+    let two_layers = engine.testing.layers_of([(11, [0u32, 2]), (12, [0u32, 1])])
+    let two_layer_engine = engine.testing.engine_with_routes(file, two_layers)?
+    let first_track = engine.testing.with_style(engine.testing.drawn(two_layer_engine, 4.05, 50.0, 14.0), 12)
     assert std.f32.abs(first_track[0].rest[1] - 302.0) < 0.1
 }
 
@@ -90,8 +91,8 @@ test "changing track at a station on the way breaks the line: links are not draw
     file[engine.testing.edge_at(4)] = 4
     file[engine.testing.link_at(0) + engine.testing.LINK_NODE] = 3
 
-    let opened = engine.testing.routed(file, engine.testing.one_leg(10, [0u32, 2]))?
-    let lines = engine.testing.with_style(engine.testing.view_of_all(opened), 10)
+    let map_engine = engine.testing.engine_with_routes(file, engine.testing.one_leg(10, [0u32, 2]))?
+    let lines = engine.testing.with_style(engine.testing.view_of_all(map_engine), 10)
     assert lines.len() == 2
     assert engine.testing.runs_level(lines[0], TRACK_Y - 0.68, A_X, B_X)
     assert engine.testing.runs_level(lines[1], TRACK_Y, B_X, C_X)
@@ -99,14 +100,14 @@ test "changing track at a station on the way breaks the line: links are not draw
 
 test "a route is drawn when it shows, not when only its track would" {
     let layers = [(style, [0u32, 2].to_vec()) for style in 11u32..17]
-    let opened = engine.testing.routed(engine.testing.tiny_file(), engine.testing.layers_of(layers))?
+    let map_engine = engine.testing.engine_with_routes(engine.testing.tiny_file(), engine.testing.layers_of(layers))?
 
     // The track is 8 px above the view. The last layer lies 10 px lower.
-    let lowest = engine.testing.with_style(engine.testing.drawn(opened, 4.1, 49.8641, 11.0), 16)
+    let lowest = engine.testing.with_style(engine.testing.drawn(map_engine, 4.1, 49.8641, 11.0), 16)
     assert lowest.len() == 1
     assert std.f32.abs(lowest[0].rest[1] - 2.0) < 1.0
 
     // Far from the route.
-    assert engine.testing.with_style(engine.testing.drawn(opened, 4.1, 49.5, 11.0), 16).len() == 0
-    assert engine.testing.with_style(engine.testing.drawn(opened, 4.6, 50.0, 11.0), 16).len() == 0
+    assert engine.testing.with_style(engine.testing.drawn(map_engine, 4.1, 49.5, 11.0), 16).len() == 0
+    assert engine.testing.with_style(engine.testing.drawn(map_engine, 4.6, 50.0, 11.0), 16).len() == 0
 }

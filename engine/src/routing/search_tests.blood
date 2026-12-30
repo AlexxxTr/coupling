@@ -8,24 +8,25 @@ priv const CROSSOVER: u64 = 4
 /// The edges of the best path, in order. Edges travelled against their stored direction get 100 added.
 priv fn edges_between(
     file: [u32],
-    from: u32,
-    to: u32,
+    from_station: u32,
+    to_station: u32,
     allow_restricted: bool,
 ) -> Option<Vec<u32>> fails { engine.map.InvalidFile } {
-    let opened = engine.testing.engine_of(file)?
-    let search = Search.new(opened.map)
-    let .Some(hops) = find_path(mut search, opened.map, opened.graph, allow_restricted, from, to) else { return .None }
+    let map_engine = engine.testing.engine_of(file)?
+    let search = Search.new(map_engine.map)
+    let path = find_path(mut search, map_engine.map, map_engine.graph, allow_restricted, from_station, to_station)
+    let .Some(hops) = path else { return .None }
 
     .Some(numbers_of(hops))
 }
 
 priv fn numbers_of(hops: [Hop]) -> Vec<u32> {
-    [if hop.forward { hop.edge } else { hop.edge + 100 } for hop in hops]
+    [if hop.forward { hop.edge_number } else { hop.edge_number + 100 } for hop in hops]
 }
 
-priv fn is_path(found: Option<Vec<u32>>, wanted: [u32]) -> bool {
-    let .Some(edges) = found else { return false }
-    edges.view_of() == wanted
+priv fn is_path(path: Option<Vec<u32>>, wanted: [u32]) -> bool {
+    let .Some(edge_numbers) = path else { return false }
+    edge_numbers.view_of() == wanted
 }
 
 test "A to C goes through B, or takes the shortcut when restricted track is allowed" {
@@ -69,15 +70,21 @@ test "a path may change track through the links of a station on the way" {
 }
 
 test "shared track counts as 0.95 of its length" {
-    let opened = engine.testing.tiny_engine()?
-    let search = Search.new(opened.map)
-    let .Some(plain) = find_path(mut search, opened.map, opened.graph, false, 0, 1) else { assert false; return }
-    assert numbers_of(plain) == [0u32]
+    let map_engine = engine.testing.tiny_engine()?
+    let search = Search.new(map_engine.map)
+    let .Some(hops_before) = find_path(mut search, map_engine.map, map_engine.graph, false, 0, 1) else {
+        assert false
+        return
+    }
+    assert numbers_of(hops_before) == [0u32]
 
     // The second track's links are 22 m longer. 5% of 7150 m is more than that.
     search.mark_shared(2)
-    let .Some(shared) = find_path(mut search, opened.map, opened.graph, false, 0, 1) else { assert false; return }
-    assert numbers_of(shared) == [2u32]
+    let .Some(hops_after) = find_path(mut search, map_engine.map, map_engine.graph, false, 0, 1) else {
+        assert false
+        return
+    }
+    assert numbers_of(hops_after) == [2u32]
 }
 
 test "a station without links has no path, and a station has an empty path to itself" {

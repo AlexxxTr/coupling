@@ -27,13 +27,14 @@ pub const BORDERS_AT: u64 = 103
 pub const BORDER_POINTS_AT: u64 = 112
 
 /// The first word of an item.
-pub fn edge_at(edge: u64) -> u64 { EDGES_AT + edge * 6 }
-pub fn point_at(point: u64) -> u64 { POINTS_AT + point * 2 }
-pub fn station_at(station: u64) -> u64 { STATIONS_AT + station * 4 }
-pub fn link_at(link: u64) -> u64 { LINKS_AT + link * 3 }
-pub fn town_at(town: u64) -> u64 { TOWNS_AT + town * 3 }
+pub fn edge_at(edge_number: u64) -> u64 { EDGES_AT + edge_number * 6 }
+pub fn point_at(point_index: u64) -> u64 { POINTS_AT + point_index * 2 }
+pub fn station_at(station_number: u64) -> u64 { STATIONS_AT + station_number * 4 }
+pub fn link_at(link_number: u64) -> u64 { LINKS_AT + link_number * 3 }
+pub fn town_at(town_number: u64) -> u64 { TOWNS_AT + town_number * 3 }
 
 /// What to add to the first word of an item for one of its fields. Places start with the longitude.
+/// Not taken from map/file_layout.blood, so that the tests notice a wrong number there.
 pub const LATITUDE: u64 = 1
 pub const EDGE_FROM: u64 = 0
 pub const EDGE_TO: u64 = 1
@@ -47,6 +48,7 @@ pub const LINK_STATION: u64 = 0
 pub const LINK_NODE: u64 = 1
 pub const LINK_LENGTH: u64 = 2
 pub const TOWN_POPULATION: u64 = 2
+pub const BORDER_KIND: u64 = 0
 pub const BORDER_FIRST_POINT: u64 = 1
 pub const BORDER_POINT_COUNT: u64 = 2
 
@@ -96,9 +98,9 @@ pub fn tiny_file() -> Vec<u32> {
 }
 
 /// The tiny map with one other word.
-pub fn tiny_file_with(at: u64, word: u32) -> Vec<u32> {
+pub fn tiny_file_with(word_index: u64, word: u32) -> Vec<u32> {
     let words = tiny_file()
-    words[at] = word
+    words[word_index] = word
     words
 }
 
@@ -118,8 +120,8 @@ pub fn floats_of(words: [u32]) -> Vec<f32> {
 pub fn tiny_label_widths() -> Vec<f32> { Vec.filled(TINY_LABELS, 40.0f32) }
 
 /// Changes a number in the file that is not a whole one.
-pub fn set_float(mut words: Vec<u32>, at: u64, number: f32) {
-    words[at] = std.f32.to_bits(number)
+pub fn set_float(mut words: Vec<u32>, word_index: u64, number: f32) {
+    words[word_index] = std.f32.to_bits(number)
 }
 
 priv fn put_floats(mut words: Vec<u32>, numbers: [f32]) {

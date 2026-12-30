@@ -2,10 +2,5 @@ Package {
     name: "engine"
     version: "0.1.0"
     src: "src"
-    batches: [
-        // The first match counts, so nothing of the tests ends up in engine.wasm.
-        Batch { name: "tests", marks: [.Test, .Leaf], include: ["src/testing/*", "src/*_tests.blood"] }
-        Batch { name: "engine", include: ["src/*"] }
-    ]
     ffi: Ffi { symbols: ["eng_*"] }
 }

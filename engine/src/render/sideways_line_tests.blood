@@ -1,63 +1,15 @@
 namespace engine.render
 
-/// Whether two routes between A and C lie 4 px apart: style 11 going east on the north side,
-/// style 12 on the south side.
-priv fn are_side_by_side(commands: [engine.testing.Command], second_goes_east: bool) -> bool {
-    let first = engine.testing.with_style(commands, 11)
-    let second = engine.testing.with_style(commands, 12)
-    if first.len() != 1 || second.len() != 1 { return false }
-
-    let (from, to) = if second_goes_east { (A_X, C_X) } else { (C_X, A_X) }
-    let is_first_in_place = engine.testing.runs_level(first[0], TRACK_Y - 2.0, A_X, C_X)
-    let is_second_in_place = engine.testing.runs_level(second[0], TRACK_Y + 2.0, from, to)
-    is_first_in_place && is_second_in_place
-}
-
-test "two layers on the same edge are drawn 4 px apart" {
-    // Going east, the first layer is on the left: north.
-    let commands = engine.testing.tiny_view(engine.testing.layers_of([(11, [0u32, 2]), (12, [0u32, 2])]))?
-    assert are_side_by_side(commands, true)
-}
-
-test "trains in opposite directions keep their sides" {
-    let commands = engine.testing.tiny_view(engine.testing.layers_of([(11, [0u32, 2]), (12, [2u32, 0])]))?
-    assert are_side_by_side(commands, false)
-}
-
-test "a line keeps its side where the stored direction flips" {
-    // B-C stored as C-B.
-    let file = engine.testing.tiny_file()
-    file[engine.testing.edge_at(1) + engine.testing.EDGE_FROM] = 2
-    file[engine.testing.edge_at(1) + engine.testing.EDGE_TO] = 1
-    engine.testing.set_float(mut file, engine.testing.point_at(3), 4.2)
-    engine.testing.set_float(mut file, engine.testing.point_at(4), 4.1)
-
-    let opened = engine.testing.routed(file, engine.testing.layers_of([(11, [0u32, 2]), (12, [2u32, 0])]))?
-    assert are_side_by_side(engine.testing.view_of_all(opened), false)
-}
-
-test "a layer that uses an edge twice counts once" {
-    let commands = engine.testing.tiny_view(engine.testing.layers_of([(11, [0u32, 2, 0]), (12, [0u32, 2])]))?
-    assert are_side_by_side(commands, true)
-}
-
-test "dashes of two layers are 4 px apart too" {
-    let commands = engine.testing.tiny_view(engine.testing.layers_of([(11, [0u32, 3]), (12, [3u32, 0])]))?
-    let heights = [command.rest[1] for command in commands if command.kind == engine.testing.DASHED_LINE]
-    assert heights.len() == 2
-
-    // One starts at C's track, the other at D itself, 0.2 px higher.
-    assert std.f32.abs(std.f32.abs(heights[0] - heights[1]) - 4.0) < 0.3
-}
-
 test "a sharp corner does not send the line far away" {
     // B lies just beside the line back to A: the route turns almost all the way round.
     let file = engine.testing.tiny_file()
     engine.testing.set_float(mut file, engine.testing.point_at(4), 4.0)
     engine.testing.set_float(mut file, engine.testing.point_at(4) + engine.testing.LATITUDE, 50.001)
-    let opened = engine.testing.routed(file, engine.testing.layers_of([(11, [0u32, 2]), (12, [0u32, 2])]))?
 
-    for line in engine.testing.view_of_all(opened) {
+    let highlight = engine.testing.layers_of([(11, [0u32, 2]), (12, [0u32, 2])])
+    let map_engine = engine.testing.engine_with_routes(file, highlight)?
+
+    for line in engine.testing.view_of_all(map_engine) {
         if line.style < 11 { continue }
 
         // A, halfway, twice at B (once for each direction) and the end.
@@ -65,8 +17,8 @@ test "a sharp corner does not send the line far away" {
         for i in 0..line.rest.len() / 2 {
             let x = line.rest[i * 2]
             let y = line.rest[i * 2 + 1]
-            assert x > A_X - 4.0 && x < B_X + 4.0
-            assert y > TRACK_Y - 7.0 && y < TRACK_Y + 4.0
+            assert x > engine.testing.A_X - 4.0 && x < engine.testing.B_X + 4.0
+            assert y > engine.testing.TRACK_Y - 7.0 && y < engine.testing.TRACK_Y + 4.0
         }
     }
 }
@@ -76,8 +28,8 @@ test "a line ends exactly at its last point" {
     let file = engine.testing.tiny_file()
     engine.testing.set_float(mut file, engine.testing.point_at(1), 4.099)
 
-    let opened = engine.testing.routed(file, engine.testing.one_leg(10, [0u32, 1]))?
-    let lines = engine.testing.with_style(engine.testing.view_of_all(opened), 10)
+    let map_engine = engine.testing.engine_with_routes(file, engine.testing.one_leg(10, [0u32, 1]))?
+    let lines = engine.testing.with_style(engine.testing.view_of_all(map_engine), 10)
     assert lines[0].rest.len() == 4
-    assert engine.testing.runs_level(lines[0], TRACK_Y, A_X, B_X)
+    assert engine.testing.runs_level(lines[0], engine.testing.TRACK_Y, engine.testing.A_X, engine.testing.B_X)
 }

@@ -1,10 +1,26 @@
 namespace engine.map
 
-// Where everything is in `map.bin`, counted in words. The format is in the plan's "Shared contracts".
+// Where everything is in `map.bin`, counted in words. The format is under "Shared contracts" in the
+// plan that exports.blood names.
+// The tests have their own copy of these numbers, in testing/tiny_map.blood: with a shared one, a
+// wrong number would be wrong on both sides and go unnoticed.
 
 priv const MAGIC: u32 = 0x434D4150
 priv const VERSION: u32 = 1
 
+/// The words of the header.
+priv const MAGIC_AT: u64 = 0
+priv const VERSION_AT: u64 = 1
+priv const NODE_COUNT_AT: u64 = 2
+priv const EDGE_COUNT_AT: u64 = 3
+priv const POINT_COUNT_AT: u64 = 4
+priv const STATION_COUNT_AT: u64 = 5
+priv const LINK_COUNT_AT: u64 = 6
+priv const TOWN_COUNT_AT: u64 = 7
+priv const BORDER_COUNT_AT: u64 = 8
+priv const BORDER_POINT_COUNT_AT: u64 = 9
+
+/// How many words the header and each kind of item take.
 priv const HEADER_WORDS: u64 = 10
 priv const EDGE_WORDS: u64 = 6
 priv const POINT_WORDS: u64 = 2
@@ -13,14 +29,34 @@ priv const LINK_WORDS: u64 = 3
 priv const TOWN_WORDS: u64 = 3
 priv const BORDER_WORDS: u64 = 3
 
+/// What to add to the first word of an item for one of its fields. Points, stations and towns start
+/// with their longitude and latitude: see `read_place`.
+priv const EDGE_FROM: u64 = 0
+priv const EDGE_TO: u64 = 1
+priv const EDGE_FLAGS: u64 = 2
+priv const EDGE_LENGTH: u64 = 3
+priv const EDGE_FIRST_POINT: u64 = 4
+priv const EDGE_POINT_COUNT: u64 = 5
+priv const STATION_FLAGS: u64 = 2
+priv const STATION_RANK: u64 = 3
+priv const LINK_STATION: u64 = 0
+priv const LINK_NODE: u64 = 1
+priv const LINK_LENGTH: u64 = 2
+priv const TOWN_POPULATION: u64 = 2
+priv const BORDER_KIND: u64 = 0
+priv const BORDER_FIRST_POINT: u64 = 1
+priv const BORDER_POINT_COUNT: u64 = 2
+
 /// Equally large items that follow each other, from the word `start` on.
 @derive(Copy)
 priv struct Section { start: u64, count: u64, item_words: u64 }
 
 /// The first word of an item.
-priv fn word_of(section: Section, item: u64) -> u64 { section.start + item * section.item_words }
+priv fn first_word_of(section: Section, item_number: u64) -> u64 {
+    section.start + item_number * section.item_words
+}
 
-priv fn end_of(section: Section) -> u64 { word_of(section, section.count) }
+priv fn end_of(section: Section) -> u64 { first_word_of(section, section.count) }
 
 priv struct FileLayout {
     node_count: u32
@@ -36,20 +72,28 @@ priv struct FileLayout {
 /// Reads the header. Fails unless the sections fill the file exactly.
 priv fn read_layout(words: [u32]) -> FileLayout fails { InvalidFile } {
     if words.len() < HEADER_WORDS { fail InvalidFile {} }
-    if words[0] != MAGIC || words[1] != VERSION { fail InvalidFile {} }
+    if words[MAGIC_AT] != MAGIC || words[VERSION_AT] != VERSION { fail InvalidFile {} }
+
+    let edge_count = words[EDGE_COUNT_AT].to_u64()
+    let point_count = words[POINT_COUNT_AT].to_u64()
+    let station_count = words[STATION_COUNT_AT].to_u64()
+    let link_count = words[LINK_COUNT_AT].to_u64()
+    let town_count = words[TOWN_COUNT_AT].to_u64()
+    let border_count = words[BORDER_COUNT_AT].to_u64()
+    let border_point_count = words[BORDER_POINT_COUNT_AT].to_u64()
 
     // Counts are below 2^32, so none of these u64 sums can overflow.
-    let edges = Section { start: HEADER_WORDS, count: words[3].to_u64(), item_words: EDGE_WORDS }
-    let points = Section { start: end_of(edges), count: words[4].to_u64(), item_words: POINT_WORDS }
-    let stations = Section { start: end_of(points), count: words[5].to_u64(), item_words: STATION_WORDS }
-    let links = Section { start: end_of(stations), count: words[6].to_u64(), item_words: LINK_WORDS }
-    let towns = Section { start: end_of(links), count: words[7].to_u64(), item_words: TOWN_WORDS }
-    let borders = Section { start: end_of(towns), count: words[8].to_u64(), item_words: BORDER_WORDS }
-    let border_points = Section { start: end_of(borders), count: words[9].to_u64(), item_words: POINT_WORDS }
+    let edges = Section { start: HEADER_WORDS, count: edge_count, item_words: EDGE_WORDS }
+    let points = Section { start: end_of(edges), count: point_count, item_words: POINT_WORDS }
+    let stations = Section { start: end_of(points), count: station_count, item_words: STATION_WORDS }
+    let links = Section { start: end_of(stations), count: link_count, item_words: LINK_WORDS }
+    let towns = Section { start: end_of(links), count: town_count, item_words: TOWN_WORDS }
+    let borders = Section { start: end_of(towns), count: border_count, item_words: BORDER_WORDS }
+    let border_points = Section { start: end_of(borders), count: border_point_count, item_words: POINT_WORDS }
     if words.len() != end_of(border_points) { fail InvalidFile {} }
 
     // Every node is the end of an edge. This also keeps memory per node within the size of the file.
-    let node_count = words[2]
+    let node_count = words[NODE_COUNT_AT]
     if node_count.to_u64() > edges.count * 2 { fail InvalidFile {} }
 
     FileLayout { node_count, edges, points, stations, links, towns, borders, border_points }

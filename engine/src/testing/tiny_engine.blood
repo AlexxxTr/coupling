@@ -13,4 +13,6 @@ pub fn station_a() -> engine.geometry.Point {
     engine.geometry.Point.from_degrees(4.0f32.to_f64(), 50.0001f32.to_f64())
 }
 
-pub fn is_close(a: f64, b: f64, tolerance: f64) -> bool { std.f64.abs(a - b) <= tolerance }
+pub fn is_close(number: f64, expected: f64, tolerance: f64) -> bool {
+    std.f64.abs(number - expected) <= tolerance
+}

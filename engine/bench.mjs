@@ -28,10 +28,10 @@ engine.__wasm_call_ctors?.();
 
 /** Copies 32-bit words into the engine's memory and returns [pointer, length]: a slice argument. */
 function slice(words) {
-  const at = engine.blood_alloc(Math.max(words.byteLength, 4), 16) >>> 0;
-  if (!at) throw new Error("The engine is out of memory");
-  new words.constructor(engine.memory.buffer, at, words.length).set(words);
-  return [at, words.length];
+  const pointer = engine.blood_alloc(Math.max(words.byteLength, 4), 16) >>> 0;
+  if (!pointer) throw new Error("The engine is out of memory");
+  new words.constructor(engine.memory.buffer, pointer, words.length).set(words);
+  return [pointer, words.length];
 }
 
 /** The average time of a call in milliseconds, and that of the first and the slowest one. */
@@ -41,7 +41,7 @@ function time(runs, call) {
     call();
     return performance.now() - start;
   });
-  return { first: times[0], average: times.reduce((sum, t) => sum + t, 0) / runs, slowest: Math.max(...times) };
+  return { first: times[0], average: times.reduce((sum, duration) => sum + duration, 0) / runs, slowest: Math.max(...times) };
 }
 
 let failed = false;
@@ -49,7 +49,7 @@ let failed = false;
 function report(name, { first, average, slowest }, limit) {
   const ok = slowest < limit;
   failed ||= !ok;
-  const ms = (t) => `${t.toFixed(2)} ms`;
+  const ms = (duration) => `${duration.toFixed(2)} ms`;
   console.log(`${ok ? "ok  " : "OVER"} ${name}: average ${ms(average)}, first ${ms(first)}, slowest ${ms(slowest)} (limit ${limit} ms)`);
 }
 

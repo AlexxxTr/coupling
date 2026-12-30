@@ -17,9 +17,9 @@ pub fn Engine.from_file(words: [u32], floats: [f32], label_widths: [f32]) -> Eng
 
 /// Replaces the routes, and returns the number of stop pairs without a path along the tracks.
 /// Malformed words leave no routes.
-pub fn Engine.show_routes(mut opened: Engine, words: [u32]) -> u32 fails { engine.highlight.MalformedWords } {
-    opened.highlight = engine.highlight.Highlight.none(opened.map)
-    opened.highlight = engine.highlight.Highlight.from_words(opened.map, opened.graph, words)?
+pub fn Engine.show_routes(mut map_engine: Engine, words: [u32]) -> u32 fails { engine.highlight.MalformedWords } {
+    map_engine.highlight = engine.highlight.Highlight.none(map_engine.map)
+    map_engine.highlight = engine.highlight.Highlight.from_words(map_engine.map, map_engine.graph, words)?
 
-    opened.highlight.pairs_without_path
+    map_engine.highlight.pairs_without_path
 }

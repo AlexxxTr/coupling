@@ -39,14 +39,18 @@ priv fn draw_sideways(
         return
     }
 
-    let last = line.len() - 1
+    let last_index = line.len() - 1
     let count_at = start_line(command, style.to_f32(), mut out, mut written)?
 
-    put_beside(line[0], direction(line[0], line[1]), line[1].offset, mut out, mut written)?
-    for i in 1..last {
+    let first_direction = direction(line[0], line[1])
+    put_beside(line[0], first_direction, line[1].offset, mut out, mut written)?
+
+    for i in 1..last_index {
         put_turn(line[i - 1], line[i], line[i + 1], mut out, mut written)?
     }
-    put_beside(line[last], direction(line[last - 1], line[last]), line[last].offset, mut out, mut written)?
+
+    let end = line[last_index]
+    put_beside(end, direction(line[last_index - 1], end), end.offset, mut out, mut written)?
 
     finish_line(count_at, mut out, written)
     line.clear()
@@ -104,9 +108,9 @@ priv fn direction(from: Corner, to: Corner) -> Direction {
     Direction { x: (to.x - from.x) / length, y: (to.y - from.y) / length }
 }
 
-priv fn are_close(a: Corner, b: Corner) -> bool {
-    let across = b.x - a.x
-    let down = b.y - a.y
+priv fn are_close(corner: Corner, other: Corner) -> bool {
+    let across = other.x - corner.x
+    let down = other.y - corner.y
 
     across * across + down * down < CORNER_GAP * CORNER_GAP
 }

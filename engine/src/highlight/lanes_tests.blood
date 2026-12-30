@@ -1,0 +1,58 @@
+namespace engine.highlight
+
+// Lanes are checked where they show: in the drawn lines.
+
+priv const WEST: f32 = engine.testing.A_X
+priv const EAST: f32 = engine.testing.C_X
+priv const TRACK_Y: f32 = engine.testing.TRACK_Y
+
+/// Whether two routes between A and C lie 4 px apart: style 11 going east on the north side,
+/// style 12 on the south side.
+priv fn are_side_by_side(commands: [engine.testing.Command], second_goes_east: bool) -> bool {
+    let first = engine.testing.with_style(commands, 11)
+    let second = engine.testing.with_style(commands, 12)
+    if first.len() != 1 || second.len() != 1 { return false }
+
+    let (from_x, to_x) = if second_goes_east { (WEST, EAST) } else { (EAST, WEST) }
+    let is_first_in_place = engine.testing.runs_level(first[0], TRACK_Y - 2.0, WEST, EAST)
+    let is_second_in_place = engine.testing.runs_level(second[0], TRACK_Y + 2.0, from_x, to_x)
+    is_first_in_place && is_second_in_place
+}
+
+test "two layers on the same edge are drawn 4 px apart" {
+    // Going east, the first layer is on the left: north.
+    let commands = engine.testing.tiny_view(engine.testing.layers_of([(11, [0u32, 2]), (12, [0u32, 2])]))?
+    assert are_side_by_side(commands, true)
+}
+
+test "trains in opposite directions keep their sides" {
+    let commands = engine.testing.tiny_view(engine.testing.layers_of([(11, [0u32, 2]), (12, [2u32, 0])]))?
+    assert are_side_by_side(commands, false)
+}
+
+test "a line keeps its side where the stored direction flips" {
+    // B-C stored as C-B.
+    let file = engine.testing.tiny_file()
+    file[engine.testing.edge_at(1) + engine.testing.EDGE_FROM] = 2
+    file[engine.testing.edge_at(1) + engine.testing.EDGE_TO] = 1
+    engine.testing.set_float(mut file, engine.testing.point_at(3), 4.2)
+    engine.testing.set_float(mut file, engine.testing.point_at(4), 4.1)
+
+    let highlight = engine.testing.layers_of([(11, [0u32, 2]), (12, [2u32, 0])])
+    let map_engine = engine.testing.engine_with_routes(file, highlight)?
+    assert are_side_by_side(engine.testing.view_of_all(map_engine), false)
+}
+
+test "a layer that uses an edge twice counts once" {
+    let commands = engine.testing.tiny_view(engine.testing.layers_of([(11, [0u32, 2, 0]), (12, [0u32, 2])]))?
+    assert are_side_by_side(commands, true)
+}
+
+test "dashes of two layers are 4 px apart too" {
+    let commands = engine.testing.tiny_view(engine.testing.layers_of([(11, [0u32, 3]), (12, [3u32, 0])]))?
+    let heights = [command.rest[1] for command in commands if command.kind == engine.testing.DASHED_LINE]
+    assert heights.len() == 2
+
+    // One starts at C's track, the other at D itself, 0.2 px higher.
+    assert std.f32.abs(std.f32.abs(heights[0] - heights[1]) - 4.0) < 0.3
+}

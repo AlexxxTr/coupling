@@ -25,33 +25,33 @@ pub fn layers_of(layers: [(u32, Vec<u32>)]) -> Vec<u32> {
 }
 
 /// The map in this file, with a highlight.
-pub fn routed(
+pub fn engine_with_routes(
     file: [u32],
     highlight: [u32],
 ) -> engine.Engine fails { engine.map.InvalidFile, engine.highlight.MalformedWords } {
-    let opened = engine_of(file)?
-    let _ = opened.show_routes(highlight)?
-    opened
+    let map_engine = engine_of(file)?
+    let _ = map_engine.show_routes(highlight)?
+    map_engine
 }
 
 /// Everything in view.
-pub fn view_of_all(opened: engine.Engine) -> Vec<Command> { drawn(opened, 4.15, 50.0, 11.0) }
+pub fn view_of_all(map_engine: engine.Engine) -> Vec<Command> { drawn(map_engine, 4.15, 50.0, 11.0) }
 
 /// Everything in view on the tiny map with this highlight.
 pub fn tiny_view(highlight: [u32]) -> Vec<Command> fails { engine.map.InvalidFile, engine.highlight.MalformedWords } {
-    view_of_all(routed(tiny_file(), highlight)?)
+    view_of_all(engine_with_routes(tiny_file(), highlight)?)
 }
 
-/// Whether the line goes from x to x.
-pub fn spans(line: Command, from: f32, to: f32) -> bool {
-    let last = line.rest.len() - 2
-    std.f32.abs(line.rest[0] - from) < 0.1 && std.f32.abs(line.rest[last] - to) < 0.1
+/// Whether the line goes from one x to another.
+pub fn spans(line: Command, from_x: f32, to_x: f32) -> bool {
+    let last_x_index = line.rest.len() - 2
+    std.f32.abs(line.rest[0] - from_x) < 0.1 && std.f32.abs(line.rest[last_x_index] - to_x) < 0.1
 }
 
-/// Whether the line is level, at this height, from x to x.
-pub fn runs_level(line: Command, y: f32, from: f32, to: f32) -> bool {
+/// Whether the line is level, at this height, from one x to another.
+pub fn runs_level(line: Command, y: f32, from_x: f32, to_x: f32) -> bool {
     for i in 0..line.rest.len() / 2 {
         if std.f32.abs(line.rest[i * 2 + 1] - y) > 0.1 { return false }
     }
-    spans(line, from, to)
+    spans(line, from_x, to_x)
 }

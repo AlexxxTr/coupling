@@ -1,7 +1,12 @@
 namespace engine.map
 
 priv fn is_refused(words: [u32], floats: [f32], label_widths: [f32]) -> bool {
-    try { let _ = Map.from_file(words, floats, label_widths)?; false } catch { InvalidFile { .. } => true }
+    try {
+        let _ = Map.from_file(words, floats, label_widths)?
+        false
+    } catch {
+        InvalidFile { .. } => true,
+    }
 }
 
 priv fn is_file_refused(file: [u32]) -> bool {
@@ -9,7 +14,9 @@ priv fn is_file_refused(file: [u32]) -> bool {
 }
 
 /// Whether the tiny map is refused when this word in it changes.
-priv fn is_change_refused(at: u64, word: u32) -> bool { is_file_refused(engine.testing.tiny_file_with(at, word)) }
+priv fn is_change_refused(word_index: u64, word: u32) -> bool {
+    is_file_refused(engine.testing.tiny_file_with(word_index, word))
+}
 
 test "a valid file is accepted" {
     let file = engine.testing.tiny_file()
@@ -46,13 +53,13 @@ test "the two views and the label widths must fit the map" {
 }
 
 test "huge counts are refused" {
-    for at in 3u64..10 {
-        assert is_change_refused(at, std.u32.MAX)
+    for word_index in 3u64..10 {
+        assert is_change_refused(word_index, std.u32.MAX)
     }
 
     let file = engine.testing.tiny_file()
-    for at in 2u64..10 {
-        file[at] = std.u32.MAX
+    for word_index in 2u64..10 {
+        file[word_index] = std.u32.MAX
     }
     assert is_file_refused(file)
 }
@@ -65,28 +72,28 @@ test "more nodes than the edges can have are refused" {
 }
 
 test "an index or range outside the file is refused" {
-    let edge = engine.testing.edge_at(0)
+    let edge_start = engine.testing.edge_at(0)
     // There are 5 nodes.
-    assert is_change_refused(edge + engine.testing.EDGE_FROM, 5)
-    assert is_change_refused(edge + engine.testing.EDGE_TO, 5)
+    assert is_change_refused(edge_start + engine.testing.EDGE_FROM, 5)
+    assert is_change_refused(edge_start + engine.testing.EDGE_TO, 5)
     // Points 11 to 14 of 13.
-    assert is_change_refused(edge + engine.testing.EDGE_FIRST_POINT, 11)
-    assert is_change_refused(edge + engine.testing.EDGE_FIRST_POINT, std.u32.MAX)
-    assert is_change_refused(edge + engine.testing.EDGE_POINT_COUNT, 14)
+    assert is_change_refused(edge_start + engine.testing.EDGE_FIRST_POINT, 11)
+    assert is_change_refused(edge_start + engine.testing.EDGE_FIRST_POINT, std.u32.MAX)
+    assert is_change_refused(edge_start + engine.testing.EDGE_POINT_COUNT, 14)
     // A line needs two points.
-    assert is_change_refused(edge + engine.testing.EDGE_POINT_COUNT, 1)
-    assert is_change_refused(edge + engine.testing.EDGE_POINT_COUNT, 0)
+    assert is_change_refused(edge_start + engine.testing.EDGE_POINT_COUNT, 1)
+    assert is_change_refused(edge_start + engine.testing.EDGE_POINT_COUNT, 0)
 
-    let link = engine.testing.link_at(0)
-    assert is_change_refused(link + engine.testing.LINK_STATION, 4)
-    assert is_change_refused(link + engine.testing.LINK_NODE, 5)
+    let link_start = engine.testing.link_at(0)
+    assert is_change_refused(link_start + engine.testing.LINK_STATION, 4)
+    assert is_change_refused(link_start + engine.testing.LINK_NODE, 5)
 
-    let border = engine.testing.BORDERS_AT
+    let border_start = engine.testing.BORDERS_AT
     // An unknown kind.
-    assert is_change_refused(border, 3)
+    assert is_change_refused(border_start + engine.testing.BORDER_KIND, 3)
     // Points 7 to 12 of 11.
-    assert is_change_refused(border + engine.testing.BORDER_FIRST_POINT, 7)
-    assert is_change_refused(border + engine.testing.BORDER_POINT_COUNT, 0)
+    assert is_change_refused(border_start + engine.testing.BORDER_FIRST_POINT, 7)
+    assert is_change_refused(border_start + engine.testing.BORDER_POINT_COUNT, 0)
 }
 
 test "numbers that are not finite, or not on the map, are refused" {
@@ -94,20 +101,28 @@ test "numbers that are not finite, or not on the map, are refused" {
     let link_length = engine.testing.link_at(0) + engine.testing.LINK_LENGTH
     let first_point = engine.testing.POINTS_AT
     let last_point = engine.testing.point_at(12)
-    let station = engine.testing.station_at(0)
-    let town = engine.testing.town_at(0)
+    let station_start = engine.testing.station_at(0)
+    let town_start = engine.testing.town_at(0)
     let float_fields = [
-        edge_length, first_point, last_point + engine.testing.LATITUDE,
-        station, station + engine.testing.LATITUDE, station + engine.testing.STATION_RANK,
-        link_length, town, town + engine.testing.LATITUDE, town + engine.testing.TOWN_POPULATION,
-        engine.testing.BORDER_POINTS_AT, engine.testing.TINY_WORDS - 1,
+        edge_length,
+        first_point,
+        last_point + engine.testing.LATITUDE,
+        station_start,
+        station_start + engine.testing.LATITUDE,
+        station_start + engine.testing.STATION_RANK,
+        link_length,
+        town_start,
+        town_start + engine.testing.LATITUDE,
+        town_start + engine.testing.TOWN_POPULATION,
+        engine.testing.BORDER_POINTS_AT,
+        engine.testing.TINY_WORDS - 1,
     ]
 
     let not_a_number = std.f32.to_bits(std.f32.NAN)
     let infinity: u32 = 0x7F800000
-    for at in float_fields {
-        assert is_change_refused(at, not_a_number)
-        assert is_change_refused(at, infinity)
+    for word_index in float_fields {
+        assert is_change_refused(word_index, not_a_number)
+        assert is_change_refused(word_index, infinity)
     }
 
     assert is_change_refused(first_point, std.f32.to_bits(181.0))

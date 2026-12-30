@@ -1,14 +1,14 @@
 namespace engine.map
 
-// The checks of single values in `map.bin`.
+// Reads and checks what the items in `map.bin` are made of: amounts, places, border kinds and lines.
 
 /// Whether a length, width, rank or population makes sense.
 priv fn is_amount(number: f32) -> bool { std.f32.is_finite(number) && number >= 0.0 }
 
 /// The place whose longitude is at this word, and its latitude at the next.
-priv fn read_place(floats: [f32], at: u64) -> engine.geometry.Point fails { InvalidFile } {
-    let longitude = floats[at].to_f64()
-    let latitude = floats[at + 1].to_f64()
+priv fn read_place(floats: [f32], longitude_at: u64) -> engine.geometry.Point fails { InvalidFile } {
+    let longitude = floats[longitude_at].to_f64()
+    let latitude = floats[longitude_at + 1].to_f64()
 
     // False for NaN too.
     let is_on_earth = std.f64.abs(longitude) <= 180.0 && std.f64.abs(latitude) <= engine.geometry.MAX_LATITUDE
@@ -26,18 +26,19 @@ priv fn read_border_kind(word: u32) -> BorderKind fails { InvalidFile } {
     }
 }
 
-/// The line from the point `first` on, counted within its own part of `points`: `part_count` points
-/// from `part_start` on. Fails when it has fewer than two points or leaves that part.
+/// The line of `point_count` points from `first_point` on, which counts from the start of its own part
+/// of `points`: `part_count` points from `part_start` on. Fails when the line has fewer than two
+/// points or leaves that part.
 priv fn line_of(
     points: [engine.geometry.Point],
     part_start: u64,
     part_count: u64,
-    first: u32,
-    count: u32,
+    first_point: u32,
+    point_count: u32,
 ) -> Line fails { InvalidFile } {
-    if count < 2 || first.to_u64() + count.to_u64() > part_count { fail InvalidFile {} }
+    if point_count < 2 || first_point.to_u64() + point_count.to_u64() > part_count { fail InvalidFile {} }
 
-    let start = part_start + first.to_u64()
-    let end = start + count.to_u64()
+    let start = part_start + first_point.to_u64()
+    let end = start + point_count.to_u64()
     Line { start, end, bounds: engine.geometry.Bounds.around(points[start..end]) }
 }

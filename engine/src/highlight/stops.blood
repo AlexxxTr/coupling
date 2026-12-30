@@ -10,21 +10,21 @@ priv fn mark_stops(mut highlight: Highlight, layers: [RequestedLayer]) {
 
         for leg in layer.legs {
             if leg.stops.is_empty() { continue }
-            let first = leg.stops[0]
-            let last = leg.stops[leg.stops.len() - 1]
+            let first_station = leg.stops[0]
+            let last_station = leg.stops[leg.stops.len() - 1]
 
-            ends_and_changes.push(first)
+            ends_and_changes.push(first_station)
             if previous_end is .Some(arrived_at) {
                 ends_and_changes.push(arrived_at)
                 highlight.roles[arrived_at.to_u64()] = .Change
-                highlight.roles[first.to_u64()] = .Change
+                highlight.roles[first_station.to_u64()] = .Change
             }
 
             all_stops.append_copy(leg.stops)
-            previous_end = .Some(last)
+            previous_end = .Some(last_station)
         }
 
-        if previous_end is .Some(last) { ends_and_changes.push(last) }
+        if previous_end is .Some(last_station) { ends_and_changes.push(last_station) }
     }
 
     ends_and_changes.append_copy(all_stops)

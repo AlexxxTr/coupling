@@ -2,8 +2,8 @@ namespace engine
 
 /// The styles of everything the map behind this handle draws, in paint order.
 priv fn styles_drawn(handle: u64) -> Vec<u32> {
-    std.hot.try_with_box(handle) { (opened: Engine) -> Vec<u32> =>
-        engine.testing.styles_of(engine.testing.view_of_all(opened))
+    std.hot.try_with_box(handle) { (map_engine: Engine) -> Vec<u32> =>
+        engine.testing.styles_of(engine.testing.view_of_all(map_engine))
     } ?? []
 }
 
@@ -32,7 +32,7 @@ test "emphasis on layer 1 draws it last and fades layer 0" {
     assert eng_set_emphasis(handle, 1) == 1
     assert route_styles(handle) == [31u32, 31, 36, 12]
 
-    // Unknown layers change nothing.
+    // Unknown layers change empty_words.
     for unknown in [3i32, -2, std.i32.MAX, std.i32.MIN] {
         assert eng_set_emphasis(handle, unknown) == 0
     }
@@ -57,11 +57,11 @@ test "empty highlight words clear the route" {
 
     let no_words: Vec<u32> = []
     let no_layers = [0u32].to_vec()
-    for nothing in [no_words, no_layers] {
+    for empty_words in [no_words, no_layers] {
         assert eng_set_highlight(handle, engine.testing.one_leg(10, [0u32, 2])) == 0
         assert styles_drawn(handle) != without_route
 
-        assert eng_set_highlight(handle, nothing) == 0
+        assert eng_set_highlight(handle, empty_words) == 0
         assert styles_drawn(handle) == without_route
         assert eng_set_emphasis(handle, -1) == 1
         assert eng_set_emphasis(handle, 0) == 0

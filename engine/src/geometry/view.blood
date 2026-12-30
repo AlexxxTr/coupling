@@ -1,5 +1,8 @@
 namespace engine.geometry
 
+/// At this zoom the whole country is in view.
+pub const COUNTRY_ZOOM: f64 = 7.5
+
 /// The part of the world on screen.
 @derive(Copy)
 pub struct View {
@@ -35,8 +38,8 @@ pub fn View.y(view: View, place: Point) -> f64 { place.y * view.scale - view.top
 
 /// Whether the box comes within `margin` pixels of the view.
 pub fn View.is_near(view: View, box: Bounds, margin: f64) -> bool {
-    let across = view.x(box.max) >= -margin && view.x(box.min) <= view.w + margin
-    let down = view.y(box.max) >= -margin && view.y(box.min) <= view.h + margin
+    let is_near_sideways = view.x(box.max) >= -margin && view.x(box.min) <= view.w + margin
+    let is_near_vertically = view.y(box.max) >= -margin && view.y(box.min) <= view.h + margin
 
-    across && down
+    is_near_sideways && is_near_vertically
 }

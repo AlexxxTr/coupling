@@ -2,7 +2,10 @@ namespace engine.geometry
 
 test "the view centre lands at w/2, h/2" {
     let centre = Point.from_degrees(4.35, 50.85)
-    let .Some(view) = View.from_centre(centre.x, centre.y, 12.0, 800.0, 600.0) else { assert false; return }
+    let .Some(view) = View.from_centre(centre.x, centre.y, 12.0, 800.0, 600.0) else {
+        assert false
+        return
+    }
 
     assert engine.testing.is_close(view.x(centre), 400.0, 1.0e-6)
     assert engine.testing.is_close(view.y(centre), 300.0, 1.0e-6)

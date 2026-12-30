@@ -1,0 +1,24 @@
+namespace engine.highlight
+
+// Which stations have a dot. Drawing and clicking must agree on it, and don't know each other, so
+// the rule is in the folder that both use.
+
+/// From this zoom on, every station on the map has a dot.
+priv const ALL_STATIONS_ZOOM: f64 = 11.0
+
+/// The rank (average train stops per day) a station needs for a dot when the whole country is in
+/// view. It halves with every zoom level, so dots appear a few at a time.
+priv const COUNTRY_RANK: f64 = 120.0
+
+/// Whether a station has a dot at this zoom: the busy ones, and every stop of a route.
+pub fn Highlight.shows_station(highlight: Highlight, map: engine.map.Map, station_number: u64, zoom: f64) -> bool {
+    highlight.roles[station_number] != .None || is_busy_enough(map.stations[station_number], zoom)
+}
+
+/// Small stations would make the country view unreadable.
+priv fn is_busy_enough(station: engine.map.Station, zoom: f64) -> bool {
+    if !station.is_on_map() { return false }
+    if zoom >= ALL_STATIONS_ZOOM { return true }
+
+    station.rank.to_f64() >= COUNTRY_RANK * std.f64.exp2(engine.geometry.COUNTRY_ZOOM - zoom)
+}

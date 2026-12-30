@@ -1,7 +1,7 @@
 namespace engine.render
 
 // Writes draw commands to the caller's buffer. `written` counts the words so far. The commands and
-// style numbers are in the plan's "Shared contracts".
+// style numbers are under "Shared contracts" in the plan that exports.blood names.
 
 priv const LINE: f32 = 1.0
 priv const CIRCLE: f32 = 2.0

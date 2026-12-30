@@ -8,7 +8,7 @@ pub struct Highlight {
     pub emphasis: Option<u64>
     /// Per station.
     pub roles: Vec<Role>
-    /// Every station on a route once, ends and changes first.
+    /// The number of every station on a route once, ends and changes first.
     pub stops: Vec<u32>
     /// How many pairs of stops have no path along the tracks.
     pub pairs_without_path: u32
@@ -23,9 +23,9 @@ pub enum Role { None, Stop, Change }
 /// One route.
 pub struct Layer { pub style: u32, pub tracks: Vec<Track>, pub dashes: Vec<Dash> }
 
-/// An edge on a route. `is_joined` when it starts where the track before it ends.
+/// An edge on a route, by its number in the map. `is_joined` when it starts where the track before it ends.
 @derive(Copy)
-pub struct Track { pub edge: u32, pub is_joined: bool, pub lane: Lane }
+pub struct Track { pub edge_number: u32, pub is_joined: bool, pub lane: Lane }
 
 /// A straight line where the map has no tracks.
 @derive(Copy)
@@ -53,9 +53,4 @@ pub fn Highlight.set_emphasis(mut highlight: Highlight, layer: i32) -> bool {
 
     highlight.emphasis = .Some(layer.to_u64())
     true
-}
-
-/// Whether a station has a dot: the busy ones, and every stop of a route.
-pub fn Highlight.shows_station(highlight: Highlight, map: engine.map.Map, station: u64, zoom: f64) -> bool {
-    highlight.roles[station] != .None || map.stations[station].is_shown(zoom)
 }

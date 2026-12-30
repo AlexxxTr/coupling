@@ -11,11 +11,11 @@ priv struct LabelBox { left: f64, right: f64, top: f64, bottom: f64 }
 
 /// The room that is no longer free.
 priv struct TakenRoom {
-    names: Vec<LabelBox>
-    /// How many of `names` are of stops. They come first.
+    name_boxes: Vec<LabelBox>
+    /// How many of `name_boxes` are of stops. They come first.
     stop_count: u64
     /// Around where towns would be named if there was no stop. Only other towns stay out of it.
-    lost_towns: Vec<LabelBox>
+    lost_town_boxes: Vec<LabelBox>
 }
 
 /// The box of a name this wide, centred on `x`.
@@ -29,22 +29,22 @@ priv fn label_box(x: f64, baseline: f64, width: f64) -> LabelBox {
 }
 
 /// Takes the room for a name, or returns false when it isn't free.
-priv fn take_room(mut taken: TakenRoom, box: LabelBox, is_town: bool) -> bool {
-    for i in 0..taken.names.len() {
-        if !overlaps(box, taken.names[i]) { continue }
+priv fn take_room(mut taken_room: TakenRoom, box: LabelBox, is_town: bool) -> bool {
+    for i in 0..taken_room.name_boxes.len() {
+        if !overlaps(box, taken_room.name_boxes[i]) { continue }
 
-        let is_stop_in_the_way = i < taken.stop_count
-        if is_town && is_stop_in_the_way { taken.lost_towns.push(widened(box)) }
+        let is_stop_in_the_way = i < taken_room.stop_count
+        if is_town && is_stop_in_the_way { taken_room.lost_town_boxes.push(widened(box)) }
         return false
     }
 
     if is_town {
-        for lost_town in taken.lost_towns {
-            if overlaps(box, lost_town) { return false }
+        for lost_town_box in taken_room.lost_town_boxes {
+            if overlaps(box, lost_town_box) { return false }
         }
     }
 
-    taken.names.push(box)
+    taken_room.name_boxes.push(box)
     true
 }
 
@@ -61,7 +61,7 @@ priv fn widened(box: LabelBox) -> LabelBox {
     }
 }
 
-priv fn overlaps(a: LabelBox, b: LabelBox) -> bool {
+priv fn overlaps(box: LabelBox, other: LabelBox) -> bool {
     // In one go: this runs for every pair of names, and most are already apart sideways.
-    a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom
+    box.left < other.right && other.left < box.right && box.top < other.bottom && other.top < box.bottom
 }

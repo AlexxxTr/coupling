@@ -15,10 +15,10 @@ priv fn draw_stations(
     let radius = dot_radius(.None, view.zoom)
 
     for i in 0..map.stations.len() {
-        let station = map.stations[i]
-        if highlight.roles[i] != .None || !station.is_shown(view.zoom) { continue }
+        let is_stop = highlight.roles[i] != .None
+        if is_stop || !highlight.shows_station(map, i, view.zoom) { continue }
 
-        draw_circle(view, station.place, STATION_DOT, radius, mut out, mut written)?
+        draw_circle(view, map.stations[i].place, STATION_DOT, radius, mut out, mut written)?
     }
 }
 
@@ -33,6 +33,7 @@ priv fn draw_stops(
     let ring_radius = dot_radius(.Change, view.zoom)
     for stop in highlight.stops {
         if highlight.roles[stop.to_u64()] != .Change { continue }
+
         draw_circle(view, map.stations[stop.to_u64()].place, CHANGE_RING, ring_radius, mut out, mut written)?
     }
 
@@ -45,7 +46,7 @@ priv fn draw_stops(
 /// The size of what is drawn at a station, from its centre.
 priv fn dot_radius(role: engine.highlight.Role, zoom: f64) -> f64 {
     // 2 px for the whole country, growing to 5 px at zoom 13.5.
-    let station_radius = std.f64.clamp(2.0 + (zoom - engine.map.COUNTRY_ZOOM) * 0.5, 1.5, 5.0)
+    let station_radius = std.f64.clamp(2.0 + (zoom - engine.geometry.COUNTRY_ZOOM) * 0.5, 1.5, 5.0)
 
     match role {
         .None => station_radius,

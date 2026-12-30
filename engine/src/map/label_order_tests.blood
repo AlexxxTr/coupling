@@ -1,0 +1,31 @@
+namespace engine.map
+
+// Labels 0 and 1 are the towns of the tiny map, 2 to 5 its stations A to D. That names are drawn in
+// this order is tested in render/labels_tests.blood.
+
+priv fn label_order_of(file: [u32]) -> Vec<u32> fails { InvalidFile } {
+    let map = Map.from_file(file, engine.testing.floats_of(file), engine.testing.tiny_label_widths())?
+    map.label_order.clone()
+}
+
+test "towns by population, then the stations on the map by rank" {
+    let file = engine.testing.tiny_file()
+    assert label_order_of(file)? == [0u32, 1, 2, 3, 4]
+
+    engine.testing.set_float(mut file, engine.testing.town_at(1) + engine.testing.TOWN_POPULATION, 300000.0)
+    engine.testing.set_float(mut file, engine.testing.station_at(2) + engine.testing.STATION_RANK, 250.0)
+    assert label_order_of(file)? == [1u32, 0, 2, 4, 3]
+}
+
+test "equal towns and equal stations stay in file order" {
+    let file = engine.testing.tiny_file()
+    for town_number in 0u64..2 {
+        let town_start = engine.testing.town_at(town_number)
+        engine.testing.set_float(mut file, town_start + engine.testing.TOWN_POPULATION, 700.0)
+    }
+    for station_number in 0u64..4 {
+        let station_start = engine.testing.station_at(station_number)
+        engine.testing.set_float(mut file, station_start + engine.testing.STATION_RANK, 100.0)
+    }
+    assert label_order_of(file)? == [0u32, 1, 2, 3, 4]
+}

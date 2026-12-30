@@ -12,22 +12,27 @@ priv struct Lanes { priv count: u32, priv forward: bool, priv last_layer: u64 }
 
 /// One layer's place in `Highlight.lanes[index]`, and its own direction there.
 @derive(Copy)
-pub struct Lane { pub forward: bool, priv index: u64, priv rank: u32 }
+pub struct Lane {
+    pub forward: bool
+    priv index: u64
+    /// Counted from the left, as the first layer sees it.
+    priv position: u32
+}
 
 priv const NO_LANES: Lanes = Lanes { count: 0, forward: true, last_layer: 0 }
 
 /// Gives a layer the next free lane, or `.None` when it already has one there.
-priv fn take_lane(mut highlight: Highlight, index: u64, layer: u64, forward: bool) -> Option<Lane> {
+priv fn take_lane(mut highlight: Highlight, index: u64, layer_number: u64, forward: bool) -> Option<Lane> {
     let lanes = highlight.lanes[index]
     let is_first = lanes.count == 0
-    if !is_first && lanes.last_layer == layer { return .None }
+    if !is_first && lanes.last_layer == layer_number { return .None }
 
     highlight.lanes[index] = Lanes {
         count: lanes.count + 1
         forward: if is_first { forward } else { lanes.forward }
-        last_layer: layer
+        last_layer: layer_number
     }
-    .Some(Lane { forward, index, rank: lanes.count })
+    .Some(Lane { forward, index, position: lanes.count })
 }
 
 /// How far to the right of its travel direction a line lies, in pixels. Layers are placed as seen
@@ -36,7 +41,7 @@ priv fn take_lane(mut highlight: Highlight, index: u64, layer: u64, forward: boo
 pub fn Highlight.lane_offset(highlight: Highlight, lane: Lane) -> f64 {
     let lanes = highlight.lanes[lane.index]
     let middle = (lanes.count.to_f64() - 1.0) / 2.0
-    let offset = (lane.rank.to_f64() - middle) * LANE_WIDTH
+    let offset = (lane.position.to_f64() - middle) * LANE_WIDTH
 
     if lane.forward == lanes.forward { offset } else { -offset }
 }

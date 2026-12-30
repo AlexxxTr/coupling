@@ -48,7 +48,7 @@ priv fn read_points(floats: [f32], layout: FileLayout) -> Vec<engine.geometry.Po
 
     for section in [layout.points, layout.border_points] {
         for i in 0..section.count {
-            points.push(read_place(floats, word_of(section, i))?)
+            points.push(read_place(floats, first_word_of(section, i))?)
         }
     }
     points
@@ -63,14 +63,18 @@ priv fn read_edges(
     let edges: Vec<Edge> = Vec.with_capacity(layout.edges.count)
 
     for i in 0..layout.edges.count {
-        let at = word_of(layout.edges, i)
-        let from = words[at]
-        let to = words[at + 1]
-        let length = floats[at + 3]
+        let edge_start = first_word_of(layout.edges, i)
+        let from = words[edge_start + EDGE_FROM]
+        let to = words[edge_start + EDGE_TO]
+        let flags = words[edge_start + EDGE_FLAGS]
+        let length = floats[edge_start + EDGE_LENGTH]
         if from >= layout.node_count || to >= layout.node_count || !is_amount(length) { fail InvalidFile {} }
 
-        let line = line_of(points, 0, layout.points.count, words[at + 4], words[at + 5])?
-        edges.push(Edge { from, to, flags: words[at + 2], length, line })
+        let first_point = words[edge_start + EDGE_FIRST_POINT]
+        let point_count = words[edge_start + EDGE_POINT_COUNT]
+        let line = line_of(points, 0, layout.points.count, first_point, point_count)?
+
+        edges.push(Edge { from, to, flags, length, line })
     }
     edges
 }
@@ -79,12 +83,13 @@ priv fn read_stations(words: [u32], floats: [f32], layout: FileLayout) -> Vec<St
     let stations: Vec<Station> = Vec.with_capacity(layout.stations.count)
 
     for i in 0..layout.stations.count {
-        let at = word_of(layout.stations, i)
-        let place = read_place(floats, at)?
-        let rank = floats[at + 3]
+        let station_start = first_word_of(layout.stations, i)
+        let place = read_place(floats, station_start)?
+        let flags = words[station_start + STATION_FLAGS]
+        let rank = floats[station_start + STATION_RANK]
         if !is_amount(rank) { fail InvalidFile {} }
 
-        stations.push(Station { place, flags: words[at + 2], rank })
+        stations.push(Station { place, flags, rank })
     }
     stations
 }
@@ -93,10 +98,10 @@ priv fn read_links(words: [u32], floats: [f32], layout: FileLayout) -> Vec<Link>
     let links: Vec<Link> = Vec.with_capacity(layout.links.count)
 
     for i in 0..layout.links.count {
-        let at = word_of(layout.links, i)
-        let station = words[at]
-        let node = words[at + 1]
-        let length = floats[at + 2]
+        let link_start = first_word_of(layout.links, i)
+        let station = words[link_start + LINK_STATION]
+        let node = words[link_start + LINK_NODE]
+        let length = floats[link_start + LINK_LENGTH]
         if station.to_u64() >= layout.stations.count { fail InvalidFile {} }
         if node >= layout.node_count || !is_amount(length) { fail InvalidFile {} }
 
@@ -109,9 +114,9 @@ priv fn read_towns(floats: [f32], layout: FileLayout) -> Vec<Town> fails { Inval
     let towns: Vec<Town> = Vec.with_capacity(layout.towns.count)
 
     for i in 0..layout.towns.count {
-        let at = word_of(layout.towns, i)
-        let place = read_place(floats, at)?
-        let population = floats[at + 2]
+        let town_start = first_word_of(layout.towns, i)
+        let place = read_place(floats, town_start)?
+        let population = floats[town_start + TOWN_POPULATION]
         if !is_amount(population) { fail InvalidFile {} }
 
         towns.push(Town { place, population })
@@ -127,9 +132,12 @@ priv fn read_borders(
     let borders: Vec<Border> = Vec.with_capacity(layout.borders.count)
 
     for i in 0..layout.borders.count {
-        let at = word_of(layout.borders, i)
-        let kind = read_border_kind(words[at])?
-        let line = line_of(points, layout.points.count, layout.border_points.count, words[at + 1], words[at + 2])?
+        let border_start = first_word_of(layout.borders, i)
+        let kind = read_border_kind(words[border_start + BORDER_KIND])?
+
+        let first_point = words[border_start + BORDER_FIRST_POINT]
+        let point_count = words[border_start + BORDER_POINT_COUNT]
+        let line = line_of(points, layout.points.count, layout.border_points.count, first_point, point_count)?
 
         borders.push(Border { kind, line })
     }

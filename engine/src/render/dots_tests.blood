@@ -1,6 +1,6 @@
 namespace engine.render
 
-priv fn is_near(a: f32, b: f32) -> bool { std.f32.abs(a - b) <= 0.02 }
+priv fn is_near(pixel: f32, expected: f32) -> bool { std.f32.abs(pixel - expected) <= 0.02 }
 
 priv fn tiny_dots_at(
     longitude: f64,
@@ -70,8 +70,9 @@ test "every stop has one dot and one name, also with several layers" {
 
 test "route stops show and are named at every zoom" {
     // At zoom 7 C is too quiet for a dot, and D never has one.
-    let opened = engine.testing.routed(engine.testing.tiny_file(), engine.testing.one_leg(10, [2u32, 3]))?
-    let commands = engine.testing.drawn(opened, 4.3, 50.0, 7.0)
+    let highlight = engine.testing.one_leg(10, [2u32, 3])
+    let map_engine = engine.testing.engine_with_routes(engine.testing.tiny_file(), highlight)?
+    let commands = engine.testing.drawn(map_engine, 4.3, 50.0, 7.0)
     assert engine.testing.with_style(commands, engine.testing.ROUTE_STOP).len() == 2
 
     // The name of D would cover that of C.
@@ -87,6 +88,6 @@ test "legs of one stop or none, and a stop named twice" {
     let empty_leg = engine.testing.tiny_view([1u32, 10, 3, 0, 2, 0, 1, 0, 0, 0, 2, 1, 2])?
     assert engine.testing.with_style(empty_leg, engine.testing.CHANGE_RING).len() == 1
 
-    let twice = engine.testing.tiny_view(engine.testing.one_leg(10, [3u32, 3]))?
-    assert engine.testing.with_style(twice, 10).len() == 0
+    let same_stop_twice = engine.testing.tiny_view(engine.testing.one_leg(10, [3u32, 3]))?
+    assert engine.testing.with_style(same_stop_twice, 10).len() == 0
 }

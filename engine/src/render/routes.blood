@@ -48,18 +48,18 @@ priv fn draw_route_tracks(
     let line: Vec<Corner> = []
 
     for track in tracks {
-        let edge = map.edges[track.edge.to_u64()].line
+        let track_line = map.edges[track.edge_number.to_u64()].line
         let offset = highlight.lane_offset(track.lane)
-        let is_in_view = view.is_near(edge.bounds, LINE_MARGIN + std.f64.abs(offset))
+        let is_in_view = view.is_near(track_line.bounds, LINE_MARGIN + std.f64.abs(offset))
 
         if !track.is_joined || !is_in_view {
             draw_sideways(mut line, LINE, style, mut out, mut written)?
         }
         if !is_in_view { continue }
 
-        for i in 0..edge.end - edge.start {
-            let point = if track.lane.forward { edge.start + i } else { edge.end - 1 - i }
-            add_corner(mut line, corner_at(view, map.points[point], offset))
+        for i in 0..track_line.end - track_line.start {
+            let point_index = if track.lane.forward { track_line.start + i } else { track_line.end - 1 - i }
+            add_corner(mut line, corner_at(view, map.points[point_index], offset))
         }
     }
 

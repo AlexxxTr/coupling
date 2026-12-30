@@ -22,20 +22,20 @@ priv fn draw_labels(
     mut out: [f32],
     mut written: u64,
 ) fails { BufferFull } {
-    let taken = TakenRoom { names: [], stop_count: 0, lost_towns: [] }
+    let taken_room = TakenRoom { name_boxes: [], stop_count: 0, lost_town_boxes: [] }
     let town_count = map.towns.len()
 
     for stop in highlight.stops {
-        draw_label(map, highlight, view, town_count.to_u32() + stop, mut taken, mut out, mut written)?
+        draw_label(map, highlight, view, town_count.to_u32() + stop, mut taken_room, mut out, mut written)?
     }
-    taken.stop_count = taken.names.len()
+    taken_room.stop_count = taken_room.name_boxes.len()
 
     for label in map.label_order {
         let i = label.to_u64()
         let is_stop = i >= town_count && highlight.roles[i - town_count] != .None
         if is_stop || !may_be_named(map, i, view.zoom) { continue }
 
-        draw_label(map, highlight, view, label, mut taken, mut out, mut written)?
+        draw_label(map, highlight, view, label, mut taken_room, mut out, mut written)?
     }
 }
 
@@ -55,7 +55,7 @@ priv fn draw_label(
     highlight: engine.highlight.Highlight,
     view: engine.geometry.View,
     label: u32,
-    mut taken: TakenRoom,
+    mut taken_room: TakenRoom,
     mut out: [f32],
     mut written: u64,
 ) fails { BufferFull } {
@@ -64,17 +64,18 @@ priv fn draw_label(
     let (x, baseline) = if is_town {
         town_label_position(view, map.towns[i])
     } else {
-        let station = i - map.towns.len()
-        station_label_position(view, map.stations[station], highlight.roles[station])
+        let station_number = i - map.towns.len()
+        station_label_position(view, map.stations[station_number], highlight.roles[station_number])
     }
 
     let box = label_box(x, baseline, map.label_widths[i].to_f64())
-    if !take_room(mut taken, box, is_town) { return }
+    if !take_room(mut taken_room, box, is_town) { return }
 
     let screen = LabelBox { left: 0.0, right: view.w, top: 0.0, bottom: view.h }
     if !overlaps(box, screen) { return }
 
-    put_label(if is_town { TOWN_LABEL } else { STATION_LABEL }, label, x, baseline, mut out, mut written)?
+    let style = if is_town { TOWN_LABEL } else { STATION_LABEL }
+    put_label(style, label, x, baseline, mut out, mut written)?
 }
 
 /// The centre and baseline of a town's name: right on the town.

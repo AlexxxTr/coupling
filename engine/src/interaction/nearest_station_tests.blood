@@ -1,12 +1,15 @@
 namespace engine.interaction
 
 /// Clicks on a pixel in an 800 x 600 view centred on a place. Returns the station, or -1.
-priv fn click(opened: engine.Engine, centre: engine.geometry.Point, zoom: f64, x: f64, y: f64) -> i32 {
-    let shown = engine.geometry.View.from_centre(centre.x, centre.y, zoom, 800.0, 600.0)
-    let .Some(view) = shown else { assert false; return -1 }
-    let found = find_station(opened.map, opened.highlight, view, x, y)
+priv fn click(map_engine: engine.Engine, centre: engine.geometry.Point, zoom: f64, x: f64, y: f64) -> i32 {
+    let possible_view = engine.geometry.View.from_centre(centre.x, centre.y, zoom, 800.0, 600.0)
+    let .Some(view) = possible_view else {
+        assert false
+        return -1
+    }
+    let nearest = find_station(map_engine.map, map_engine.highlight, view, x, y)
 
-    if found is .Some(station) { station.to_i32() } else { -1 }
+    if nearest is .Some(station_number) { station_number.to_i32() } else { -1 }
 }
 
 /// Clicks this many pixels right of station A.
@@ -26,11 +29,11 @@ test "a click at exactly 22 px counts" {
     engine.testing.set_float(mut file, engine.testing.station_at(0), 0.0)
     engine.testing.set_float(mut file, engine.testing.station_at(0) + engine.testing.LATITUDE, 0.0)
 
-    let opened = engine.testing.engine_of(file)?
+    let map_engine = engine.testing.engine_of(file)?
     let centre = engine.geometry.Point { x: 0.5, y: 0.5 }
-    assert click(opened, centre, 11.0, 422.0, 300.0) == 0
-    assert click(opened, centre, 11.0, 400.0, 278.0) == 0
-    assert click(opened, centre, 11.0, 422.0001, 300.0) == -1
+    assert click(map_engine, centre, 11.0, 422.0, 300.0) == 0
+    assert click(map_engine, centre, 11.0, 400.0, 278.0) == 0
+    assert click(map_engine, centre, 11.0, 422.0001, 300.0) == -1
 }
 
 test "the nearest of two stations wins" {
@@ -56,14 +59,14 @@ test "a station without a dot can't be clicked" {
 test "route stops can be clicked at every zoom" {
     // At zoom 7 C is too quiet for a dot, and D never has one. They are 9.1 px apart, and so is B,
     // whose dot is 28 px left of the click.
-    let opened = engine.testing.tiny_engine()?
+    let map_engine = engine.testing.tiny_engine()?
     let centre = engine.geometry.Point.from_degrees(4.3, 50.0001)
-    assert click(opened, centre, 7.0, 410.0, 300.0) == -1
+    assert click(map_engine, centre, 7.0, 410.0, 300.0) == -1
 
-    let _ = opened.show_routes(engine.testing.one_leg(10, [2u32, 3]))?
-    assert click(opened, centre, 7.0, 410.0, 300.0) == 3
-    assert click(opened, centre, 7.0, 391.0, 300.0) == 2
+    let _ = map_engine.show_routes(engine.testing.one_leg(10, [2u32, 3]))?
+    assert click(map_engine, centre, 7.0, 410.0, 300.0) == 3
+    assert click(map_engine, centre, 7.0, 391.0, 300.0) == 2
 
-    let _ = opened.show_routes([])?
-    assert click(opened, centre, 7.0, 410.0, 300.0) == -1
+    let _ = map_engine.show_routes([])?
+    assert click(map_engine, centre, 7.0, 410.0, 300.0) == -1
 }

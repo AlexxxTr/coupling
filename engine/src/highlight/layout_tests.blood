@@ -1,8 +1,8 @@
 namespace engine.highlight
 
 priv fn pairs_without_path(words: [u32]) -> u32 fails { engine.map.InvalidFile, MalformedWords } {
-    let opened = engine.testing.tiny_engine()?
-    opened.show_routes(words)?
+    let map_engine = engine.testing.tiny_engine()?
+    map_engine.show_routes(words)?
 }
 
 test "stop pairs without a path along the tracks are counted" {

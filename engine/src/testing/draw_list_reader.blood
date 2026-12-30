@@ -1,6 +1,7 @@
 namespace engine.testing
 
-// Reads what the engine draws. Command words and style numbers are in the plan's "Shared contracts".
+// Reads what the engine draws. Command words and style numbers are under "Shared contracts" in the
+// plan that exports.blood names.
 
 pub const LINE: u32 = 1
 pub const CIRCLE: u32 = 2
@@ -20,39 +21,42 @@ pub struct Command { pub kind: u32, pub style: u32, pub rest: Vec<f32> }
 
 /// Traps when a command is unknown or runs past the end.
 pub fn read_draw_list(words: [f32]) -> Vec<Command> {
-    let found: Vec<Command> = []
-    let at: u64 = 0
+    let commands: Vec<Command> = []
+    let next_word: u64 = 0
 
-    while at < words.len() {
-        let kind = words[at].to_u32()
-        let style = words[at + 1].to_u32()
+    while next_word < words.len() {
+        let kind = words[next_word].to_u32()
+        let style = words[next_word + 1].to_u32()
         assert kind >= 1 && kind <= 4
 
-        let from = at + 2
-        let size: u64 = 3
+        let rest_start = next_word + 2
+        let rest_size: u64 = 3
         if kind == LINE || kind == DASHED_LINE {
-            size = words[from].to_u64() * 2
-            from += 1
+            rest_size = words[rest_start].to_u64() * 2
+            rest_start += 1
         }
 
-        found.push(Command { kind, style, rest: words[from..from + size].to_vec() })
-        at = from + size
+        next_word = rest_start + rest_size
+        commands.push(Command { kind, style, rest: words[rest_start..next_word].to_vec() })
     }
-    found
+    commands
 }
 
 /// Draws the map centred on a place, in an 800 x 600 view.
-pub fn drawn(opened: engine.Engine, longitude: f64, latitude: f64, zoom: f64) -> Vec<Command> {
+pub fn drawn(map_engine: engine.Engine, longitude: f64, latitude: f64, zoom: f64) -> Vec<Command> {
     let centre = engine.geometry.Point.from_degrees(longitude, latitude)
-    let found = engine.geometry.View.from_centre(centre.x, centre.y, zoom, 800.0, 600.0)
-    let .Some(view) = found else { assert false; return [] }
+    let possible_view = engine.geometry.View.from_centre(centre.x, centre.y, zoom, 800.0, 600.0)
+    let .Some(view) = possible_view else {
+        assert false
+        return []
+    }
 
     let out: Vec<f32> = Vec.filled(1000, 0.0f32)
-    let size = try { engine.render.draw_frame(opened.map, opened.highlight, view, mut out)? } catch {
+    let written = try { engine.render.draw_frame(map_engine.map, map_engine.highlight, view, mut out)? } catch {
         engine.render.BufferFull { .. } => std.u32.MAX,
     }
-    assert size <= 1000
-    read_draw_list(out.view_of()[0..size.to_u64()])
+    assert written <= 1000
+    read_draw_list(out.view_of()[0..written.to_u64()])
 }
 
 pub fn styles_of(commands: [Command]) -> Vec<u32> {

@@ -3,7 +3,7 @@ namespace engine.interaction
 /// How far from a dot a click still counts, in pixels.
 priv const CLICK_RADIUS: f64 = 22.0
 
-/// The index of the station whose dot is nearest to pixel `x`, `y`, the first one when two are
+/// The number of the station whose dot is nearest to pixel `x`, `y`, the first one when two are
 /// equally near. `.None` when no dot is within reach.
 pub fn find_station(
     map: engine.map.Map,
@@ -13,7 +13,7 @@ pub fn find_station(
     y: f64,
 ) -> Option<u64> {
     let nearest: Option<u64> = .None
-    let smallest_distance = CLICK_RADIUS * CLICK_RADIUS
+    let smallest_square = CLICK_RADIUS * CLICK_RADIUS
 
     for i in 0..map.stations.len() {
         if !highlight.shows_station(map, i, view.zoom) { continue }
@@ -21,12 +21,12 @@ pub fn find_station(
         let place = map.stations[i].place
         let across = view.x(place) - x
         let down = view.y(place) - y
-        let distance = across * across + down * down
+        let square_distance = across * across + down * down
 
         // The radius itself still counts. False for NaN.
-        if distance < smallest_distance || (nearest.is_none() && distance == smallest_distance) {
+        if square_distance < smallest_square || (nearest.is_none() && square_distance == smallest_square) {
             nearest = .Some(i)
-            smallest_distance = distance
+            smallest_square = square_distance
         }
     }
     nearest
