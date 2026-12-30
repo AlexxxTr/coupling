@@ -36,7 +36,7 @@ pub fn Highlight.none(map: engine.map.Map) -> Highlight {
     Highlight {
         layers: []
         emphasised_layer_number: .None
-        roles: Vec.filled(map.stations.len(), Role.None)
+        roles: Vec.filled(map.stations.len(), .None)
         stop_station_numbers: []
         pathless_pair_count: 0
         lanes: Vec.filled(map.edges.len(), NO_LANES)

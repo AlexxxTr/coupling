@@ -65,7 +65,7 @@ priv fn explore(
     // The cost of the whole route when it leaves the tracks at `exit_node_number`.
     let exit_cost = match goal {
         .Toward { point } => off_track_cost(graph.locate(map, start_place_number), point) - SMALLEST_GAIN,
-        .Place { .. } => std.f64.INFINITY,
+        .Place => std.f64.INFINITY,
     }
 
     while search.open_places.pop() is .Some(cheapest) {
