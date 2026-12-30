@@ -14,9 +14,13 @@ const severalLines = [
   'multiline-expression',
   'multiline-export',
   'multiline-type',
+  'multiline-return',
   'interface',
   'class',
   'function',
+
+  // An `if` with an `else` on the next line, but without braces: that isn't block-like.
+  { selector: 'IfStatement', lineMode: 'multiline' },
 ];
 
 const shortDeclaration = ['singleline-const', 'singleline-let'];
@@ -69,16 +73,16 @@ export default defineConfig(
         exceptions: ['x', 'y', 'w', 'h', 'i', '_'],
       }],
 
-      // Blank lines between the steps: around everything that takes several lines, and before a
-      // `return` unless it belongs to the short line above it. In a .svelte file the rule doesn't
-      // see the top level of the script, only what is inside functions.
+      // Blank lines between the steps: around everything that takes several lines, also right after
+      // declarations, and before a `return`. Only a `return` of one line may follow a declaration
+      // or an `if` of one line directly. In a .svelte file the rule doesn't see the top level of
+      // the script, only what is inside functions.
       '@stylistic/padding-line-between-statements': [
         'error',
         { blankLine: 'always', prev: severalLines, next: '*' },
         { blankLine: 'always', prev: '*', next: severalLines },
-        { blankLine: 'any', prev: shortDeclaration, next: 'multiline-block-like' },
         { blankLine: 'always', prev: '*', next: 'return' },
-        { blankLine: 'any', prev: [...shortDeclaration, 'if'], next: 'return' },
+        { blankLine: 'any', prev: [...shortDeclaration, 'if'], next: 'singleline-return' },
         { blankLine: 'always', prev: severalLines, next: 'return' },
       ],
 

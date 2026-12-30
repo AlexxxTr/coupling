@@ -4,6 +4,7 @@ import {
 } from 'vitest';
 import type { Fetched, Train, TrainStop } from '#lib/types.ts';
 import oneByOne from '../../../../test/one-by-one.ts';
+import unixAt from '../../../../test/unix-at.ts';
 import visibleText from '../../../../test/visible-text.ts';
 
 const getTrain = vi.hoisted(() => vi.fn());
@@ -17,16 +18,11 @@ const { NotFoundError, UnavailableError } = await import('#lib/server/irail/inde
 const { load } = await import('./+page.server.ts');
 const { default: Page } = await import('./+page.svelte');
 
-/** Belgian winter time on a day of December 2026. */
-const unixAt = (day: number, hour: number, minute: number) => (
-  Date.UTC(2026, 11, day, hour - 1, minute) / 1000
-);
-
 const stop = (
   name: string,
   arrival: number | null,
   departure: number | null,
-  more: Partial<TrainStop> = {},
+  overrides: Partial<TrainStop> = {},
 ): TrainStop => ({
   station: { id: '008892007', name },
   arrival,
@@ -35,15 +31,15 @@ const stop = (
   departureDelayMin: 0,
   platform: null,
   cancelled: false,
-  ...more,
+  ...overrides,
 });
 
-const fetched = (stops: TrainStop[], stale = false): Fetched<Train> => ({
+const fetched = (stops: TrainStop[], isStale = false): Fetched<Train> => ({
   data: {
     id: 'IC508', name: 'IC 508', type: 'IC', stops,
   },
   fetchedAt: unixAt(30, 16, 37),
-  stale,
+  stale: isStale,
 });
 
 /** A train that starts and ends on 30 December. */
@@ -70,6 +66,7 @@ async function openPage(path: string) {
 
   const data = await load(event as unknown as Parameters<typeof load>[0]);
   const { body } = render(Page, { props: { data, params: event.params } as never });
+
   return {
     body, text: visibleText(body), locals, data,
   };
@@ -219,7 +216,7 @@ describe('a link from a station at night', () => {
   }
 
   const linkAt = (unix: number) => `/train/IC522?date=2026-12-31&at=${unix}`;
-  const askedDates = () => getTrain.mock.calls.map(([, date]) => date);
+  const readAskedDates = () => getTrain.mock.calls.map(([, date]) => date);
   const redirectToDayBefore = { status: 307, location: '/train/IC522?date=2026-12-30' };
 
   test('goes to the train that started before midnight', async () => {
@@ -227,7 +224,7 @@ describe('a link from a station at night', () => {
 
     await expect(openPage(linkAt(unixAt(31, 0, 25)))).rejects.toMatchObject(redirectToDayBefore);
     await expect(openPage(linkAt(unixAt(31, 0, 58)))).rejects.toMatchObject(redirectToDayBefore);
-    expect(askedDates()).toEqual(['2026-12-31', '2026-12-30', '2026-12-31', '2026-12-30']);
+    expect(readAskedDates()).toEqual(['2026-12-31', '2026-12-30', '2026-12-31', '2026-12-30']);
   });
 
   test('also when iRail has none that starts on the new date', async () => {
@@ -256,7 +253,7 @@ describe('a link from a station at night', () => {
 
     expect(text).toContain('Thursday 31 December 2026');
     expect(text).not.toContain('the one you chose');
-    expect(askedDates()).toEqual(['2026-12-31']);
+    expect(readAskedDates()).toEqual(['2026-12-31']);
   });
 
   test.each([
@@ -305,7 +302,7 @@ describe('a link from a station at night', () => {
       expect((await openPage(`/train/IC522?date=2026-12-31&at=${invalidMoment}`)).body).not.toContain('name="at"');
     });
 
-    expect(askedDates()).toEqual(Array(4).fill('2026-12-31'));
+    expect(readAskedDates()).toEqual(Array(4).fill('2026-12-31'));
   });
 
   test('the refresh button of a train that was found has no moment', async () => {

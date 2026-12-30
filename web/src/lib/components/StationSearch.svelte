@@ -42,7 +42,7 @@
   let root: HTMLElement;
 
   let typingTimer: ReturnType<typeof setTimeout> | undefined;
-  let request: AbortController | undefined;
+  let searchAborter: AbortController | undefined;
 
   let isMounted = $state(false);
 
@@ -68,7 +68,7 @@
    */
   function close() {
     clearTimeout(typingTimer);
-    request?.abort();
+    searchAborter?.abort();
     suggestions = null;
     hasFailed = false;
     activeIndex = -1;
@@ -77,8 +77,8 @@
   onDestroy(close);
 
   async function suggest() {
-    request = new AbortController();
-    const { signal } = request;
+    searchAborter = new AbortController();
+    const { signal } = searchAborter;
     let stations: StationRef[] | null = null;
 
     try {
@@ -105,7 +105,8 @@
     chosen = null;
     activeIndex = -1;
     clearTimeout(typingTimer);
-    request?.abort();
+    searchAborter?.abort();
+
     if (text.trim() === '') close();
     else typingTimer = setTimeout(suggest, TYPING_PAUSE_MS);
   }
@@ -152,6 +153,7 @@
       close();
     } else if (event.key === 'Enter') {
       const activeStation = suggestions?.[activeIndex];
+
       if (activeStation) {
         event.preventDefault();
         choose(activeStation);

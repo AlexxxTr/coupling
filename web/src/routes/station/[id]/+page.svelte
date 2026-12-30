@@ -7,7 +7,7 @@
 
   let { data }: PageProps = $props();
 
-  const showsArrivals = $derived(data.show === 'arrivals');
+  const showsArrivals = $derived(data.tab === 'arrivals');
   const heading = $derived(showsArrivals ? 'Arrivals' : 'Departures');
   const title = $derived(`${heading} ${showsArrivals ? 'at' : 'from'} ${data.station.name}`);
 
@@ -37,16 +37,16 @@
 <RefreshBar
   dependency="coupling:board"
   fetched={data.board}
-  subject={heading}
+  updatedLabel={heading}
   nothingFoundText={data.problem === 'unknown' ? 'There is no train information for this station.' : undefined}
 >
   {#if showsArrivals}<input type="hidden" name="show" value="arrivals" />{/if}
 </RefreshBar>
 
 {#if data.board?.data.length}
-  <Board entries={data.board.data} show={data.show} caption={title} />
+  <Board entries={data.board.data} kind={data.tab} caption={title} />
 {:else if data.board}
-  <p class="message">No {data.show} listed right now.</p>
+  <p class="message">No {data.tab} listed right now.</p>
 {/if}
 
 <style>

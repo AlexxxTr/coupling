@@ -39,14 +39,14 @@ export interface ClosestPoint {
 
 /** Treats the earth as flat, which is fine up to about 50 km. */
 export function closestOnSegment(position: LonLat, start: LonLat, end: LonLat): ClosestPoint {
-  const metresPerLat = RADIANS_PER_DEGREE * EARTH_RADIUS_M;
-  const metresPerLon = metresPerLat * Math.cos(position[1] * RADIANS_PER_DEGREE);
+  const metresPerLatDegree = RADIANS_PER_DEGREE * EARTH_RADIUS_M;
+  const metresPerLonDegree = metresPerLatDegree * Math.cos(position[1] * RADIANS_PER_DEGREE);
 
   // In metres, with the position at 0, 0.
-  const startX = (start[0] - position[0]) * metresPerLon;
-  const startY = (start[1] - position[1]) * metresPerLat;
-  const segmentX = (end[0] - start[0]) * metresPerLon;
-  const segmentY = (end[1] - start[1]) * metresPerLat;
+  const startX = (start[0] - position[0]) * metresPerLonDegree;
+  const startY = (start[1] - position[1]) * metresPerLatDegree;
+  const segmentX = (end[0] - start[0]) * metresPerLonDegree;
+  const segmentY = (end[1] - start[1]) * metresPerLatDegree;
 
   const lengthSquared = segmentX * segmentX + segmentY * segmentY;
   const shareOnLine = -(startX * segmentX + startY * segmentY) / lengthSquared;
@@ -62,7 +62,9 @@ export function closestOnSegment(position: LonLat, start: LonLat, end: LonLat): 
 function crossesToTheEast(position: LonLat, start: LonLat, end: LonLat): boolean {
   // By index: taking the pairs apart makes building the map take more than twice as long.
   const lat = position[1];
-  if (start[1] > lat === end[1] > lat) return false;
+  const isStartNorth = start[1] > lat;
+  const isEndNorth = end[1] > lat;
+  if (isStartNorth === isEndNorth) return false;
 
   const shareAtLat = (lat - start[1]) / (end[1] - start[1]);
   return position[0] < start[0] + shareAtLat * (end[0] - start[0]);
@@ -70,15 +72,15 @@ function crossesToTheEast(position: LonLat, start: LonLat, end: LonLat): boolean
 
 /** Even-odd rule over all rings together, so holes count as outside. */
 export function isInside(position: LonLat, rings: Ring[]): boolean {
-  let inside = false;
+  let isInsideSoFar = false;
 
   rings.forEach((ring) => {
     for (let i = 1; i < ring.length; i += 1) {
-      if (crossesToTheEast(position, ring[i - 1]!, ring[i]!)) inside = !inside;
+      if (crossesToTheEast(position, ring[i - 1]!, ring[i]!)) isInsideSoFar = !isInsideSoFar;
     }
   });
 
-  return inside;
+  return isInsideSoFar;
 }
 
 /** Whether a position is inside the rings, or at most `marginM` outside them. */
@@ -113,12 +115,12 @@ export function simplify(line: LonLat[], toleranceM: number): LonLat[] {
   const partsToCheck: [firstIndex: number, lastIndex: number][] = [[0, lastIndex]];
 
   for (let part = partsToCheck.pop(); part; part = partsToCheck.pop()) {
-    const [partStart, partEnd] = part;
+    const [partStartIndex, partEndIndex] = part;
     let furthestIndex = -1;
     let furthestM = toleranceM;
 
-    for (let i = partStart + 1; i < partEnd; i += 1) {
-      const { distanceM } = closestOnSegment(line[i]!, line[partStart]!, line[partEnd]!);
+    for (let i = partStartIndex + 1; i < partEndIndex; i += 1) {
+      const { distanceM } = closestOnSegment(line[i]!, line[partStartIndex]!, line[partEndIndex]!);
 
       if (distanceM > furthestM) {
         furthestIndex = i;
@@ -128,7 +130,7 @@ export function simplify(line: LonLat[], toleranceM: number): LonLat[] {
 
     if (furthestIndex >= 0) {
       keptIndexes.add(furthestIndex);
-      partsToCheck.push([partStart, furthestIndex], [furthestIndex, partEnd]);
+      partsToCheck.push([partStartIndex, furthestIndex], [furthestIndex, partEndIndex]);
     }
   }
 

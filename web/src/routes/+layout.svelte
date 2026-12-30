@@ -22,12 +22,12 @@
     if (!isOpenAlready) openStation(station);
   };
 
-  const queryInAddress = () => page.url.searchParams.get('q') ?? '';
-  let searchText = $state(untrack(queryInAddress));
+  const readQueryInAddress = () => page.url.searchParams.get('q') ?? '';
+  let searchText = $state(untrack(readQueryInAddress));
 
   afterNavigate(({ type }) => {
     // On 'enter' the visitor may already have typed something.
-    if (type !== 'enter') searchText = queryInAddress();
+    if (type !== 'enter') searchText = readQueryInAddress();
 
     // The station search and the forms. A refresh is no navigation, and the tabs are links.
     if (type === 'goto' || type === 'form') mapChannel.searchCount += 1;

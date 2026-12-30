@@ -1,8 +1,8 @@
 // How each style number of the engine looks. The numbers are in the plan's "Shared contracts".
 import { JOURNEY_COLOURS, TRAIN_RED } from '#lib/palette.ts';
 
-export interface LineLook { colour: string; width: number; outline?: string }
-export interface DotLook { fill: string; stroke: string; width: number }
+export interface LineLook { colour: string; widthPx: number; outline?: string }
+export interface DotLook { fill: string; stroke: string; widthPx: number }
 export interface LabelLook { font: string; colour: string; halo: string }
 
 export interface Theme {
@@ -36,9 +36,9 @@ const FADED_SHARE = 0.7;
 /** Mixes two #rrggbb colours: with share 0 it is all `from`, with 1 all `to`. */
 function mixColours(from: string, to: string, share: number): string {
   /** Red, green or blue, by where its two digits start. */
-  const mixChannel = (start: number) => {
-    const fromValue = parseInt(from.slice(start, start + 2), 16);
-    const toValue = parseInt(to.slice(start, start + 2), 16);
+  const mixChannel = (startIndex: number) => {
+    const fromValue = parseInt(from.slice(startIndex, startIndex + 2), 16);
+    const toValue = parseInt(to.slice(startIndex, startIndex + 2), 16);
     const mixedValue = Math.round(fromValue + (toValue - fromValue) * share);
 
     return mixedValue.toString(16).padStart(2, '0');
@@ -47,57 +47,57 @@ function mixColours(from: string, to: string, share: number): string {
   return `#${mixChannel(1)}${mixChannel(3)}${mixChannel(5)}`;
 }
 
-/** `cssVariable` gives the value of a CSS variable from app.css, where the colours are. */
-export function createTheme(cssVariable: (name: string) => string): Theme {
-  const land = cssVariable('--map-land');
-  const ink = cssVariable('--ink');
-  const surface = cssVariable('--surface');
+/** `readCssVariable` gives the value of a CSS variable from app.css, where the colours are. */
+export function createTheme(readCssVariable: (name: string) => string): Theme {
+  const land = readCssVariable('--map-land');
+  const ink = readCssVariable('--ink');
+  const surface = readCssVariable('--surface');
   // The labels may be at most 14 px high: the engine keeps that much room for them.
-  const fontFamily = cssVariable('--font');
+  const fontFamily = readCssVariable('--font');
 
   const lines: Theme['lines'] = {
-    [COUNTRY_BORDER_STYLE]: { colour: cssVariable('--map-border'), width: 1.5 },
-    [PROVINCE_BORDER_STYLE]: { colour: cssVariable('--map-province'), width: 1 },
-    [RAIL_STYLE]: { colour: cssVariable('--map-rail'), width: 1.25 },
-    [HIGH_SPEED_RAIL_STYLE]: { colour: cssVariable('--map-rail-fast'), width: 1.75 },
+    [COUNTRY_BORDER_STYLE]: { colour: readCssVariable('--map-border'), widthPx: 1.5 },
+    [PROVINCE_BORDER_STYLE]: { colour: readCssVariable('--map-province'), widthPx: 1 },
+    [RAIL_STYLE]: { colour: readCssVariable('--map-rail'), widthPx: 1.25 },
+    [HIGH_SPEED_RAIL_STYLE]: { colour: readCssVariable('--map-rail-fast'), widthPx: 1.75 },
   };
 
-  const routes: Record<number, LineLook> = { [TRAIN_STYLE]: { colour: TRAIN_RED, width: 4 } };
+  const routes: Record<number, LineLook> = { [TRAIN_STYLE]: { colour: TRAIN_RED, widthPx: 4 } };
 
   JOURNEY_COLOURS.forEach((colour, i) => {
     // Journeys on the same track are 4 px apart, so with its outline a line may be 4 px wide.
-    routes[FIRST_JOURNEY_STYLE + i] = { colour, width: 3, outline: ink };
+    routes[FIRST_JOURNEY_STYLE + i] = { colour, widthPx: 3, outline: ink };
   });
 
-  Object.entries(routes).forEach(([style, { colour, width, outline }]) => {
-    lines[Number(style)] = { colour, width, outline };
+  Object.entries(routes).forEach(([style, { colour, widthPx, outline }]) => {
+    lines[Number(style)] = { colour, widthPx, outline };
 
     // Not transparent: the outline would show through.
     lines[Number(style) + FADED_STYLE_OFFSET] = {
       colour: mixColours(colour, land, FADED_SHARE),
-      width,
+      widthPx,
       outline: outline && mixColours(outline, land, FADED_SHARE),
     };
   });
 
   return {
-    background: cssVariable('--map'),
+    background: readCssVariable('--map'),
     land,
     lines,
     dots: {
-      [STATION_DOT_STYLE]: { fill: cssVariable('--map-station'), stroke: surface, width: 1 },
-      [CHANGE_RING_STYLE]: { fill: surface, stroke: ink, width: 2 },
-      [ROUTE_STOP_STYLE]: { fill: surface, stroke: ink, width: 1.5 },
+      [STATION_DOT_STYLE]: { fill: readCssVariable('--map-station'), stroke: surface, widthPx: 1 },
+      [CHANGE_RING_STYLE]: { fill: surface, stroke: ink, widthPx: 2 },
+      [ROUTE_STOP_STYLE]: { fill: surface, stroke: ink, widthPx: 1.5 },
     },
     labels: {
       [TOWN_LABEL_STYLE]: {
         font: `600 12px ${fontFamily}`,
-        colour: cssVariable('--map-town'),
+        colour: readCssVariable('--map-town'),
         halo: land,
       },
       [STATION_LABEL_STYLE]: {
         font: `500 11px ${fontFamily}`,
-        colour: cssVariable('--accent-strong'),
+        colour: readCssVariable('--accent-strong'),
         halo: land,
       },
     },

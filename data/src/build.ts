@@ -19,7 +19,7 @@ import {
 import { lengthInMetres, simplify, type LonLat } from './geo.ts';
 import { buildGraph, snapStations } from './graph.ts';
 import {
-  BELGIUM, validate, type MapMeta, type Rules,
+  BELGIUM_RULES, validate, type MapMeta, type Rules,
 } from './validate.ts';
 
 interface IrailStation {
@@ -62,6 +62,7 @@ function parseStationsCsv(csv: string): Map<string, StationExtras> {
 
   const [header = '', ...lines] = csv.trim().split(/\r?\n/);
   const columnNames = header.split(',');
+
   const columnIndexOf = (columnName: string) => {
     const columnIndex = columnNames.indexOf(columnName);
     if (columnIndex < 0) throw new Error(`stations.csv has no column ${columnName}`);
@@ -172,6 +173,7 @@ export async function writeMap(
 ): Promise<string[]> {
   const bytes = encodeMap(map);
   const { problems, report } = validate(decodeMap(bytes), meta, rules);
+
   if (problems.length) {
     throw new Error(['The map is not good enough, nothing was written:', ...problems].join('\n  '));
   }
@@ -199,7 +201,7 @@ if (import.meta.main) {
   const readText = (fileName: string) => readFile(join(rawDirectory, fileName), 'utf8');
   const readJson = async (fileName: string) => JSON.parse(await readText(fileName));
 
-  const files = buildMap({
+  const mapAndMeta = buildMap({
     rail: await readJson('rail.json'),
     borders: await readJson('borders.json'),
     towns: await readJson('towns.json'),
@@ -208,6 +210,6 @@ if (import.meta.main) {
   });
 
   const mapDirectory = join(import.meta.dirname, '../../web/static/map');
-  const report = await writeMap(files, mapDirectory, BELGIUM);
+  const report = await writeMap(mapAndMeta, mapDirectory, BELGIUM_RULES);
   process.stdout.write(`${report.join('\n')}\n`);
 }

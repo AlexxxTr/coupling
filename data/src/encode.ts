@@ -23,8 +23,11 @@ const BORDER_KIND_COUNT = 3;
 /** Every number that fits in 32 bits is below this. */
 const U32_LIMIT = 2 ** 32;
 
-/** The size of the whole file. The counts are those in the header after `nodes`, in that order. */
-const fileWords = (
+/**
+ * The size of the whole file, in words. The counts are those in the header after `nodes`, in that
+ * order.
+ */
+const countFileWords = (
   edgeCount: number,
   pointCount: number,
   stationCount: number,
@@ -60,7 +63,7 @@ export function encodeMap(map: MapInput): Uint8Array {
     countPoints(borders),
   ] as const;
 
-  const file = new DataView(new ArrayBuffer(fileWords(...counts) * BYTES_PER_WORD));
+  const file = new DataView(new ArrayBuffer(countFileWords(...counts) * BYTES_PER_WORD));
   let byteOffset = 0;
 
   // Each of these writes at the end of what is there. `item` is for the message when it can't.
@@ -193,6 +196,7 @@ export function decodeMap(bytes: Uint8Array): MapInput {
   const readPointRange = (totalPointCount: number) => {
     const startIndex = readUnsigned();
     const endIndex = startIndex + readUnsigned();
+
     if (endIndex > totalPointCount) {
       throw new Error(`map.bin has a line that ends at point ${endIndex} of ${totalPointCount}`);
     }
@@ -232,7 +236,8 @@ export function decodeMap(bytes: Uint8Array): MapInput {
     borderPointCount,
   ] = counts;
 
-  const expectedBytes = fileWords(...counts) * BYTES_PER_WORD;
+  const expectedBytes = countFileWords(...counts) * BYTES_PER_WORD;
+
   if (bytes.length !== expectedBytes) {
     throw new Error(`map.bin has a wrong length: ${bytes.length} bytes, expected ${expectedBytes}`);
   }

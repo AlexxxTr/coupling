@@ -59,10 +59,10 @@ function sendHighlight(instance: EngineInstance, layers: HighlightLayer[]): numb
     });
   });
 
-  const { calls, handle } = instance;
+  const { wasmExports, handle } = instance;
 
   const answer = instance.lend(Uint32Array.from(words), (address, wordCount) => (
-    calls.eng_set_highlight(handle, address, wordCount)
+    wasmExports.eng_set_highlight(handle, address, wordCount)
   ));
 
   const missingPathCount = toUnsigned(answer);
@@ -71,8 +71,8 @@ function sendHighlight(instance: EngineInstance, layers: HighlightLayer[]): numb
 }
 
 /** Returns whether the engine knows this layer. */
-const sendEmphasis = ({ calls, handle }: EngineInstance, layerNumber: number | null) => (
-  calls.eng_set_emphasis(handle, layerNumber ?? -1) !== 0
+const sendEmphasis = ({ wasmExports, handle }: EngineInstance, layerNumber: number | null) => (
+  wasmExports.eng_set_emphasis(handle, layerNumber ?? -1) !== 0
 );
 
 /**
@@ -141,7 +141,7 @@ export class MapEngine {
     const { cx, cy, zoom } = view;
 
     return this.#run((instance) => instance.fillFrame((address, wordCount) => (
-      instance.calls.eng_frame(instance.handle, cx, cy, zoom, w, h, address, wordCount)
+      instance.wasmExports.eng_frame(instance.handle, cx, cy, zoom, w, h, address, wordCount)
     )));
   }
 
@@ -149,8 +149,8 @@ export class MapEngine {
   hitTest(view: View, w: number, h: number, x: number, y: number): number | null {
     const { cx, cy, zoom } = view;
 
-    const stationNumber = this.#run(({ calls, handle }) => (
-      calls.eng_hit_test(handle, cx, cy, zoom, w, h, x, y)
+    const stationNumber = this.#run(({ wasmExports, handle }) => (
+      wasmExports.eng_hit_test(handle, cx, cy, zoom, w, h, x, y)
     ));
 
     return stationNumber < 0 ? null : stationNumber;
@@ -176,22 +176,23 @@ export class MapEngine {
   }
 
   /**
-   * The closest view with all these stations at least `padding` from the sides. null when one
+   * The closest view with all these stations at least `paddingPx` from the sides. null when one
    * doesn't exist, or there are none.
    */
-  fit(stationNumbers: number[], w: number, h: number, padding: number): View | null {
+  fit(stationNumbers: number[], w: number, h: number, paddingPx: number): View | null {
     return this.#run((instance) => {
-      const { calls, handle } = instance;
+      const { wasmExports, handle } = instance;
       const roomForThreeFloat64s = new Uint32Array(6);
 
       return instance.lend(roomForThreeFloat64s, (outAddress) => {
         const isFound = instance.lend(Uint32Array.from(stationNumbers), (address, length) => (
-          calls.eng_fit(handle, address, length, w, h, padding, outAddress, 3)
+          wasmExports.eng_fit(handle, address, length, w, h, paddingPx, outAddress, 3)
         ));
 
         if (!isFound) return null;
 
-        const [cx = 0, cy = 0, zoom = 0] = new Float64Array(calls.memory.buffer, outAddress, 3);
+        const { buffer } = wasmExports.memory;
+        const [cx = 0, cy = 0, zoom = 0] = new Float64Array(buffer, outAddress, 3);
         return { cx, cy, zoom };
       });
     });

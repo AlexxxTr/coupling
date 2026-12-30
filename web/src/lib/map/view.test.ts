@@ -5,7 +5,7 @@ import {
   Gesture,
   limitView,
   moveView,
-  wheelZoom,
+  wheelZoomChange,
   worldAt,
   type Point,
   type View,
@@ -15,11 +15,12 @@ import {
 const SIZE = { w: 880, h: 800 };
 
 const brusselsPlace = worldAt(4.36, 50.85);
-const BRUSSELS: View = { cx: brusselsPlace.x, cy: brusselsPlace.y, zoom: 11 };
+const BRUSSELS_VIEW: View = { cx: brusselsPlace.x, cy: brusselsPlace.y, zoom: 11 };
 
 /** Where a place is on the screen, by the engine's formula. */
 function pointOf(view: View, place: WorldPoint): Point {
   const worldWidth = 256 * 2 ** view.zoom;
+
   return {
     x: (place.x - view.cx) * worldWidth + SIZE.w / 2,
     y: (place.y - view.cy) * worldWidth + SIZE.h / 2,
@@ -41,10 +42,10 @@ function boxAroundMap() {
     borderPointCount = 0,
   ] = new Uint32Array(bytes, 0, 10).slice(3);
 
-  // Where the two lists of points start, in words.
-  const pointsStart = 10 + edgeCount * 6;
+  // In words.
+  const pointsStartIndex = 10 + edgeCount * 6;
 
-  const borderPointsStart = pointsStart
+  const borderPointsStartIndex = pointsStartIndex
     + pointCount * 2
     + stationCount * 4
     + linkCount * 3
@@ -57,8 +58,8 @@ function boxAroundMap() {
     west: Infinity, south: Infinity, east: -Infinity, north: -Infinity,
   };
 
-  const addPoints = (start: number, count: number) => {
-    for (let i = start; i < start + count * 2; i += 2) {
+  const addPoints = (startIndex: number, count: number) => {
+    for (let i = startIndex; i < startIndex + count * 2; i += 2) {
       const lon = floats[i]!;
       const lat = floats[i + 1]!;
       box.west = Math.min(box.west, lon);
@@ -68,8 +69,8 @@ function boxAroundMap() {
     }
   };
 
-  addPoints(pointsStart, pointCount);
-  addPoints(borderPointsStart, borderPointCount);
+  addPoints(pointsStartIndex, pointCount);
+  addPoints(borderPointsStartIndex, borderPointCount);
 
   return box;
 }
@@ -77,15 +78,15 @@ function boxAroundMap() {
 describe('moveView', () => {
   it('zooming at a point keeps that point still', () => {
     const mouse = { x: 700, y: 130 };
-    const worldWidth = 256 * 2 ** BRUSSELS.zoom;
+    const worldWidth = 256 * 2 ** BRUSSELS_VIEW.zoom;
 
     const place = {
-      x: BRUSSELS.cx + (mouse.x - 440) / worldWidth,
-      y: BRUSSELS.cy + (mouse.y - 400) / worldWidth,
+      x: BRUSSELS_VIEW.cx + (mouse.x - 440) / worldWidth,
+      y: BRUSSELS_VIEW.cy + (mouse.y - 400) / worldWidth,
     };
 
     [10.2, 11.4, 13].forEach((zoom) => {
-      const zoomed = moveView(BRUSSELS, SIZE, mouse, mouse, zoom);
+      const zoomed = moveView(BRUSSELS_VIEW, SIZE, mouse, mouse, zoom);
 
       expect(zoomed.zoom).toBe(zoom);
       expect(pointOf(zoomed, place).x).toBeCloseTo(mouse.x, 6);
@@ -94,8 +95,8 @@ describe('moveView', () => {
   });
 
   it('dragging takes the place under the finger along', () => {
-    const moved = moveView(BRUSSELS, SIZE, { x: 100, y: 100 }, { x: 160, y: 75 });
-    const centre = pointOf(moved, { x: BRUSSELS.cx, y: BRUSSELS.cy });
+    const moved = moveView(BRUSSELS_VIEW, SIZE, { x: 100, y: 100 }, { x: 160, y: 75 });
+    const centre = pointOf(moved, { x: BRUSSELS_VIEW.cx, y: BRUSSELS_VIEW.cy });
 
     expect(centre.x).toBeCloseTo(440 + 60, 6);
     expect(centre.y).toBeCloseTo(400 - 25, 6);
@@ -103,7 +104,7 @@ describe('moveView', () => {
   });
 
   it('zooming further than allowed does not shift the map', () => {
-    const closest = { ...BRUSSELS, zoom: 14 };
+    const closest = { ...BRUSSELS_VIEW, zoom: 14 };
     const zoomed = moveView(closest, SIZE, { x: 10, y: 10 }, { x: 10, y: 10 }, 15);
 
     expect(zoomed.zoom).toBe(14);
@@ -133,11 +134,11 @@ describe('limitView', () => {
   });
 
   it('leaves a view inside alone', () => {
-    expect(limitView(BRUSSELS)).toEqual(BRUSSELS);
+    expect(limitView(BRUSSELS_VIEW)).toEqual(BRUSSELS_VIEW);
   });
 
   it('holds for every way to move', () => {
-    const far = moveView(BRUSSELS, SIZE, { x: 0, y: 0 }, { x: 1e6, y: 1e6 });
+    const far = moveView(BRUSSELS_VIEW, SIZE, { x: 0, y: 0 }, { x: 1e6, y: 1e6 });
 
     expect(far).toEqual(limitView(far));
   });
@@ -169,28 +170,28 @@ describe('fitBelgium', () => {
   });
 });
 
-describe('wheelZoom', () => {
-  const zoomOf = (deltaY: number, more = {}) => wheelZoom({
-    deltaY, deltaMode: 0, ctrlKey: false, ...more,
+describe('wheelZoomChange', () => {
+  const zoomChangeOf = (deltaY: number, overrides = {}) => wheelZoomChange({
+    deltaY, deltaMode: 0, ctrlKey: false, ...overrides,
   }, 800);
 
   it('up is closer, down is further', () => {
-    expect(zoomOf(-100)).toBeGreaterThan(0);
-    expect(zoomOf(100)).toBe(-zoomOf(-100));
+    expect(zoomChangeOf(-100)).toBeGreaterThan(0);
+    expect(zoomChangeOf(100)).toBe(-zoomChangeOf(-100));
   });
 
   it('counts lines and pages as more than pixels', () => {
-    expect(zoomOf(-3, { deltaMode: 1 })).toBeCloseTo(zoomOf(-48));
-    expect(zoomOf(-0.1, { deltaMode: 2 })).toBeCloseTo(zoomOf(-80));
+    expect(zoomChangeOf(-3, { deltaMode: 1 })).toBeCloseTo(zoomChangeOf(-48));
+    expect(zoomChangeOf(-0.1, { deltaMode: 2 })).toBeCloseTo(zoomChangeOf(-80));
   });
 
   it('a pinch on a trackpad, which has small steps, counts more', () => {
-    expect(zoomOf(-5, { ctrlKey: true })).toBeGreaterThan(2 * zoomOf(-5));
+    expect(zoomChangeOf(-5, { ctrlKey: true })).toBeGreaterThan(2 * zoomChangeOf(-5));
   });
 
   it('one event is never more than one level', () => {
-    expect(zoomOf(-9999)).toBe(1);
-    expect(zoomOf(9999)).toBe(-1);
+    expect(zoomChangeOf(-9999)).toBe(1);
+    expect(zoomChangeOf(9999)).toBe(-1);
   });
 });
 
@@ -212,13 +213,13 @@ describe('Gesture', () => {
     expect(gesture.move(1, { x: 80, y: 50 })).toEqual({
       from: { x: 50, y: 50 },
       to: { x: 80, y: 50 },
-      zoom: 0,
+      zoomChange: 0,
     });
 
     expect(gesture.move(1, { x: 50, y: 50 })).toEqual({
       from: { x: 80, y: 50 },
       to: { x: 50, y: 50 },
-      zoom: 0,
+      zoomChange: 0,
     });
 
     expect(gesture.up(1)).toBeNull();
@@ -232,7 +233,7 @@ describe('Gesture', () => {
     expect(gesture.move(2, { x: 300, y: 100 })).toEqual({
       from: { x: 150, y: 100 },
       to: { x: 200, y: 100 },
-      zoom: 1,
+      zoomChange: 1,
     });
   });
 
@@ -246,7 +247,7 @@ describe('Gesture', () => {
     expect(gesture.move(1, { x: 101, y: 100 })).toEqual({
       from: { x: 100, y: 100 },
       to: { x: 101, y: 100 },
-      zoom: 0,
+      zoomChange: 0,
     });
 
     expect(gesture.up(1)).toBeNull();
@@ -257,8 +258,8 @@ describe('Gesture', () => {
     gesture.down(1, { x: 100, y: 100 });
     gesture.down(2, { x: 100, y: 100 });
 
-    expect(gesture.move(2, { x: 140, y: 100 })!.zoom).toBe(0);
-    expect(gesture.move(2, { x: 100, y: 100 })!.zoom).toBe(0);
+    expect(gesture.move(2, { x: 140, y: 100 })!.zoomChange).toBe(0);
+    expect(gesture.move(2, { x: 100, y: 100 })!.zoomChange).toBe(0);
   });
 
   it('a press that the browser takes over is not a tap, and unknown pointers do nothing', () => {

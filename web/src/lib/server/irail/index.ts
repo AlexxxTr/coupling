@@ -50,6 +50,7 @@ export function createIrail({ baseUrl }: { baseUrl?: string } = {}) {
     }: JourneySearch): Promise<Fetched<Journey[]>> {
       // iRail answered 504 every time we tried this, which would look like an outage.
       if (from === to) throw new NotFoundError('A journey needs two different stations');
+
       return client.get(
         urlOf('connections', {
           from: withPrefix(from),

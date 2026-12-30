@@ -40,18 +40,18 @@ describe('parseBoard', () => {
     expect(board[0]?.other).toEqual(LIEGE);
   });
 
-  const editedBoard = () => parseBoard(recordedJson('edited-liveboard-cancelled-early-unknown-platform'), 'departure');
+  const readEditedBoard = () => parseBoard(recordedJson('edited-liveboard-cancelled-early-unknown-platform'), 'departure');
 
   it('delay -60 gives 0', () => {
-    expect(editedBoard()[0]?.delayMin).toBe(0);
+    expect(readEditedBoard()[0]?.delayMin).toBe(0);
   });
 
   it('platform ? gives null', () => {
-    expect(editedBoard()[1]?.platform).toBeNull();
+    expect(readEditedBoard()[1]?.platform).toBeNull();
   });
 
   it('canceled "1" gives cancelled true', () => {
-    expect(editedBoard().map((entry) => entry.cancelled)).toEqual([false, true, false]);
+    expect(readEditedBoard().map((entry) => entry.cancelled)).toEqual([false, true, false]);
   });
 
   it('an empty board gives an empty list', () => {

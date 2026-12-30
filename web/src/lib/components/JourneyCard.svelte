@@ -10,7 +10,7 @@
 
   interface Props {
     journey: Journey;
-    /** Its place in the list, from 0. Gives the number and the colour. */
+    /** Its index in the list. Gives the number and the colour. */
     index: number;
     /** The date that was asked for. Times on another day say so. */
     date: string;
@@ -56,16 +56,16 @@
   </p>
 {/snippet}
 
-{#snippet call(
+{#snippet stationCall(
   name: string,
-  time: number,
+  unix: number,
   delayMin: number,
   platform: string | null,
   isCancelled: boolean,
 )}
   <div class="call">
     <span>
-      <Moment {time} {delayMin} cancelled={isCancelled} {date} />
+      <Moment {unix} {delayMin} {isCancelled} {date} />
       <BreakableName text={name} />
     </span>
     {#if platform && !isCancelled}<span class="platform">Platform {platform}</span>{/if}
@@ -89,18 +89,18 @@
     </span>
     <span class="departure">
       <Moment
-        time={journey.departure}
+        unix={journey.departure}
         delayMin={firstLeg.departureDelayMin}
-        cancelled={firstLeg.cancelled}
+        isCancelled={firstLeg.cancelled}
         {date}
       />
     </span>
     –
     <span>
       <Moment
-        time={journey.arrival}
+        unix={journey.arrival}
         delayMin={lastLeg.arrivalDelayMin}
-        cancelled={lastLeg.cancelled}
+        isCancelled={lastLeg.cancelled}
         {date}
       />
     </span>
@@ -121,7 +121,7 @@
               formatDuration(Math.round((leg.arrival - leg.departure) / 60))}
           </p>
         {:else}
-          {@render call(
+          {@render stationCall(
             leg.from.name,
             leg.departure,
             leg.departureDelayMin,
@@ -145,7 +145,7 @@
               </details>
             {/if}
           </div>
-          {@render call(
+          {@render stationCall(
             leg.to.name,
             leg.arrival,
             leg.arrivalDelayMin,

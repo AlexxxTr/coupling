@@ -18,7 +18,7 @@ export interface OsmWay {
 }
 
 // The numbers below are indexes, as in the engine: a node number is below `nodeCount`, and a
-// station number is the station's place in the list of stations.
+// station number is its index in the list of stations.
 
 /** A piece of track between two nodes. */
 export interface Edge {
@@ -98,17 +98,19 @@ function collectNearbyTracks(ways: OsmWay[], belgium: Ring[]): NearbyTracks {
   const nearness = new Map<number, boolean>();
 
   const isNear = (osmNodeId: number) => {
-    let known = nearness.get(osmNodeId);
-    if (known === undefined) {
-      known = isInsideOrNear(positions.get(osmNodeId)!, outline, MARGIN_M);
-      nearness.set(osmNodeId, known);
+    let isNodeNear = nearness.get(osmNodeId);
+
+    if (isNodeNear === undefined) {
+      isNodeNear = isInsideOrNear(positions.get(osmNodeId)!, outline, MARGIN_M);
+      nearness.set(osmNodeId, isNodeNear);
     }
 
-    return known;
+    return isNodeNear;
   };
 
   const addToNode = (osmNodeId: number, segment: Segment) => {
     const segmentsHere = segmentsByOsmNode.get(osmNodeId);
+
     if (segmentsHere) segmentsHere.push(segment);
     else segmentsByOsmNode.set(osmNodeId, [segment]);
   };
@@ -208,11 +210,12 @@ interface SnapPoint extends ClosestPoint {
   endNodeNumber?: number;
 }
 
-function closestOnEdge(stationNumber: number, station: LonLat, edge: Edge): SnapPoint {
+function closestOnEdge(stationNumber: number, stationPosition: LonLat, edge: Edge): SnapPoint {
   const { points } = edge;
   let closest = { segmentEndIndex: 1, share: 0, distanceM: Infinity };
+
   for (let i = 1; i < points.length; i += 1) {
-    const { share, distanceM } = closestOnSegment(station, points[i - 1]!, points[i]!);
+    const { share, distanceM } = closestOnSegment(stationPosition, points[i - 1]!, points[i]!);
     if (distanceM < closest.distanceM) closest = { segmentEndIndex: i, share, distanceM };
   }
 
@@ -226,6 +229,7 @@ function closestOnEdge(stationNumber: number, station: LonLat, edge: Edge): Snap
 
   const isAt = (point: LonLat) => distanceInMetres(position, point) < SAME_POINT_M;
   let endNodeNumber: number | undefined;
+
   if (isAt(points[0]!)) endNodeNumber = edge.fromNodeNumber;
   else if (isAt(points.at(-1)!)) endNodeNumber = edge.toNodeNumber;
 
@@ -236,7 +240,7 @@ function closestOnEdge(stationNumber: number, station: LonLat, edge: Edge): Snap
 
 /** Quick bounding-box test, so most edges are never measured. */
 function mayReach([lon, lat]: LonLat, edge: Edge, radiusM: number): boolean {
-  const margin = radiusM / MIN_METRES_PER_DEGREE;
+  const marginInDegrees = radiusM / MIN_METRES_PER_DEGREE;
   let [west, east, south, north] = [Infinity, -Infinity, Infinity, -Infinity];
 
   for (let i = 0; i < edge.points.length; i += 1) {
@@ -247,10 +251,10 @@ function mayReach([lon, lat]: LonLat, edge: Edge, radiusM: number): boolean {
     north = Math.max(north, pointLat);
   }
 
-  return lon >= west - margin
-    && lon <= east + margin
-    && lat >= south - margin
-    && lat <= north + margin;
+  return lon >= west - marginInDegrees
+    && lon <= east + marginInDegrees
+    && lat >= south - marginInDegrees
+    && lat <= north + marginInDegrees;
 }
 
 /**
@@ -262,16 +266,16 @@ function mayReach([lon, lat]: LonLat, edge: Edge, radiusM: number): boolean {
  */
 function snapPointsOf(
   stationNumber: number,
-  station: LonLat,
+  stationPosition: LonLat,
   edges: Edge[],
   radiusM: number,
 ): SnapPoint[] {
   const withinRadius: SnapPoint[] = [];
 
   edges.forEach((edge) => {
-    if (hasFlag(edge, ROUTING_ONLY) || !mayReach(station, edge, radiusM)) return;
+    if (hasFlag(edge, ROUTING_ONLY) || !mayReach(stationPosition, edge, radiusM)) return;
 
-    const snapPoint = closestOnEdge(stationNumber, station, edge);
+    const snapPoint = closestOnEdge(stationNumber, stationPosition, edge);
     if (snapPoint.distanceM <= radiusM) withinRadius.push(snapPoint);
   });
 
@@ -304,10 +308,11 @@ const byStationThenNode = (first: Link, second: Link) => (
 /** Links each station to the tracks within the radius, adding nodes where the links arrive. */
 export function snapStations(
   graph: Graph,
-  stations: LonLat[],
+  stationPositions: LonLat[],
   radiusM: number,
 ): { graph: Graph; links: Link[] } {
   const links = new Map<string, Link>();
+
   const addLink = ({ stationNumber, distanceM }: SnapPoint, nodeNumber: number) => {
     const key = `${stationNumber}-${nodeNumber}`;
     if (!links.has(key)) links.set(key, { stationNumber, nodeNumber, lengthM: distanceM });
@@ -316,9 +321,10 @@ export function snapStations(
   // A point at an edge's end uses the node that is there. The other ones cut their edge in two.
   const cutsByEdge = new Map<Edge, SnapPoint[]>();
 
-  stations.forEach((station, stationNumber) => {
-    snapPointsOf(stationNumber, station, graph.edges, radiusM).forEach((snapPoint) => {
+  stationPositions.forEach((stationPosition, stationNumber) => {
+    snapPointsOf(stationNumber, stationPosition, graph.edges, radiusM).forEach((snapPoint) => {
       const { edge, endNodeNumber } = snapPoint;
+
       if (endNodeNumber !== undefined) addLink(snapPoint, endNodeNumber);
       else cutsByEdge.set(edge, [...(cutsByEdge.get(edge) ?? []), snapPoint]);
     });
@@ -329,34 +335,45 @@ export function snapStations(
 
   graph.edges.forEach((edge) => {
     const cuts = (cutsByEdge.get(edge) ?? []).sort(inOrderAlongEdge);
-    let { fromNodeNumber } = edge;
-    let points = [edge.points[0]!];
-    let nextPointIndex = 1; // the first point of the whole edge that is not in a piece yet
+
+    // The piece that is being made: from the last cut, or from the start of the edge.
+    let pieceStartNodeNumber = edge.fromNodeNumber;
+    let piecePoints = [edge.points[0]!];
     let lastCut: SnapPoint | undefined;
 
-    const addPiece = (toNodeNumber: number) => {
-      edges.push({
-        fromNodeNumber, toNodeNumber, flags: edge.flags, lengthM: lengthInMetres(points), points,
-      });
+    /** The first point of the whole edge that is not in a piece yet. */
+    let nextPointIndex = 1;
 
-      fromNodeNumber = toNodeNumber;
+    const addPiece = (endNodeNumber: number) => {
+      edges.push({
+        fromNodeNumber: pieceStartNodeNumber,
+        toNodeNumber: endNodeNumber,
+        flags: edge.flags,
+        lengthM: lengthInMetres(piecePoints),
+        points: piecePoints,
+      });
     };
 
     cuts.forEach((cut) => {
       // Cuts at the same place share one node.
-      if (!lastCut || distanceInMetres(lastCut.position, cut.position) >= SAME_POINT_M) {
-        points.push(...edge.points.slice(nextPointIndex, cut.segmentEndIndex), cut.position);
-        nextPointIndex = cut.segmentEndIndex;
-        addPiece(nodeCount);
-        nodeCount += 1;
-        points = [cut.position];
-        lastCut = cut;
-      }
+      const isAtLastCut = lastCut !== undefined
+        && distanceInMetres(lastCut.position, cut.position) < SAME_POINT_M;
 
-      addLink(cut, fromNodeNumber);
+      const cutNodeNumber = isAtLastCut ? pieceStartNodeNumber : nodeCount;
+      addLink(cut, cutNodeNumber);
+      if (isAtLastCut) return;
+
+      piecePoints.push(...edge.points.slice(nextPointIndex, cut.segmentEndIndex), cut.position);
+      addPiece(cutNodeNumber);
+      nodeCount += 1;
+
+      pieceStartNodeNumber = cutNodeNumber;
+      piecePoints = [cut.position];
+      nextPointIndex = cut.segmentEndIndex;
+      lastCut = cut;
     });
 
-    points.push(...edge.points.slice(nextPointIndex));
+    piecePoints.push(...edge.points.slice(nextPointIndex));
     addPiece(edge.toNodeNumber);
   });
 

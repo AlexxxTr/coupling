@@ -81,9 +81,9 @@ describe('viewOfLegs', () => {
   });
 
   it('keeps the end of a route abroad away from the zoom buttons on a phone', () => {
-    const stopsOfIce = ['Brussels-South/Brussels-Midi', 'Liège-Guillemins', 'Aachen Hbf', 'Köln Hbf', 'Frankfurt am Main Hbf'].map(stationNumberOf);
+    const stationNumbersOfIce = ['Brussels-South/Brussels-Midi', 'Liège-Guillemins', 'Aachen Hbf', 'Köln Hbf', 'Frankfurt am Main Hbf'].map(stationNumberOf);
     // Two journeys: the end of the first has nothing to do with the start of the second.
-    const view = viewOfLegs([stopsOfIce, stopsOfIce], engine, PHONE)!;
+    const view = viewOfLegs([stationNumbersOfIce, stationNumbersOfIce], engine, PHONE)!;
 
     // The buttons end 108 px from the top. The line to Köln leaves the map below them.
     ['Aachen Hbf', 'Köln Hbf'].forEach((name) => {

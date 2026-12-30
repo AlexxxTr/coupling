@@ -1,10 +1,10 @@
 <script lang="ts">
   import { formatTime } from '#lib/time.ts';
 
-  let { reason, fetchedAt }: { reason: string; fetchedAt: number } = $props();
+  let { reason, fetchedAtUnix }: { reason: string; fetchedAtUnix: number } = $props();
 </script>
 
-<p>{reason} This is the information from {formatTime(fetchedAt)}.</p>
+<p>{reason} This is the information from {formatTime(fetchedAtUnix)}.</p>
 
 <style>
   p {

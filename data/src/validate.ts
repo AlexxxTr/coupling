@@ -25,7 +25,7 @@ export interface Rules {
   expectedUnlinked: Record<string, string>;
 }
 
-export const BELGIUM: Rules = {
+export const BELGIUM_RULES: Rules = {
   routes: [
     { from: '008892007', to: '008814001' }, // Gent-Sint-Pieters – Brussels-South
     { from: '008814001', to: '008821006' }, // Brussels-South – Antwerp-Central
@@ -53,7 +53,7 @@ const HIGH_SPEED_COST = 0.9;
 
 const BELGIAN_ID_PREFIX = '0088';
 
-/** The position of a name is the `kind` in the map. */
+/** The index of a name is the `kind` in the map. */
 const BORDER_KIND_NAMES = ['country', 'province', 'Brussels region'];
 
 interface Route { lengthM: number; highSpeedM: number }
@@ -147,13 +147,13 @@ interface Findings {
   report: string[];
 }
 
-const nothingFound = (): Findings => ({ problems: [], report: [] });
+const createEmptyFindings = (): Findings => ({ problems: [], report: [] });
 
 /** map.bin rounds to 32-bit floats. */
 const isSameNumber = (inMap: number, inMeta: number) => Math.fround(inMap) === Math.fround(inMeta);
 
 function checkStations(map: MapInput, meta: MapMeta, rules: Rules): Findings {
-  const { problems, report } = nothingFound();
+  const { problems, report } = createEmptyFindings();
   const linkedStationNumbers = new Set(map.links.map(({ stationNumber }) => stationNumber));
   const exceptionsWithoutStation = new Set(Object.keys(rules.expectedUnlinked));
 
@@ -195,20 +195,22 @@ function checkStations(map: MapInput, meta: MapMeta, rules: Rules): Findings {
 const inKilometres = (metres: number) => `${(metres / 1000).toFixed(1)} km`;
 
 function checkRoutes(map: MapInput, meta: MapMeta, rules: Rules): Findings {
-  const { problems, report } = nothingFound();
+  const { problems, report } = createEmptyFindings();
   const stationNumberOf = (id: string) => meta.stations.findIndex((station) => station.id === id);
 
   rules.routes.forEach(({ from: fromId, to: toId, highSpeed: mustUseHighSpeed }) => {
-    const fromNumber = stationNumberOf(fromId);
-    const toNumber = stationNumberOf(toId);
-    if (fromNumber < 0 || toNumber < 0) {
-      problems.push(`Route to check: no station ${fromNumber < 0 ? fromId : toId}`);
+    const fromStationNumber = stationNumberOf(fromId);
+    const toStationNumber = stationNumberOf(toId);
+
+    if (fromStationNumber < 0 || toStationNumber < 0) {
+      problems.push(`Route to check: no station ${fromStationNumber < 0 ? fromId : toId}`);
 
       return;
     }
 
-    const label = `${meta.stations[fromNumber]!.name}–${meta.stations[toNumber]!.name}`;
-    const route = findRoute(map, fromNumber, toNumber);
+    const label = `${meta.stations[fromStationNumber]!.name}–${meta.stations[toStationNumber]!.name}`;
+    const route = findRoute(map, fromStationNumber, toStationNumber);
+
     if (!route) {
       problems.push(`${label}: no path`);
 
@@ -216,8 +218,8 @@ function checkRoutes(map: MapInput, meta: MapMeta, rules: Rules): Findings {
     }
 
     const straightLineM = distanceInMetres(
-      map.stations[fromNumber]!.position,
-      map.stations[toNumber]!.position,
+      map.stations[fromStationNumber]!.position,
+      map.stations[toStationNumber]!.position,
     );
 
     const detour = route.lengthM / straightLineM;
@@ -236,7 +238,7 @@ function checkRoutes(map: MapInput, meta: MapMeta, rules: Rules): Findings {
 const isClosed = ({ points }: Border) => String(points[0]) === String(points.at(-1));
 
 function checkBorders(map: MapInput): Findings {
-  const { problems, report } = nothingFound();
+  const { problems, report } = createEmptyFindings();
 
   BORDER_KIND_NAMES.forEach((name, kind) => {
     const borders = map.borders.filter((border) => border.kind === kind);

@@ -7,23 +7,23 @@
 
   interface Props {
     /** Unix seconds. */
-    time: number;
+    unix: number;
     delayMin: number;
-    cancelled: boolean;
+    isCancelled: boolean;
     date?: string;
   }
 
   let {
-    time, delayMin, cancelled, date,
+    unix, delayMin, isCancelled, date,
   }: Props = $props();
 
-  const otherDay = $derived(date ? dayNote(time, date) : '');
+  const otherDay = $derived(date ? dayNote(unix, date) : '');
 </script>
 
-{#if cancelled}<s class="time">{formatTime(time)}</s>{:else}<span class="time">{
-  formatTime(time)}</span>{/if}
+{#if isCancelled}<s class="time">{formatTime(unix)}</s>{:else}<span class="time">{
+  formatTime(unix)}</span>{/if}
 {#if otherDay}<span class="day">{otherDay}</span>{/if}
-{#if delayMin > 0 && !cancelled}<strong>+{delayMin} min</strong>{/if}
+{#if delayMin > 0 && !isCancelled}<strong>+{delayMin} min</strong>{/if}
 
 <style>
   .time {

@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { nightMoment, trainUrl } from './links.ts';
+import { readNightUnix, trainUrl } from './links.ts';
 
 const toUnix = (iso: string) => Date.parse(iso) / 1000;
 
@@ -28,7 +28,7 @@ test('a strange id cannot break the link', () => {
 test('reads back the moment of a link', () => {
   const unix = toUnix('2026-12-31T00:25+01:00');
 
-  expect(nightMoment(String(unix), '2026-12-31')).toBe(unix);
+  expect(readNightUnix(String(unix), '2026-12-31')).toBe(unix);
 });
 
 test.each([
@@ -36,5 +36,5 @@ test.each([
   String(toUnix('2026-12-30T00:25+01:00')), // another day than the date
   String(toUnix('2026-12-31T12:00+01:00')), // not at night
 ])('ignores at=%s', (text) => {
-  expect(nightMoment(text, '2026-12-31')).toBeNull();
+  expect(readNightUnix(text, '2026-12-31')).toBeNull();
 });

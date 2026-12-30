@@ -6,8 +6,8 @@ type RouteEngine = Pick<MapEngine, 'stations' | 'setHighlight' | 'setEmphasis'>;
 
 /** Gives the engine the routes of the page, but only when they are not the ones it has already. */
 export default class RouteUpdater {
-  /** The stations of every leg that the page shows, as station numbers. */
-  legs: number[][] = [];
+  /** For every leg that the page shows: its stations. */
+  stationNumbersByLeg: number[][] = [];
 
   #engine: RouteEngine;
 
@@ -36,7 +36,9 @@ export default class RouteUpdater {
 
     const layers = toEngineLayers(pageLayers ?? [], this.#stationNumbersById);
     this.#pageLayers = pageLayers;
-    this.legs = layers.flatMap(({ legs }) => legs.map(({ stationNumbers }) => stationNumbers));
+
+    this.stationNumbersByLeg = layers
+      .flatMap(({ legs }) => legs.map(({ stationNumbers }) => stationNumbers));
 
     // After a refresh, it is nearly always the same.
     const layersAsText = JSON.stringify(layers);

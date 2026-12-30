@@ -7,18 +7,18 @@ import type { StationMeta } from '../src/lib/types.ts';
 export const map = (page: Page) => page.getByRole('application');
 
 /** The picture itself, to see whether it changed. */
-export const picture = (page: Page) => (
+export const takePicture = (page: Page) => (
   map(page).evaluate((canvas: HTMLCanvasElement) => canvas.toDataURL())
 );
 
 /** Waits until two pictures, some frames apart, are the same, and gives that picture. */
-export async function settledPicture(page: Page) {
+export async function waitForSettledPicture(page: Page) {
   let lastPicture = '';
 
   await expect
     .poll(async () => {
       const previousPicture = lastPicture;
-      lastPicture = await picture(page);
+      lastPicture = await takePicture(page);
 
       return lastPicture === previousPicture;
     }, { intervals: [100] })
@@ -31,7 +31,7 @@ export async function settledPicture(page: Page) {
 export async function openWithMap(page: Page, url = '/') {
   await page.goto(url);
   await expect(map(page)).toBeVisible();
-  await settledPicture(page);
+  await waitForSettledPicture(page);
 }
 
 /** For each column of CSS pixels, from the left: how many of its pixels have this colour. */
@@ -39,7 +39,10 @@ export const countByColumn = (
   page: Page,
   colour: string,
 ) => map(page).evaluate((canvas: HTMLCanvasElement, hex) => {
-  const wantedChannels = [1, 3, 5].map((start) => parseInt(hex.slice(start, start + 2), 16));
+  const wantedChannels = [1, 3, 5].map((startIndex) => (
+    parseInt(hex.slice(startIndex, startIndex + 2), 16)
+  ));
+
   const { data, width } = canvas.getContext('2d')!.getImageData(0, 0, canvas.width, canvas.height);
   const pixelRatio = width / canvas.clientWidth;
   const counts = Array<number>(canvas.clientWidth).fill(0);

@@ -12,24 +12,24 @@ function unreadable(what: string): UnavailableError {
   return new UnavailableError(`iRail sent something unreadable: ${what}`);
 }
 
-function asObject(value: unknown): RawObject | null {
+function toObjectOrNull(value: unknown): RawObject | null {
   const isObject = typeof value === 'object' && value !== null && !Array.isArray(value);
   return isObject ? (value as RawObject) : null;
 }
 
-function toText(value: unknown): string | null {
+function toTextOrNull(value: unknown): string | null {
   if (typeof value === 'number') return String(value);
   return typeof value === 'string' && value.trim() !== '' ? value.trim() : null;
 }
 
 function toNumber(value: unknown, what: string): number {
-  const number = typeof value === 'number' ? value : Number(toText(value) ?? NaN);
+  const number = typeof value === 'number' ? value : Number(toTextOrNull(value) ?? NaN);
   if (!Number.isFinite(number)) throw unreadable(`${what} ${JSON.stringify(value)}`);
   return number;
 }
 
 function toObject(value: unknown, what: string): RawObject {
-  const object = asObject(value);
+  const object = toObjectOrNull(value);
   if (!object) throw unreadable(`${what} ${JSON.stringify(value)}`);
   return object;
 }
@@ -47,9 +47,9 @@ function toItems(value: unknown, key: string): RawObject[] {
  * Without items, `number` has to agree: a number above 0 means that they got lost. An object that
  * doesn't even have the key is only a list if it says that it has none.
  */
-function toList(parent: unknown, key: string): RawObject[] {
-  const listObject = asObject(parent);
-  if (!listObject) return toItems(parent, key);
+function toList(rawList: unknown, key: string): RawObject[] {
+  const listObject = toObjectOrNull(rawList);
+  if (!listObject) return toItems(rawList, key);
 
   const items = toItems(listObject[key], key);
   const statedCount = Number(listObject.number); // NaN when it isn't there
@@ -77,7 +77,7 @@ function toDelayMin(value: unknown): number {
 }
 
 function toPlatform(value: unknown): string | null {
-  const platform = toText(value);
+  const platform = toTextOrNull(value);
   return platform === '?' ? null : platform;
 }
 
@@ -87,23 +87,23 @@ function withoutPrefix(id: string): string {
 
 /** 'IC', 'S1', 'P'…, or '' when iRail doesn't say. */
 function toTrainType(train: RawObject): string {
-  return toText(asObject(train.vehicleinfo)?.type) ?? '';
+  return toTextOrNull(toObjectOrNull(train.vehicleinfo)?.type) ?? '';
 }
 
 function toStation(call: RawObject): StationRef {
   const stationInfo = toObject(call.stationinfo, 'stationinfo');
-  const id = toText(stationInfo.id);
-  const name = toText(stationInfo.name) ?? toText(call.station);
+  const id = toTextOrNull(stationInfo.id);
+  const name = toTextOrNull(stationInfo.name) ?? toTextOrNull(call.station);
   if (!id || !name) throw unreadable('a station without id or name');
   return { id: withoutPrefix(id), name };
 }
 
 function toTrainRef(train: RawObject): { trainId: string; trainName: string } {
-  const prefixedId = toText(train.vehicle);
+  const prefixedId = toTextOrNull(train.vehicle);
   if (!prefixedId) throw unreadable('a train without id');
 
   const trainId = withoutPrefix(prefixedId);
-  const trainName = toText(asObject(train.vehicleinfo)?.shortname) ?? trainId;
+  const trainName = toTextOrNull(toObjectOrNull(train.vehicleinfo)?.shortname) ?? trainId;
 
   return { trainId, trainName };
 }
@@ -115,16 +115,17 @@ function toTrainRef(train: RawObject): { trainId: string; trainName: string } {
 function toTrainStop(stop: RawObject, isFirst: boolean, isLast: boolean): TrainStop {
   const isArrivalCancelled = isTrue(stop.arrivalCanceled);
   const isDepartureCancelled = isTrue(stop.departureCanceled);
-  let cancelled: boolean;
+  let isCancelled: boolean;
+
   if (isArrivalCancelled === isDepartureCancelled) {
-    cancelled = isArrivalCancelled || isTrue(stop.canceled);
+    isCancelled = isArrivalCancelled || isTrue(stop.canceled);
   } else {
     // The first stop only has a departure and the last one only an arrival.
-    cancelled = (isFirst && isDepartureCancelled) || (isLast && isArrivalCancelled);
+    isCancelled = (isFirst && isDepartureCancelled) || (isLast && isArrivalCancelled);
   }
 
-  const hasArrival = !isFirst && (cancelled || !isArrivalCancelled);
-  const hasDeparture = !isLast && (cancelled || !isDepartureCancelled);
+  const hasArrival = !isFirst && (isCancelled || !isArrivalCancelled);
+  const hasDeparture = !isLast && (isCancelled || !isDepartureCancelled);
 
   return {
     station: toStation(stop),
@@ -137,13 +138,14 @@ function toTrainStop(stop: RawObject, isFirst: boolean, isLast: boolean): TrainS
     arrivalDelayMin: toDelayMin(stop.arrivalDelay),
     departureDelayMin: toDelayMin(stop.departureDelay),
     platform: toPlatform(stop.platform),
-    cancelled,
+    cancelled: isCancelled,
   };
 }
 
 /** What only a train has, or what stands there for a walk. */
 function toTransport(departure: RawObject, destination: StationRef) {
   const isWalk = isTrue(departure.walking) || !departure.vehicle;
+
   if (isWalk) {
     return {
       trainId: '', trainName: 'Walk', type: 'WALK', direction: '',
@@ -153,7 +155,7 @@ function toTransport(departure: RawObject, destination: StationRef) {
   return {
     ...toTrainRef(departure),
     type: toTrainType(departure),
-    direction: toText(asObject(departure.direction)?.name) ?? destination.name,
+    direction: toTextOrNull(toObjectOrNull(departure.direction)?.name) ?? destination.name,
   };
 }
 
@@ -211,6 +213,7 @@ export function parseTrain(body: unknown): Train {
 
 export function parseJourneys(body: unknown): Journey[] {
   const root = toRoot(body, 'connection');
+
   return toItems(root.connection, 'connection').map((connection) => {
     // Each via is one change: its arrival ends a leg and its departure starts the next.
     const vias = toList(connection.vias, 'via');
@@ -224,6 +227,7 @@ export function parseJourneys(body: unknown): Journey[] {
     const { departure } = legs[0]!;
     const { arrival } = legs.at(-1)!;
     const trainCount = legs.filter((leg) => leg.type !== 'WALK').length;
+
     return {
       departure,
       arrival,

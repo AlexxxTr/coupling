@@ -6,27 +6,27 @@ import {
   countPixels,
   map,
   openWithMap,
-  picture,
+  takePicture,
   placeOf,
   pointOf,
-  settledPicture,
+  waitForSettledPicture,
   stationPageView,
 } from './map-page.ts';
 import { createGate } from './page-helpers.ts';
 import oneByOne from '../test/one-by-one.ts';
 
-const GHENT = '008892007';
-const DAMPOORT = '008893120';
-const OOSTENDE = '008891702';
-const EUPEN = '008844628';
-const LIEGE = '008841004';
-const BRUSSELS_SOUTH = '008814001';
-const JOURNEYS = `/journey?from=${GHENT}&to=${LIEGE}&date=2026-12-31&time=09%3A00&by=departure`;
+const GHENT_ID = '008892007';
+const DAMPOORT_ID = '008893120';
+const OOSTENDE_ID = '008891702';
+const EUPEN_ID = '008844628';
+const LIEGE_ID = '008841004';
+const BRUSSELS_SOUTH_ID = '008814001';
+const JOURNEYS_PATH = `/journey?from=${GHENT_ID}&to=${LIEGE_ID}&date=2026-12-31&time=09%3A00&by=departure`;
 const LAND_COLOUR = '#fbfaf6';
-const TRAIN = '/train/IC508?date=2026-12-30';
+const TRAIN_PATH = '/train/IC508?date=2026-12-30';
 
 /** Between a route and the left and right side of the map. */
-const SIDE_PADDING = 76;
+const SIDE_PADDING_PX = 76;
 
 const heading = (page: Page) => page.getByRole('heading', { level: 1 });
 const countRed = (page: Page) => countPixels(page, TRAIN_RED);
@@ -34,8 +34,13 @@ const [FIRST_COLOUR, SECOND_COLOUR] = JOURNEY_COLOURS as [string, string];
 
 /** The first and last column with this colour, and how much each column has of it. */
 async function extentOf(page: Page, colour: string) {
-  const counts = await countByColumn(page, colour);
-  return { left: counts.findIndex(Boolean), right: counts.findLastIndex(Boolean), counts };
+  const countsByColumn = await countByColumn(page, colour);
+
+  return {
+    leftColumn: countsByColumn.findIndex(Boolean),
+    rightColumn: countsByColumn.findLastIndex(Boolean),
+    countsByColumn,
+  };
 }
 
 /** Collects what goes wrong in the page, from now on. */
@@ -51,9 +56,13 @@ function collectProblems(page: Page) {
 }
 
 /** The view that just fits a route from this westernmost to this easternmost place. */
-async function viewBetweenEnds(page: Page, west: WorldPoint, east: WorldPoint): Promise<View> {
+async function computeViewBetweenEnds(
+  page: Page,
+  west: WorldPoint,
+  east: WorldPoint,
+): Promise<View> {
   const { width } = (await map(page).boundingBox())!;
-  const worldWidth = (width - 2 * SIDE_PADDING) / (east.x - west.x);
+  const worldWidth = (width - 2 * SIDE_PADDING_PX) / (east.x - west.x);
 
   return {
     cx: (west.x + east.x) / 2,
@@ -65,11 +74,11 @@ async function viewBetweenEnds(page: Page, west: WorldPoint, east: WorldPoint): 
 /**
  * The view of the train page of IC 508, that goes from Oostende in the west to Eupen in the east.
  */
-function ic508View(page: Page) {
-  const oostende = placeOf(OOSTENDE);
+function computeIc508View(page: Page) {
+  const oostende = placeOf(OOSTENDE_ID);
   const southernmost = placeOf('008844008'); // Verviers-Central
 
-  return viewBetweenEnds(page, oostende, { x: placeOf(EUPEN).x, y: southernmost.y });
+  return computeViewBetweenEnds(page, oostende, { x: placeOf(EUPEN_ID).x, y: southernmost.y });
 }
 
 test('clicking a station dot opens its page', async ({ page }) => {
@@ -79,8 +88,9 @@ test('clicking a station dot opens its page', async ({ page }) => {
     if (request.isNavigationRequest()) documentUrls.push(request.url());
   });
 
-  await openWithMap(page, `/station/${GHENT}`);
-  const dampoort = await pointOf(page, stationPageView(GHENT), DAMPOORT);
+  await openWithMap(page, `/station/${GHENT_ID}`);
+
+  const dampoort = await pointOf(page, stationPageView(GHENT_ID), DAMPOORT_ID);
   await page.mouse.move(dampoort.x + 60, dampoort.y + 60);
   await expect(map(page)).toHaveCSS('cursor', 'grab');
 
@@ -92,57 +102,63 @@ test('clicking a station dot opens its page', async ({ page }) => {
   expect(documentUrls).toHaveLength(1);
 
   // And that station is now in the middle.
-  await settledPicture(page);
-  const ghent = await pointOf(page, stationPageView(DAMPOORT), GHENT);
+  await waitForSettledPicture(page);
+  const ghent = await pointOf(page, stationPageView(DAMPOORT_ID), GHENT_ID);
   await page.mouse.click(ghent.x, ghent.y);
   await expect(heading(page)).toHaveText('Ghent-Sint-Pieters');
 });
 
 test('clicking the station of the page itself does not add a step to go back', async ({ page }) => {
   await openWithMap(page, '/');
-  await page.goto(`/station/${GHENT}?show=arrivals`);
+  await page.goto(`/station/${GHENT_ID}?show=arrivals`);
   await expect(map(page)).toBeVisible();
 
-  await settledPicture(page);
-  const historyLength = () => page.evaluate(() => window.history.length);
-  const lengthBefore = await historyLength();
-  const { x, y } = await pointOf(page, stationPageView(GHENT), GHENT);
+  await waitForSettledPicture(page);
+
+  const readHistoryLength = () => page.evaluate(() => window.history.length);
+  const historyLengthBefore = await readHistoryLength();
+
+  const { x, y } = await pointOf(page, stationPageView(GHENT_ID), GHENT_ID);
   await page.mouse.click(x, y);
-  await settledPicture(page);
+  await waitForSettledPicture(page);
+
   await expect(page).toHaveURL(/arrivals/);
-  expect(await historyLength()).toBe(lengthBefore);
+  expect(await readHistoryLength()).toBe(historyLengthBefore);
+
   // The mouse didn't move after the click, and is still over a station.
   await expect(map(page)).toHaveCSS('cursor', 'pointer');
 });
 
 test('a drag that starts on a station does not open its page', async ({ page }) => {
-  await openWithMap(page, `/station/${GHENT}`);
-  const { x, y } = await pointOf(page, stationPageView(GHENT), DAMPOORT);
+  await openWithMap(page, `/station/${GHENT_ID}`);
+  const { x, y } = await pointOf(page, stationPageView(GHENT_ID), DAMPOORT_ID);
+
   await page.mouse.move(x, y);
   await page.mouse.down();
   await page.mouse.move(x + 50, y, { steps: 3 });
   await page.mouse.up();
-  await settledPicture(page);
+  await waitForSettledPicture(page);
 
-  await expect(page).toHaveURL(new RegExp(GHENT));
+  await expect(page).toHaveURL(new RegExp(GHENT_ID));
 });
 
 test('the train page zooms to fit its route', async ({ page }) => {
-  await openWithMap(page, TRAIN);
-  const { left, right } = await extentOf(page, TRAIN_RED);
+  await openWithMap(page, TRAIN_PATH);
+  const { leftColumn, rightColumn } = await extentOf(page, TRAIN_RED);
   const { width } = (await map(page).boundingBox())!;
 
-  expect(Math.abs(left - SIDE_PADDING)).toBeLessThan(10);
-  expect(Math.abs(right - (width - SIDE_PADDING))).toBeLessThan(10);
+  expect(Math.abs(leftColumn - SIDE_PADDING_PX)).toBeLessThan(10);
+  expect(Math.abs(rightColumn - (width - SIDE_PADDING_PX))).toBeLessThan(10);
 });
 
 test('the stops on the map are the ones in the panel', async ({ page }) => {
-  await openWithMap(page, TRAIN);
-  const view = await ic508View(page);
+  await openWithMap(page, TRAIN_PATH);
+  const view = await computeIc508View(page);
 
-  await oneByOne([OOSTENDE, '008833001', EUPEN], async (stationId) => {
+  await oneByOne([OOSTENDE_ID, '008833001', EUPEN_ID], async (stationId) => {
     const name = await page.locator(`main a[href="/station/${stationId}"]`).innerText();
     const { x, y } = await pointOf(page, view, stationId);
+
     await page.mouse.click(x, y);
     await expect(page).toHaveURL(new RegExp(`/station/${stationId}$`));
     await expect(heading(page)).toHaveText(name);
@@ -150,34 +166,34 @@ test('the stops on the map are the ones in the panel', async ({ page }) => {
     await page.goBack();
     await expect(heading(page)).toContainText('IC 508');
 
-    await settledPicture(page);
+    await waitForSettledPicture(page);
   });
 });
 
 /** From Brussels-South to the side of the map's data. */
-function ice15View(page: Page) {
-  const brusselsSouth = placeOf(BRUSSELS_SOUTH);
+function computeIce15View(page: Page) {
+  const brusselsSouth = placeOf(BRUSSELS_SOUTH_ID);
   const mapEndX = (6.618 + 180) / 360;
 
-  return viewBetweenEnds(page, brusselsSouth, { x: mapEndX, y: brusselsSouth.y });
+  return computeViewBetweenEnds(page, brusselsSouth, { x: mapEndX, y: brusselsSouth.y });
 }
 
 test('a train abroad is red up to the end of the tracks, and dashed after that', async ({ page }) => {
   const problems = collectProblems(page);
   await openWithMap(page, '/train/ICE15?date=2026-12-31');
-  const { left, counts } = await extentOf(page, TRAIN_RED);
-  expect(Math.abs(left - SIDE_PADDING)).toBeLessThan(10); // Brussels
+  const { leftColumn, countsByColumn } = await extentOf(page, TRAIN_RED);
+  expect(Math.abs(leftColumn - SIDE_PADDING_PX)).toBeLessThan(10); // Brussels
 
-  const liege = await pointOf(page, await ice15View(page), LIEGE);
+  const liege = await pointOf(page, await computeIce15View(page), LIEGE_ID);
   const liegeColumn = Math.round(liege.x);
 
   const countGaps = (firstColumn: number, endColumn?: number) => (
-    counts.slice(firstColumn, endColumn).filter((count) => count === 0).length
+    countsByColumn.slice(firstColumn, endColumn).filter((count) => count === 0).length
   );
 
-  expect(countGaps(left + 20, liegeColumn - 20)).toBe(0);
-  expect(countGaps(counts.length - SIDE_PADDING)).toBeGreaterThan(5);
-  expect(counts.slice(-SIDE_PADDING).some(Boolean)).toBe(true);
+  expect(countGaps(leftColumn + 20, liegeColumn - 20)).toBe(0);
+  expect(countGaps(countsByColumn.length - SIDE_PADDING_PX)).toBeGreaterThan(5);
+  expect(countsByColumn.slice(-SIDE_PADDING_PX).some(Boolean)).toBe(true);
   expect(problems).toEqual([]);
 });
 
@@ -188,12 +204,13 @@ test('a train with cancelled stops is drawn as far as it runs', async ({ page })
 
   // It should end in Brussels-South. Brussels-Central, where it no longer goes, is only 2 km
   // further, so zoom in on the end of the line to tell them apart.
-  const view = await viewBetweenEnds(page, placeOf(OOSTENDE), placeOf(BRUSSELS_SOUTH));
-  const { x, y } = await pointOf(page, view, BRUSSELS_SOUTH);
+  const view = await computeViewBetweenEnds(page, placeOf(OOSTENDE_ID), placeOf(BRUSSELS_SOUTH_ID));
+  const { x, y } = await pointOf(page, view, BRUSSELS_SOUTH_ID);
+
   await page.mouse.move(x, y);
   await oneByOne(Array(4).fill(-400), (distance) => page.mouse.wheel(0, distance));
-  await settledPicture(page);
-  expect((await extentOf(page, TRAIN_RED)).right).toBeLessThan(x + 10);
+  await waitForSettledPicture(page);
+  expect((await extentOf(page, TRAIN_RED)).rightColumn).toBeLessThan(x + 10);
 
   await page.mouse.click(x, y);
   await expect(heading(page)).toHaveText('Brussels-South/Brussels-Midi');
@@ -214,7 +231,7 @@ test('a page without a train has no route', async ({ page }) => {
   await openWithMap(page, '/train/EUR9423?date=2026-12-31');
   expect(await countRed(page)).toBe(0);
 
-  await page.goto(TRAIN);
+  await page.goto(TRAIN_PATH);
   await expect.poll(() => countRed(page)).toBeGreaterThan(500);
 
   await page.getByRole('link', { name: 'Coupling', exact: true }).click();
@@ -223,11 +240,11 @@ test('a page without a train has no route', async ({ page }) => {
 });
 
 test('an error page has no route', async ({ page }) => {
-  await openWithMap(page, TRAIN);
+  await openWithMap(page, TRAIN_PATH);
   expect(await countRed(page)).toBeGreaterThan(500);
 
   // A link inside the site, so that the map stays loaded.
-  await page.locator(`main a[href="/station/${GHENT}"]`).evaluate((link) => link.setAttribute('href', '/station/000000000'));
+  await page.locator(`main a[href="/station/${GHENT_ID}"]`).evaluate((link) => link.setAttribute('href', '/station/000000000'));
   await page.locator('main a[href="/station/000000000"]').click();
   await expect(page.locator('main ol')).toHaveCount(0);
   await expect(map(page)).toBeVisible();
@@ -236,7 +253,7 @@ test('an error page has no route', async ({ page }) => {
 
 test('journeys have their own colours, and never red', async ({ page }) => {
   const problems = collectProblems(page);
-  await openWithMap(page, JOURNEYS);
+  await openWithMap(page, JOURNEYS_PATH);
   const cardCount = await page.locator('main ol > li h2').count();
   expect(cardCount).toBeGreaterThanOrEqual(2);
 
@@ -254,53 +271,54 @@ test.describe('emphasis', () => {
   );
 
   /** For the first and the second journey: whether it is drawn in its own, unfaded colour. */
-  const standOut = async (page: Page) => [
+  const readStandingOut = async (page: Page) => [
     (await countPixels(page, FIRST_COLOUR)) > 100,
     (await countPixels(page, SECOND_COLOUR)) > 100,
   ];
 
   test('focusing a journey emphasises it', async ({ page }) => {
-    await openWithMap(page, JOURNEYS);
-    const withoutEmphasis = await picture(page);
+    await openWithMap(page, JOURNEYS_PATH);
+    const withoutEmphasis = await takePicture(page);
+
     await linkInJourney(page, 1).focus();
-    await expect.poll(() => standOut(page)).toEqual([false, true]);
+    await expect.poll(() => readStandingOut(page)).toEqual([false, true]);
 
     // Within one card nothing changes.
     await page.keyboard.press('Shift+Tab');
-    await settledPicture(page);
-    expect(await standOut(page)).toEqual([false, true]);
+    await waitForSettledPicture(page);
+    expect(await readStandingOut(page)).toEqual([false, true]);
 
     await linkInJourney(page, 0).focus();
-    await expect.poll(() => standOut(page)).toEqual([true, false]);
+    await expect.poll(() => readStandingOut(page)).toEqual([true, false]);
 
     await page.getByRole('combobox', { name: 'Find a station' }).focus();
-    await expect.poll(() => picture(page)).toBe(withoutEmphasis);
+    await expect.poll(() => takePicture(page)).toBe(withoutEmphasis);
   });
 
   test('so does the mouse, and after it the focus counts again', async ({ page }) => {
-    await openWithMap(page, JOURNEYS);
+    await openWithMap(page, JOURNEYS_PATH);
     await linkInJourney(page, 0).focus();
-    await expect.poll(() => standOut(page)).toEqual([true, false]);
+    await expect.poll(() => readStandingOut(page)).toEqual([true, false]);
 
     await page.getByRole('heading', { level: 2, name: 'Journey 2' }).hover();
-    await expect.poll(() => standOut(page)).toEqual([false, true]);
+    await expect.poll(() => readStandingOut(page)).toEqual([false, true]);
 
     await page.mouse.move(100, 100);
-    await expect.poll(() => standOut(page)).toEqual([true, false]);
+    await expect.poll(() => readStandingOut(page)).toEqual([true, false]);
   });
 });
 
 test('going back restores the previous route', async ({ page }) => {
-  await openWithMap(page, TRAIN);
-  const pictureWithRoute = await settledPicture(page);
+  await openWithMap(page, TRAIN_PATH);
+  const pictureWithRoute = await waitForSettledPicture(page);
   expect(await countRed(page)).toBeGreaterThan(500);
 
-  await page.locator(`main a[href="/station/${GHENT}"]`).click();
+  await page.locator(`main a[href="/station/${GHENT_ID}"]`).click();
   await expect(heading(page)).toHaveText('Ghent-Sint-Pieters');
   await expect.poll(() => countRed(page)).toBe(0);
 
   await page.goBack();
-  await expect.poll(() => picture(page)).toBe(pictureWithRoute);
+  await expect.poll(() => takePicture(page)).toBe(pictureWithRoute);
 });
 
 test('the map shows the last page when it was still loading during a few', async ({ page }) => {
@@ -311,8 +329,8 @@ test('the map shows the last page when it was still loading during a few', async
     await route.continue();
   });
 
-  await page.goto(TRAIN);
-  await page.locator(`main a[href="/station/${GHENT}"]`).click();
+  await page.goto(TRAIN_PATH);
+  await page.locator(`main a[href="/station/${GHENT_ID}"]`).click();
   await expect(heading(page)).toHaveText('Ghent-Sint-Pieters');
 
   await page.goBack();
@@ -321,7 +339,7 @@ test('the map shows the last page when it was still loading during a few', async
   mapFileGate.open();
   await expect(map(page)).toBeVisible();
   await expect.poll(() => countRed(page)).toBeGreaterThan(500);
-  expect(Math.abs((await extentOf(page, TRAIN_RED)).left - SIDE_PADDING)).toBeLessThan(10);
+  expect(Math.abs((await extentOf(page, TRAIN_RED)).leftColumn - SIDE_PADDING_PX)).toBeLessThan(10);
 });
 
 test.describe('the camera', () => {
@@ -342,7 +360,8 @@ test.describe('the camera', () => {
     page.evaluate(() => (window as unknown as { seenPictures: Set<string> }).seenPictures.size)
   );
 
-  const clickGhent = (page: Page) => page.locator(`main a[href="/station/${GHENT}"]`).click();
+  const clickGhent = (page: Page) => page.locator(`main a[href="/station/${GHENT_ID}"]`).click();
+
   const refreshPage = async (page: Page) => {
     await page.getByRole('button', { name: 'Refresh' }).click();
 
@@ -350,41 +369,42 @@ test.describe('the camera', () => {
   };
 
   test('moves smoothly to the next page', async ({ page }) => {
-    await openWithMap(page, TRAIN);
+    await openWithMap(page, TRAIN_PATH);
     await watchPictures(page);
     await clickGhent(page);
     await expect(heading(page)).toHaveText('Ghent-Sint-Pieters');
 
-    await settledPicture(page);
+    await waitForSettledPicture(page);
     expect(await countSeenPictures(page)).toBeGreaterThan(3);
   });
 
   test('jumps for visitors who want less motion', async ({ page }) => {
     await page.emulateMedia({ reducedMotion: 'reduce' });
-    await openWithMap(page, TRAIN);
+    await openWithMap(page, TRAIN_PATH);
     await watchPictures(page);
     await clickGhent(page);
     await expect(heading(page)).toHaveText('Ghent-Sint-Pieters');
 
-    await settledPicture(page);
+    await waitForSettledPicture(page);
     expect(await countSeenPictures(page)).toBe(2);
   });
 
   test('stays where the visitor put it when the page refreshes', async ({ page }) => {
-    await openWithMap(page, TRAIN);
-    const startPicture = await settledPicture(page);
+    await openWithMap(page, TRAIN_PATH);
+    const startPicture = await waitForSettledPicture(page);
+
     await map(page).focus();
     await page.keyboard.press('ArrowLeft');
-    const pictureAfterMove = await settledPicture(page);
+    const pictureAfterMove = await waitForSettledPicture(page);
     expect(pictureAfterMove).not.toBe(startPicture);
 
     await refreshPage(page);
-    expect(await settledPicture(page)).toBe(pictureAfterMove);
+    expect(await waitForSettledPicture(page)).toBe(pictureAfterMove);
   });
 
   ['key', 'wheel'].forEach((input) => {
     test(`a ${input} during a move stops it at once`, async ({ page }) => {
-      await openWithMap(page, TRAIN);
+      await openWithMap(page, TRAIN_PATH);
 
       // Comes in the second frame of the move, and keeps every picture after that.
       await map(page).evaluate((canvas: HTMLCanvasElement, inputName) => {
@@ -427,7 +447,7 @@ test.describe('the camera', () => {
 
   test('after a press that stopped a move, another window size does not send it on', async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 720 });
-    await openWithMap(page, TRAIN);
+    await openWithMap(page, TRAIN_PATH);
 
     await map(page).evaluate((canvas: HTMLCanvasElement) => {
       const startPicture = canvas.toDataURL();
@@ -455,86 +475,92 @@ test.describe('the camera', () => {
     await expect(heading(page)).toHaveText('Ghent-Sint-Pieters');
 
     await page.waitForFunction(() => 'hasPressed' in window);
-    await settledPicture(page);
+    await waitForSettledPicture(page);
     await page.setViewportSize({ width: 1280, height: 700 });
-    const canvasHeight = () => map(page).evaluate((canvas: HTMLCanvasElement) => canvas.height);
-    await expect.poll(canvasHeight).toBe(700);
 
-    const pictureAfterStop = await settledPicture(page);
-    await page.goto(`/station/${GHENT}`);
+    const readCanvasHeight = () => map(page).evaluate((canvas: HTMLCanvasElement) => canvas.height);
+    await expect.poll(readCanvasHeight).toBe(700);
+
+    const pictureAfterStop = await waitForSettledPicture(page);
+    await page.goto(`/station/${GHENT_ID}`);
     await expect(map(page)).toBeVisible();
-    expect(await settledPicture(page)).not.toBe(pictureAfterStop);
+    expect(await waitForSettledPicture(page)).not.toBe(pictureAfterStop);
   });
 
   test('goes home to the whole country, unless the visitor moved the map', async ({ page }) => {
     await openWithMap(page);
-    const countryPicture = await settledPicture(page);
+    const countryPicture = await waitForSettledPicture(page);
     const homeLink = page.getByRole('link', { name: 'Coupling', exact: true });
-    await page.goto(TRAIN);
+
+    await page.goto(TRAIN_PATH);
     await expect(map(page)).toBeVisible();
 
-    await settledPicture(page);
+    await waitForSettledPicture(page);
     await homeLink.click();
-    await expect.poll(() => picture(page)).toBe(countryPicture);
+    await expect.poll(() => takePicture(page)).toBe(countryPicture);
 
     await page.goBack();
     await expect.poll(() => countRed(page)).toBeGreaterThan(500);
 
-    await settledPicture(page);
+    await waitForSettledPicture(page);
     await page.getByRole('button', { name: 'Zoom in' }).click();
-    await settledPicture(page);
+    await waitForSettledPicture(page);
+
     await homeLink.click();
     await expect.poll(() => countRed(page)).toBe(0);
-    expect(await settledPicture(page)).not.toBe(countryPicture);
+    expect(await waitForSettledPicture(page)).not.toBe(countryPicture);
   });
 
   test('does not move for the other tab of a station', async ({ page }) => {
-    await openWithMap(page, `/station/${GHENT}`);
+    await openWithMap(page, `/station/${GHENT_ID}`);
     await page.getByRole('button', { name: 'Zoom out' }).click();
-    const pictureBefore = await settledPicture(page);
+    const pictureBefore = await waitForSettledPicture(page);
+
     await page.getByRole('link', { name: 'Arrivals' }).click();
 
     await expect(page).toHaveURL(/arrivals/);
-    expect(await settledPicture(page)).toBe(pictureBefore);
+    expect(await waitForSettledPicture(page)).toBe(pictureBefore);
   });
 
   test('goes back to a station that is searched for again', async ({ page }) => {
-    await openWithMap(page, `/station/${GHENT}`);
-    const startPicture = await settledPicture(page);
+    await openWithMap(page, `/station/${GHENT_ID}`);
+    const startPicture = await waitForSettledPicture(page);
     await page.getByRole('button', { name: 'Zoom out' }).click();
-    expect(await settledPicture(page)).not.toBe(startPicture);
+    expect(await waitForSettledPicture(page)).not.toBe(startPicture);
 
     await page.getByRole('combobox', { name: 'Find a station' }).fill('Ghent-Sint-Pieters');
     await page.getByRole('option', { name: 'Ghent-Sint-Pieters', exact: true }).click();
-    await expect.poll(() => picture(page)).toBe(startPicture);
+    await expect.poll(() => takePicture(page)).toBe(startPicture);
   });
 
   test('goes back to journeys that are searched for again', async ({ page }) => {
-    await openWithMap(page, JOURNEYS);
-    const startPicture = await settledPicture(page);
+    await openWithMap(page, JOURNEYS_PATH);
+    const startPicture = await waitForSettledPicture(page);
     await page.getByRole('button', { name: 'Zoom in' }).click();
-    expect(await settledPicture(page)).not.toBe(startPicture);
+    expect(await waitForSettledPicture(page)).not.toBe(startPicture);
 
     await page.getByText('Change this search').click();
     await page.getByRole('button', { name: 'Find journeys' }).click();
     await page.mouse.move(100, 100);
-    await expect.poll(() => picture(page)).toBe(startPicture);
+    await expect.poll(() => takePicture(page)).toBe(startPicture);
   });
 
   test('fits again for later journeys', async ({ page }) => {
-    await openWithMap(page, JOURNEYS);
+    await openWithMap(page, JOURNEYS_PATH);
     const extentBefore = await extentOf(page, FIRST_COLOUR);
+
     await page.getByRole('button', { name: 'Zoom out' }).click();
-    await settledPicture(page);
+    await waitForSettledPicture(page);
+
     await page.getByRole('link', { name: 'Later' }).click();
     await expect(page).toHaveURL(/time=11%3A42/);
 
-    const distanceToOldLeft = async () => {
+    const measureDistanceToOldLeft = async () => {
       const extentAfter = await extentOf(page, FIRST_COLOUR);
-      return Math.abs(extentAfter.left - extentBefore.left);
+      return Math.abs(extentAfter.leftColumn - extentBefore.leftColumn);
     };
 
-    await expect.poll(distanceToOldLeft).toBeLessThan(10);
+    await expect.poll(measureDistanceToOldLeft).toBeLessThan(10);
   });
 });
 
@@ -554,12 +580,12 @@ test.describe('on a phone', () => {
   });
 
   test('the route fits above the sheet and a tap opens a station', async ({ page }) => {
-    await openWithMap(page, TRAIN);
-    const { left, right } = await extentOf(page, TRAIN_RED);
-    expect(Math.abs(left - SIDE_PADDING)).toBeLessThan(10);
-    expect(Math.abs(right - (390 - SIDE_PADDING))).toBeLessThan(10);
+    await openWithMap(page, TRAIN_PATH);
+    const { leftColumn, rightColumn } = await extentOf(page, TRAIN_RED);
+    expect(Math.abs(leftColumn - SIDE_PADDING_PX)).toBeLessThan(10);
+    expect(Math.abs(rightColumn - (390 - SIDE_PADDING_PX))).toBeLessThan(10);
 
-    const { x, y } = await pointOf(page, await ic508View(page), OOSTENDE);
+    const { x, y } = await pointOf(page, await computeIc508View(page), OOSTENDE_ID);
     await page.touchscreen.tap(x, y);
     await expect(heading(page)).toHaveText('Oostende');
   });
@@ -569,7 +595,8 @@ test('without the map, the pages still work', async ({ page }) => {
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
   await page.route('**/engine.wasm', (route) => route.abort());
-  await page.goto(JOURNEYS);
+
+  await page.goto(JOURNEYS_PATH);
   await page.getByRole('link', { name: 'Book at NMBS' }).first().focus();
   await page.locator('main ol a[href^="/train/"]').first().click();
   await expect(page).toHaveURL(/\/train\//);
@@ -583,10 +610,10 @@ test.describe('without JavaScript', () => {
   test.use({ javaScriptEnabled: false });
 
   test('the pages have everything but the map', async ({ page }) => {
-    await page.goto(TRAIN);
-    await expect(page.locator(`main a[href="/station/${EUPEN}"]`)).toBeVisible();
+    await page.goto(TRAIN_PATH);
+    await expect(page.locator(`main a[href="/station/${EUPEN_ID}"]`)).toBeVisible();
 
-    await page.goto(JOURNEYS);
+    await page.goto(JOURNEYS_PATH);
     await expect(page.getByRole('link', { name: 'Book at NMBS' }).first()).toBeVisible();
   });
 });

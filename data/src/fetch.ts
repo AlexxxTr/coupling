@@ -299,6 +299,7 @@ export function parseTowns(osm: OsmJson): Town[] {
     id, tags = {}, lon, lat,
   }) => {
     const name = tags['name:en'] ?? tags.name;
+
     if (!name || lon === undefined || lat === undefined) {
       throw new Error(`Town ${id} has no name or position`);
     }

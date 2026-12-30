@@ -27,15 +27,15 @@ import UnavailableError from './unavailable-error.ts';
 const START_MS = Date.parse('2026-12-31T08:00:00Z');
 const START_UNIX = START_MS / 1000;
 
-const GHENT = '008892007';
-const LIEGE = '008841004';
+const GHENT_ID = '008892007';
+const LIEGE_ID = '008841004';
 
 /** This many different station ids. */
-const stationIds = (count: number) => Array.from({ length: count }, (_, i) => `00${8_800_000 + i}`);
+const createStationIds = (count: number) => Array.from({ length: count }, (_, i) => `00${8_800_000 + i}`);
 
 const liveboardUrl = (stationId: string) => `${IRAIL_ORIGIN}/v1/liveboard/?id=BE.NMBS.${stationId}&arrdep=departure&format=json&lang=en`;
 
-const stationAskedFor = (path: string) => new URL(path, IRAIL_ORIGIN).searchParams.get('id')!.replace('BE.NMBS.', '');
+const stationIdAskedFor = (path: string) => new URL(path, IRAIL_ORIGIN).searchParams.get('id')!.replace('BE.NMBS.', '');
 
 /** Stands in for the real parsers: gives the id of the station that a liveboard is about. */
 const parseStationId = (body: unknown) => {
@@ -62,14 +62,14 @@ function setup({ status: firstStatus = 200 } = {}) {
   let status = firstStatus;
   const setupMs = performance.now();
   const startsMs: number[] = [];
-  const stationsAsked: string[] = [];
+  const askedStationIds: string[] = [];
 
   askedFor('liveboard')
     .reply(({ path }) => {
-      const stationId = stationAskedFor(path);
+      const stationId = stationIdAskedFor(path);
       // Measured apart from the wall clock, which some tests change.
       startsMs.push(performance.now() - setupMs);
-      stationsAsked.push(stationId);
+      askedStationIds.push(stationId);
 
       if (status !== 200) return errorAnswer(status);
 
@@ -85,8 +85,8 @@ function setup({ status: firstStatus = 200 } = {}) {
     ...setupClient(),
     /** The moment of each request, in ms after the start of the test. */
     startsMs,
-    /** The station of each request. */
-    stationsAsked,
+    /** The station that each request asks about. */
+    askedStationIds,
     setStatus: (newStatus: number) => {
       status = newStatus;
     },
@@ -95,6 +95,12 @@ function setup({ status: firstStatus = 200 } = {}) {
 
 /** Settles a promise into a value, so that a later rejection is never unhandled. */
 const settle = (promise: Promise<unknown>) => promise.catch((error: unknown) => error);
+
+/** Asks for all these boards at once. */
+const settleBoards = (
+  getBoard: (stationId: string) => Promise<unknown>,
+  stationIds: string[],
+) => Promise.all(stationIds.map((stationId) => settle(getBoard(stationId))));
 
 type EndOfBody = (
   handler: Dispatcher.DispatchHandler,
@@ -128,7 +134,7 @@ describe('requests', () => {
   it('the User-Agent is the exact configured value', async () => {
     const { getBoard } = setup();
 
-    await getBoard(GHENT);
+    await getBoard(GHENT_ID);
 
     const [request] = mockAgent().getCallHistory()!.calls();
     const headers = new Headers(request!.headers as HeadersInit);
@@ -141,12 +147,12 @@ describe('requests', () => {
   });
 
   it('returns the parsed answer with the time it came in', async () => {
-    askedFor('liveboard').reply(200, emptyLiveboard(GHENT), { headers: JSON_HEADERS }).delay(2000);
+    askedFor('liveboard').reply(200, emptyLiveboard(GHENT_ID), { headers: JSON_HEADERS }).delay(2000);
 
-    const result = setupClient().getBoard(GHENT);
+    const result = setupClient().getBoard(GHENT_ID);
     await vi.advanceTimersByTimeAsync(2000);
 
-    expect(await result).toEqual({ data: GHENT, fetchedAt: START_UNIX + 2, stale: false });
+    expect(await result).toEqual({ data: GHENT_ID, fetchedAt: START_UNIX + 2, stale: false });
   });
 
   it('reads a compressed answer', async () => {
@@ -156,7 +162,7 @@ describe('requests', () => {
 
     vi.useRealTimers(); // unpacking happens outside JavaScript
 
-    expect((await setupClient().getBoard(GHENT)).data).toBe(GHENT);
+    expect((await setupClient().getBoard(GHENT_ID)).data).toBe(GHENT_ID);
   });
 
   it('follows a redirect', async () => {
@@ -166,21 +172,21 @@ describe('requests', () => {
     mockAgent()
       .get(IRAIL_ORIGIN)
       .intercept({ path: newPath })
-      .reply(200, emptyLiveboard(GHENT), { headers: JSON_HEADERS });
+      .reply(200, emptyLiveboard(GHENT_ID), { headers: JSON_HEADERS });
 
-    expect((await setupClient().getBoard(GHENT)).data).toBe(GHENT);
+    expect((await setupClient().getBoard(GHENT_ID)).data).toBe(GHENT_ID);
   });
 
   it.each([400, 404])('HTTP %i throws NotFoundError', async (status) => {
     const { getBoard } = setup({ status });
 
-    await expect(getBoard(GHENT)).rejects.toBeInstanceOf(NotFoundError);
+    await expect(getBoard(GHENT_ID)).rejects.toBeInstanceOf(NotFoundError);
   });
 
   it.each([429, 500, 502, 504, 403])('HTTP %i throws UnavailableError', async (status) => {
     const { getBoard } = setup({ status });
 
-    await expect(getBoard(GHENT)).rejects.toBeInstanceOf(UnavailableError);
+    await expect(getBoard(GHENT_ID)).rejects.toBeInstanceOf(UnavailableError);
   });
 
   it.each([
@@ -191,7 +197,7 @@ describe('requests', () => {
   ])('a network error without old data throws UnavailableError: connection %s', async (_, error) => {
     askedFor('liveboard').replyWithError(error);
 
-    await expect(setupClient().getBoard(GHENT)).rejects.toBeInstanceOf(UnavailableError);
+    await expect(setupClient().getBoard(GHENT_ID)).rejects.toBeInstanceOf(UnavailableError);
   });
 
   it('a connection that breaks halfway through the body throws UnavailableError', async () => {
@@ -203,7 +209,7 @@ describe('requests', () => {
       }, 1000);
     });
 
-    const outcome = settle(setupClient().getBoard(GHENT));
+    const outcome = settle(setupClient().getBoard(GHENT_ID));
     await vi.advanceTimersByTimeAsync(1000);
 
     expect(await outcome).toBeInstanceOf(UnavailableError);
@@ -215,15 +221,15 @@ describe('requests', () => {
   ])('%s without old data throws UnavailableError', async (_, body) => {
     askedFor('liveboard').reply(200, body, { headers: JSON_HEADERS });
 
-    await expect(setupClient().getBoard(GHENT)).rejects.toBeInstanceOf(UnavailableError);
+    await expect(setupClient().getBoard(GHENT_ID)).rejects.toBeInstanceOf(UnavailableError);
   });
 
   it('requests time out after 8 s', async () => {
-    askedFor('liveboard').reply(200, emptyLiveboard(GHENT), { headers: JSON_HEADERS }).delay(60_000);
+    askedFor('liveboard').reply(200, emptyLiveboard(GHENT_ID), { headers: JSON_HEADERS }).delay(60_000);
 
     let outcome: unknown = 'pending';
 
-    settle(setupClient().getBoard(GHENT)).then((value) => {
+    settle(setupClient().getBoard(GHENT_ID)).then((value) => {
       outcome = value;
     });
 
@@ -245,7 +251,7 @@ describe('requests', () => {
 
     let outcome: unknown = 'pending';
 
-    settle(setupClient().getBoard(GHENT)).then((value) => {
+    settle(setupClient().getBoard(GHENT_ID)).then((value) => {
       outcome = value;
     });
 
@@ -260,7 +266,7 @@ describe('requests', () => {
   it('leaves no timer behind after an answer', async () => {
     const { getBoard } = setup();
 
-    await getBoard(GHENT);
+    await getBoard(GHENT_ID);
 
     expect(vi.getTimerCount()).toBe(0);
   });
@@ -268,32 +274,32 @@ describe('requests', () => {
 
 describe('shared requests', () => {
   it('5 identical calls at once make 1 request', async () => {
-    const { getBoard, stationsAsked } = setup();
+    const { getBoard, askedStationIds } = setup();
 
-    const results = await Promise.all(Array.from({ length: 5 }, () => getBoard(GHENT)));
+    const results = await Promise.all(Array.from({ length: 5 }, () => getBoard(GHENT_ID)));
 
-    expect(stationsAsked).toHaveLength(1);
-    expect(results.map((result) => result.data)).toEqual(Array(5).fill(GHENT));
+    expect(askedStationIds).toHaveLength(1);
+    expect(results.map((result) => result.data)).toEqual(Array(5).fill(GHENT_ID));
   });
 
   it('a failed shared request fails all callers once, and the next call tries again', async () => {
-    const { getBoard, stationsAsked, setStatus } = setup({ status: 503 });
+    const { getBoard, askedStationIds, setStatus } = setup({ status: 503 });
 
-    const failures = await Promise.all([settle(getBoard(GHENT)), settle(getBoard(GHENT))]);
+    const failures = await Promise.all([settle(getBoard(GHENT_ID)), settle(getBoard(GHENT_ID))]);
     expect(failures).toEqual([expect.any(UnavailableError), expect.any(UnavailableError)]);
-    expect(stationsAsked).toHaveLength(1);
+    expect(askedStationIds).toHaveLength(1);
 
     setStatus(200);
-    expect((await getBoard(GHENT)).data).toBe(GHENT);
+    expect((await getBoard(GHENT_ID)).data).toBe(GHENT_ID);
   });
 
   it('does not retry by itself', async () => {
-    const { getBoard, stationsAsked } = setup({ status: 429 });
+    const { getBoard, askedStationIds } = setup({ status: 429 });
 
-    await settle(getBoard(GHENT));
+    await settle(getBoard(GHENT_ID));
     await vi.advanceTimersByTimeAsync(60_000);
 
-    expect(stationsAsked).toHaveLength(1);
+    expect(askedStationIds).toHaveLength(1);
   });
 });
 
@@ -308,25 +314,25 @@ describe('rate limit', () => {
   };
 
   it('10 different calls never exceed 3 per second', async () => {
-    const { getBoard, startsMs, stationsAsked } = setup();
-    const stations = stationIds(10);
+    const { getBoard, startsMs, askedStationIds } = setup();
+    const stationIds = createStationIds(10);
 
-    const boards = Promise.all(stations.map((station) => getBoard(station)));
+    const boards = Promise.all(stationIds.map((stationId) => getBoard(stationId)));
     await vi.advanceTimersByTimeAsync(5000);
     await boards;
 
     expect(startsMs).toHaveLength(10);
     expect(busiestSecond(startsMs)).toBe(3);
-    expect(stationsAsked).toEqual(stations);
+    expect(askedStationIds).toEqual(stationIds);
   });
 
   it('counts over any window, not per clock second', async () => {
     const { getBoard, startsMs } = setup();
-    const [first, ...others] = stationIds(6);
+    const [firstId, ...otherIds] = createStationIds(6);
 
-    await getBoard(first!);
+    await getBoard(firstId!);
     await vi.advanceTimersByTimeAsync(900);
-    const otherBoards = Promise.all(others.map((station) => getBoard(station)));
+    const otherBoards = Promise.all(otherIds.map((stationId) => getBoard(stationId)));
     await vi.advanceTimersByTimeAsync(3000);
     await otherBoards;
 
@@ -336,7 +342,7 @@ describe('rate limit', () => {
   it('counts failed requests too', async () => {
     const { getBoard, startsMs } = setup({ status: 500 });
 
-    const failures = Promise.all(stationIds(4).map((station) => settle(getBoard(station))));
+    const failures = settleBoards(getBoard, createStationIds(4));
     await vi.advanceTimersByTimeAsync(2000);
     await failures;
 
@@ -344,9 +350,9 @@ describe('rate limit', () => {
   });
 
   it('a call that waits more than 5 s fails, without a request', async () => {
-    const { getBoard, stationsAsked } = setup();
+    const { getBoard, askedStationIds } = setup();
 
-    const outcomes = Promise.all(stationIds(20).map((station) => settle(getBoard(station))));
+    const outcomes = settleBoards(getBoard, createStationIds(20));
     await vi.advanceTimersByTimeAsync(5001);
 
     const results = await outcomes;
@@ -354,14 +360,14 @@ describe('rate limit', () => {
     expect(results.slice(15)).toEqual(Array(5).fill(expect.any(UnavailableError)));
 
     await vi.advanceTimersByTimeAsync(10_000);
-    expect(stationsAsked).toHaveLength(15);
+    expect(askedStationIds).toHaveLength(15);
     expect(vi.getTimerCount()).toBe(0);
   });
 
   it('stays clear of 1 s between a start and the third one after it', async () => {
     const { getBoard, startsMs } = setup();
 
-    const boards = Promise.all(stationIds(4).map((station) => getBoard(station)));
+    const boards = Promise.all(createStationIds(4).map((stationId) => getBoard(stationId)));
     await vi.advanceTimersByTimeAsync(2000);
     await boards;
 
@@ -374,20 +380,18 @@ describe('rate limit', () => {
     ['6 s forward', 6000],
   ])('holds when the wall clock is set %s', async (_, changeMs) => {
     const { getBoard, startsMs } = setup();
-    const stations = stationIds(7);
+    const stationIds = createStationIds(7);
 
-    const getBoards = (someStations: string[]) => (
-      Promise.all(someStations.map((station) => settle(getBoard(station))))
-    );
+    const getBoards = (someStationIds: string[]) => settleBoards(getBoard, someStationIds);
 
-    await getBoards(stations.slice(0, 3));
-    const askedBefore = getBoards(stations.slice(3, 5));
+    await getBoards(stationIds.slice(0, 3));
+    const askedBefore = getBoards(stationIds.slice(3, 5));
     vi.setSystemTime(START_MS + changeMs);
-    const askedAfter = getBoards(stations.slice(5));
+    const askedAfter = getBoards(stationIds.slice(5));
     await vi.advanceTimersByTimeAsync(3000);
 
     expect([...(await askedBefore), ...(await askedAfter)]).toEqual(
-      stations.slice(3).map((data) => expect.objectContaining({ data })),
+      stationIds.slice(3).map((stationId) => expect.objectContaining({ data: stationId })),
     );
 
     expect(startsMs).toHaveLength(7);
@@ -397,168 +401,179 @@ describe('rate limit', () => {
 
 describe('cache', () => {
   it('a second call within the cache time makes no request', async () => {
-    const { getBoard, stationsAsked } = setup();
+    const { getBoard, askedStationIds } = setup();
 
-    const first = await getBoard(GHENT, 30);
+    const first = await getBoard(GHENT_ID, 30);
     await vi.advanceTimersByTimeAsync(29_999);
-    expect(await getBoard(GHENT, 30)).toEqual(first);
-    expect(stationsAsked).toHaveLength(1);
+    expect(await getBoard(GHENT_ID, 30)).toEqual(first);
+    expect(askedStationIds).toHaveLength(1);
 
     await vi.advanceTimersByTimeAsync(1);
 
-    expect(await getBoard(GHENT, 30)).toMatchObject({
+    expect(await getBoard(GHENT_ID, 30)).toMatchObject({
       fetchedAt: START_UNIX + 30,
       stale: false,
     });
 
-    expect(stationsAsked).toHaveLength(2);
+    expect(askedStationIds).toHaveLength(2);
   });
 
   it('a failed refresh returns the old data with stale true', async () => {
     const { getBoard, setStatus } = setup();
 
-    await getBoard(GHENT);
+    await getBoard(GHENT_ID);
     setStatus(503);
     await vi.advanceTimersByTimeAsync(60_000);
 
-    expect(await getBoard(GHENT)).toEqual({ data: GHENT, fetchedAt: START_UNIX, stale: true });
+    expect(await getBoard(GHENT_ID)).toEqual({
+      data: GHENT_ID, fetchedAt: START_UNIX, stale: true,
+    });
   });
 
   it('data is fresh again once a refresh works', async () => {
     const { getBoard, setStatus } = setup();
 
-    await getBoard(GHENT);
+    await getBoard(GHENT_ID);
     setStatus(503);
     await vi.advanceTimersByTimeAsync(60_000);
-    await getBoard(GHENT);
+    await getBoard(GHENT_ID);
 
     setStatus(200);
     await vi.advanceTimersByTimeAsync(30_000);
 
-    expect(await getBoard(GHENT)).toEqual({
-      data: GHENT,
+    expect(await getBoard(GHENT_ID)).toEqual({
+      data: GHENT_ID,
       fetchedAt: START_UNIX + 90,
       stale: false,
     });
   });
 
   it('for 30 s after a failed refresh the old data comes at once, without a request', async () => {
-    const { getBoard, stationsAsked, setStatus } = setup();
+    const { getBoard, askedStationIds, setStatus } = setup();
 
-    await getBoard(GHENT);
+    await getBoard(GHENT_ID);
     setStatus(503);
     await vi.advanceTimersByTimeAsync(60_000);
-    await getBoard(GHENT);
+    await getBoard(GHENT_ID);
 
     await vi.advanceTimersByTimeAsync(29_999);
-    expect(await getBoard(GHENT)).toEqual({ data: GHENT, fetchedAt: START_UNIX, stale: true });
-    expect(stationsAsked).toHaveLength(2);
+
+    expect(await getBoard(GHENT_ID)).toEqual({
+      data: GHENT_ID, fetchedAt: START_UNIX, stale: true,
+    });
+
+    expect(askedStationIds).toHaveLength(2);
 
     await vi.advanceTimersByTimeAsync(1);
-    expect(await getBoard(GHENT)).toMatchObject({ stale: true });
-    expect(stationsAsked).toHaveLength(3);
+    expect(await getBoard(GHENT_ID)).toMatchObject({ stale: true });
+    expect(askedStationIds).toHaveLength(3);
 
-    await getBoard(GHENT);
-    expect(stationsAsked).toHaveLength(3);
+    await getBoard(GHENT_ID);
+    expect(askedStationIds).toHaveLength(3);
   });
 
   it('a failure of one URL does not hold back another', async () => {
-    const { getBoard, stationsAsked, setStatus } = setup();
+    const { getBoard, askedStationIds, setStatus } = setup();
 
-    await getBoard(GHENT);
-    await getBoard(LIEGE);
+    await getBoard(GHENT_ID);
+    await getBoard(LIEGE_ID);
+
     setStatus(503);
     await vi.advanceTimersByTimeAsync(60_000);
-    await getBoard(GHENT);
-    await getBoard(LIEGE);
+    await getBoard(GHENT_ID);
+    await getBoard(LIEGE_ID);
 
-    expect(stationsAsked).toHaveLength(4);
+    expect(askedStationIds).toHaveLength(4);
   });
 
   it('data expires on time when the wall clock is set back', async () => {
-    const { getBoard, stationsAsked } = setup();
+    const { getBoard, askedStationIds } = setup();
 
-    await getBoard(GHENT);
+    await getBoard(GHENT_ID);
     vi.setSystemTime(START_MS - 3600_000);
     await vi.advanceTimersByTimeAsync(30_000);
 
-    expect(await getBoard(GHENT)).toMatchObject({
+    expect(await getBoard(GHENT_ID)).toMatchObject({
       fetchedAt: START_UNIX - 3600 + 30,
       stale: false,
     });
 
-    expect(stationsAsked).toHaveLength(2);
+    expect(askedStationIds).toHaveLength(2);
   });
 
   it('data stays fresh when the wall clock is set forward', async () => {
-    const { getBoard, stationsAsked } = setup();
+    const { getBoard, askedStationIds } = setup();
 
-    await getBoard(GHENT);
+    await getBoard(GHENT_ID);
     vi.setSystemTime(START_MS + 3600_000);
     await vi.advanceTimersByTimeAsync(29_999);
 
-    expect(await getBoard(GHENT)).toEqual({ data: GHENT, fetchedAt: START_UNIX, stale: false });
-    expect(stationsAsked).toHaveLength(1);
+    expect(await getBoard(GHENT_ID)).toEqual({
+      data: GHENT_ID, fetchedAt: START_UNIX, stale: false,
+    });
+
+    expect(askedStationIds).toHaveLength(1);
   });
 
   it('a call that waits too long for the limiter gets the old data', async () => {
     const { getBoard } = setup();
 
-    await getBoard(GHENT);
+    await getBoard(GHENT_ID);
     await vi.advanceTimersByTimeAsync(60_000);
-    const others = Promise.all(stationIds(20).map((station) => settle(getBoard(station))));
-    const result = getBoard(GHENT);
-    await vi.advanceTimersByTimeAsync(5001);
-    await others;
 
-    expect(await result).toEqual({ data: GHENT, fetchedAt: START_UNIX, stale: true });
+    const otherBoards = settleBoards(getBoard, createStationIds(20));
+    const result = getBoard(GHENT_ID);
+    await vi.advanceTimersByTimeAsync(5001);
+    await otherBoards;
+
+    expect(await result).toEqual({ data: GHENT_ID, fetchedAt: START_UNIX, stale: true });
   });
 
   it('"not found" is an answer: it is not hidden behind old data', async () => {
     const { getBoard, setStatus } = setup();
 
-    await getBoard(GHENT);
+    await getBoard(GHENT_ID);
     setStatus(404);
     await vi.advanceTimersByTimeAsync(60_000);
 
-    await expect(getBoard(GHENT)).rejects.toBeInstanceOf(NotFoundError);
+    await expect(getBoard(GHENT_ID)).rejects.toBeInstanceOf(NotFoundError);
   });
 
   it('the cache holds at most 500 entries', async () => {
-    const { getBoard, stationsAsked } = setup();
-    const stations = stationIds(501);
+    const { getBoard, askedStationIds } = setup();
+    const stationIds = createStationIds(501);
 
-    await oneByOne(stations, async (station) => {
-      await getBoard(station, 3600);
+    await oneByOne(stationIds, async (stationId) => {
+      await getBoard(stationId, 3600);
       await vi.advanceTimersByTimeAsync(400);
     });
 
-    expect(stationsAsked).toHaveLength(501);
+    expect(askedStationIds).toHaveLength(501);
 
-    await getBoard(stations[1]!, 3600);
-    await getBoard(stations[500]!, 3600);
-    expect(stationsAsked).toHaveLength(501);
+    await getBoard(stationIds[1]!, 3600);
+    await getBoard(stationIds[500]!, 3600);
+    expect(askedStationIds).toHaveLength(501);
 
-    await getBoard(stations[0]!, 3600);
-    expect(stationsAsked).toHaveLength(502);
+    await getBoard(stationIds[0]!, 3600);
+    expect(askedStationIds).toHaveLength(502);
   });
 
   it('a refreshed entry is no longer the oldest', async () => {
-    const { getBoard, stationsAsked } = setup();
-    const [oldest, ...others] = stationIds(501);
-    const newest = others.pop()!;
+    const { getBoard, askedStationIds } = setup();
+    const [oldestId, ...otherIds] = createStationIds(501);
+    const newestId = otherIds.pop()!;
 
-    await oneByOne([oldest!, ...others], async (station) => {
-      await getBoard(station, 3600);
+    await oneByOne([oldestId!, ...otherIds], async (stationId) => {
+      await getBoard(stationId, 3600);
       await vi.advanceTimersByTimeAsync(400);
     });
 
-    await getBoard(oldest!, 1);
+    await getBoard(oldestId!, 1);
     await vi.advanceTimersByTimeAsync(400);
-    await getBoard(newest, 3600);
-    expect(stationsAsked).toHaveLength(502);
+    await getBoard(newestId, 3600);
+    expect(askedStationIds).toHaveLength(502);
 
-    await getBoard(oldest!, 3600);
-    expect(stationsAsked).toHaveLength(502);
+    await getBoard(oldestId!, 3600);
+    expect(askedStationIds).toHaveLength(502);
   });
 });

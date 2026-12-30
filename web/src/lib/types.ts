@@ -60,7 +60,7 @@ export interface Fetched<T> {
 }
 
 /**
- * A station as in map-meta.json. Its position there is the engine's station index. A higher rank is
+ * A station as in map-meta.json. Its index there is the engine's station number. A higher rank is
  * a busier station.
  */
 export interface StationMeta {

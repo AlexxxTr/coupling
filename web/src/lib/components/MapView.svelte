@@ -12,7 +12,7 @@
   import type { Shown } from '#lib/map/shown.svelte.ts';
   import { readTheme, type Theme } from '#lib/map/theme.ts';
   import {
-    Gesture, wheelZoom, type Point, type Size,
+    Gesture, wheelZoomChange, type Point, type Size,
   } from '#lib/map/view.ts';
   import type { StationRef } from '#lib/types.ts';
 
@@ -37,7 +37,7 @@
   let root: HTMLElement;
   let canvas = $state<HTMLCanvasElement>();
 
-  let ctx: CanvasRenderingContext2D | null = null;
+  let canvasContext: CanvasRenderingContext2D | null = null;
   let theme: Theme;
   let engine: MapEngine | null = null;
   let routeUpdater: RouteUpdater | null = null;
@@ -64,15 +64,15 @@
     status = 'failed';
   }
 
-  function schedule() {
+  function scheduleFrame() {
     // eslint-disable-next-line @typescript-eslint/no-use-before-define -- a circle: it calls this
-    if (engine && !frameRequestId) frameRequestId = requestAnimationFrame(update);
+    if (engine && !frameRequestId) frameRequestId = requestAnimationFrame(onFrame);
   }
 
   /** Draws once, in the next frame. Everything that changes what the map shows calls this. */
   function redraw() {
     mustDraw = true;
-    schedule();
+    scheduleFrame();
   }
 
   /**
@@ -85,6 +85,7 @@
     // A query only tells that the ratio is no longer the old one, so each change needs a new query.
     const watchCurrentRatio = () => {
       const query = matchMedia(`(resolution: ${devicePixelRatio}dppx)`);
+
       const onRatioChange = () => {
         watchCurrentRatio();
         onchange();
@@ -114,11 +115,11 @@
     async function load() {
       // We never read the canvas, but this makes the browser paint without the graphics card. That
       // is up to three times faster here: thousands of short, thin lines are what a card is bad at.
-      ctx = canvas?.getContext('2d', { willReadFrequently: true }) ?? null;
-      if (!ctx) throw new Error('This browser has no 2D canvas');
+      canvasContext = canvas?.getContext('2d', { willReadFrequently: true }) ?? null;
+      if (!canvasContext) throw new Error('This browser has no 2D canvas');
 
       // The browser may still drop the picture, for example to save memory.
-      ctx.canvas.addEventListener('contextrestored', redraw);
+      canvasContext.canvas.addEventListener('contextrestored', redraw);
       theme = readTheme();
 
       const loadedEngine = await MapEngine.load();
@@ -157,31 +158,31 @@
 
   /** Makes the canvas as large as the map, in whole device pixels, and scales it to CSS pixels. */
   function fitCanvas(context: CanvasRenderingContext2D) {
-    const { canvas: sheet } = context;
+    const { canvas: canvasElement } = context;
     const pixelRatio = devicePixelRatio;
     const width = Math.round(size.w * pixelRatio);
     const height = Math.round(size.h * pixelRatio);
 
-    if (sheet.width !== width || sheet.height !== height) {
-      sheet.width = width;
-      sheet.height = height;
+    if (canvasElement.width !== width || canvasElement.height !== height) {
+      canvasElement.width = width;
+      canvasElement.height = height;
     }
 
     // A CSS size that is exactly as large, so nothing is stretched.
-    sheet.style.width = `${width / pixelRatio}px`;
-    sheet.style.height = `${height / pixelRatio}px`;
+    canvasElement.style.width = `${width / pixelRatio}px`;
+    canvasElement.style.height = `${height / pixelRatio}px`;
     context.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
   }
 
   function draw(nowMs: number) {
-    if (!engine || !routeUpdater || !ctx || size.w === 0 || size.h === 0) return;
+    if (!engine || !routeUpdater || !canvasContext || size.w === 0 || size.h === 0) return;
 
     routeUpdater.update(wanted.shown);
-    camera.followPage(wanted.shown, wanted.searchCount, routeUpdater.legs, engine);
+    camera.followPage(wanted.shown, wanted.searchCount, routeUpdater.stationNumbersByLeg, engine);
     const view = camera.advance(nowMs, engine);
 
-    fitCanvas(ctx);
-    paint(ctx, engine.frame(view, size.w, size.h), engine.labels, theme);
+    fitCanvas(canvasContext);
+    paint(canvasContext, engine.frame(view, size.w, size.h), engine.labels, theme);
 
     if (camera.isMoving) redraw();
   }
@@ -195,7 +196,7 @@
     return stationNumber === null ? null : engine.stations[stationNumber]!;
   }
 
-  function update(nowMs: number) {
+  function onFrame(nowMs: number) {
     frameRequestId = 0;
 
     try {
@@ -217,14 +218,14 @@
   }
 
   function moveBy(x: number, y: number) {
-    camera.moveBy({ from: { x: 0, y: 0 }, to: { x, y }, zoom: 0 });
+    camera.moveBy({ from: { x: 0, y: 0 }, to: { x, y }, zoomChange: 0 });
     redraw();
   }
 
   function followMouse(event: PointerEvent) {
     const isHovering = event.pointerType === 'mouse' && event.buttons === 0;
     mousePoint = isHovering ? pointOf(event) : null;
-    schedule();
+    scheduleFrame();
   }
 
   function onpointerdown(event: PointerEvent) {
@@ -260,7 +261,7 @@
   function onwheel(event: WheelEvent) {
     // Also when the map can't zoom any further: otherwise the page would scroll or zoom.
     event.preventDefault();
-    if (event.deltaY !== 0) zoomBy(wheelZoom(event, size.h), pointOf(event));
+    if (event.deltaY !== 0) zoomBy(wheelZoomChange(event, size.h), pointOf(event));
   }
 
   const KEY_ACTIONS: Record<string, () => void> = {
@@ -308,7 +309,7 @@
       onlostpointercapture={({ pointerId }) => gesture.cancel(pointerId)}
       onpointerleave={() => {
         mousePoint = null;
-        schedule();
+        scheduleFrame();
       }}
       {onwheel}
       {onkeydown}

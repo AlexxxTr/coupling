@@ -111,7 +111,7 @@ describe('journeyLayers', () => {
 describe('toEngineLayers', () => {
   const stationNumbersById = new Map([['a', 0], ['b', 7], ['c', 3]]);
 
-  it('gives positions for ids', () => {
+  it('gives station numbers for ids', () => {
     const layers = toEngineLayers(stationLayers('b'), stationNumbersById);
 
     const legs = [{ allowRestricted: false, stationNumbers: [7] }];

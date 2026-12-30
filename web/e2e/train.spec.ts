@@ -4,17 +4,17 @@ import {
 } from './page-helpers.ts';
 import oneByOne from '../test/one-by-one.ts';
 
-const IC508 = '/train/IC508?date=2026-12-31';
-const LATE = '/train/EC9246?date=2026-12-30';
-const PARTLY_CANCELLED = '/train/IC509?date=2026-12-31';
-const UNKNOWN = '/train/EUR9423?date=2026-12-31';
-const IRAIL_IS_DOWN = '/train/IC1?date=2026-12-31';
+const IC508_PATH = '/train/IC508?date=2026-12-31';
+const LATE_PATH = '/train/EC9246?date=2026-12-30';
+const PARTLY_CANCELLED_PATH = '/train/IC509?date=2026-12-31';
+const UNKNOWN_PATH = '/train/EUR9423?date=2026-12-31';
+const IRAIL_IS_DOWN_PATH = '/train/IC1?date=2026-12-31';
 
 /** 00:25 in Belgium on 31 December 2026, when IC 522 leaves Brussels-South. */
 const DEPARTURE_UNIX = Date.parse('2026-12-31T00:25+01:00') / 1000;
 
 /** For the page's clock: trains that ended long ago are not refreshed. */
-const MORNING = new Date('2026-12-31T08:00+01:00');
+const MORNING_DATE = new Date('2026-12-31T08:00+01:00');
 
 /** When EC 9246 reaches Brussels-South: planned at 17:17, and 16 minutes late. */
 const LATE_END_MS = Date.parse('2026-12-30T17:33+01:00');
@@ -30,7 +30,7 @@ test.describe('without JavaScript', () => {
   test.use({ javaScriptEnabled: false });
 
   test('IC508 lists its stops in order as an <ol>', async ({ page }) => {
-    const response = await page.goto(IC508);
+    const response = await page.goto(IC508_PATH);
 
     expect(response!.status()).toBe(200);
     expect(response!.headers()['cache-control']).toContain('no-store');
@@ -51,7 +51,7 @@ test.describe('without JavaScript', () => {
   });
 
   test('each stop links to its station', async ({ page }) => {
-    await page.goto(IC508);
+    await page.goto(IC508_PATH);
     await stopItems(page).getByRole('link', { name: 'Ghent-Sint-Pieters' }).click();
 
     await expect(page).toHaveURL('/station/008892007');
@@ -72,10 +72,10 @@ test.describe('without JavaScript', () => {
   });
 
   test('the refresh button stays on the same train and date', async ({ page }) => {
-    await page.goto(IC508);
+    await page.goto(IC508_PATH);
     await page.getByRole('button', { name: 'Refresh' }).click();
 
-    await expect(page).toHaveURL(IC508);
+    await expect(page).toHaveURL(IC508_PATH);
     await expect(stopItems(page)).toHaveCount(11);
   });
 
@@ -123,7 +123,11 @@ test.describe('without JavaScript', () => {
     test(`nothing sticks out at ${width} px`, async ({ page }) => {
       await page.setViewportSize({ width, height: 700 });
 
-      await oneByOne([IC508, LATE, PARTLY_CANCELLED, UNKNOWN, IRAIL_IS_DOWN], async (url) => {
+      const paths = [
+        IC508_PATH, LATE_PATH, PARTLY_CANCELLED_PATH, UNKNOWN_PATH, IRAIL_IS_DOWN_PATH,
+      ];
+
+      await oneByOne(paths, async (url) => {
         await page.goto(url);
 
         expect(await page.evaluate(() => document.documentElement.scrollWidth), url).toBe(width);
@@ -133,7 +137,7 @@ test.describe('without JavaScript', () => {
 });
 
 test('a delayed stop shows "+5 min"', async ({ page }) => {
-  await page.goto(LATE);
+  await page.goto(LATE_PATH);
 
   await expect(stopAt(page, 'Rotterdam CS')).toContainText('Departure 15:10 +5 min');
   // Arrival and departure each have their own delay.
@@ -141,7 +145,7 @@ test('a delayed stop shows "+5 min"', async ({ page }) => {
 });
 
 test('a cancelled stop is struck through and says "Cancelled"', async ({ page }) => {
-  await page.goto(PARTLY_CANCELLED);
+  await page.goto(PARTLY_CANCELLED_PATH);
   const ghent = stopAt(page, 'Ghent-Sint-Pieters');
 
   await expect(ghent).toContainText('Cancelled');
@@ -151,13 +155,13 @@ test('a cancelled stop is struck through and says "Cancelled"', async ({ page })
 });
 
 test('the title names the stops where the train really starts and ends', async ({ page }) => {
-  await page.goto(PARTLY_CANCELLED);
+  await page.goto(PARTLY_CANCELLED_PATH);
 
   await expect(page).toHaveTitle('IC 508 — Oostende to Brussels-South/Brussels-Midi – Coupling');
 });
 
 test('a stop with only its departure cancelled keeps its arrival', async ({ page }) => {
-  await page.goto(PARTLY_CANCELLED);
+  await page.goto(PARTLY_CANCELLED_PATH);
   const brussels = stopAt(page, 'Brussels-South');
 
   await expect(brussels).toContainText(/Arrival 09:53\s+Departure cancelled/);
@@ -178,13 +182,14 @@ test('a train to Germany shows its foreign stops', async ({ page }) => {
 });
 
 test('a train without details is a friendly 404', async ({ page }) => {
-  const response = await page.goto(UNKNOWN);
+  const response = await page.goto(UNKNOWN_PATH);
 
   expect(response!.status()).toBe(404);
   await expect(page).toHaveTitle('Train EUR9423 – Coupling');
   await expect(main(page)).toContainText('No information for this train on this date');
   await expect(main(page)).toContainText('Thursday 31 December 2026');
   await expect(main(page)).toContainText('international');
+
   await expect(main(page).getByRole('link', { name: 'home page' })).toHaveAttribute('href', '/');
 
   await expect(main(page).getByRole('link', { name: 'Wednesday 30 December 2026' })).toHaveAttribute(
@@ -196,7 +201,7 @@ test('a train without details is a friendly 404', async ({ page }) => {
 });
 
 test('a train without details is also friendly after a click on a link', async ({ page }) => {
-  await openWhenReady(page, UNKNOWN);
+  await openWhenReady(page, UNKNOWN_PATH);
   await main(page).getByRole('link', { name: 'Wednesday 30 December 2026' }).click();
 
   await expect(page).toHaveURL('/train/EUR9423?date=2026-12-30');
@@ -205,7 +210,7 @@ test('a train without details is also friendly after a click on a link', async (
 });
 
 test('iRail down shows a message, not an error', async ({ page }) => {
-  const response = await page.goto(IRAIL_IS_DOWN);
+  const response = await page.goto(IRAIL_IS_DOWN_PATH);
 
   expect(response!.status()).toBe(503);
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Train IC1');
@@ -234,14 +239,15 @@ test('an impossible train number gives a 404 page', async ({ page }) => {
 test('a train number in small letters goes to the real address', async ({ page }) => {
   await page.goto('/train/ic508?date=2026-12-31');
 
-  await expect(page).toHaveURL(IC508);
+  await expect(page).toHaveURL(IC508_PATH);
   await expect(stopItems(page)).toHaveCount(11);
 });
 
 test('refreshes by hand and every 60 s, and keeps the list without a connection', async ({ page }) => {
-  const requestCount = countDataRequests(page);
-  await page.clock.install({ time: MORNING });
-  await openWhenReady(page, IC508);
+  const readRequestCount = countDataRequests(page);
+  await page.clock.install({ time: MORNING_DATE });
+  await openWhenReady(page, IC508_PATH);
+
   const button = page.getByRole('button', { name: 'Refresh' });
   await button.focus();
   await page.keyboard.press('Enter');
@@ -251,11 +257,11 @@ test('refreshes by hand and every 60 s, and keeps the list without a connection'
   ).toBeAttached();
 
   await expect(button).toBeFocused();
-  expect(requestCount()).toBe(1);
+  expect(readRequestCount()).toBe(1);
 
   await page.waitForLoadState('networkidle');
   await page.clock.runFor(61_000);
-  await expect.poll(requestCount).toBe(2);
+  await expect.poll(readRequestCount).toBe(2);
 
   await page.waitForLoadState('networkidle');
   await page.context().setOffline(true);
@@ -310,6 +316,7 @@ test.describe('a refresh that is still busy when going to another train', () => 
       });
 
       await openWhenReady(page, '/train/IC522?date=2026-12-31');
+
       const button = page.getByRole('button', { name: 'Refresh' });
       await button.click();
       await expect.poll(() => checkCount).toBe(1);
@@ -358,7 +365,7 @@ test('a refresh whose data comes in after going to another train has no effect t
 test.describe('a refresh after which there is no information', () => {
   const PAGES = [
     {
-      url: IC508,
+      url: IC508_PATH,
       unknownPath: '/train/EUR9423',
       heading: 'No information for this train on this date',
     },
@@ -388,19 +395,21 @@ test.describe('a refresh after which there is no information', () => {
     });
 
     test(`${url} leaves the focus elsewhere alone, and announces it`, async ({ page }) => {
-      const requestCount = countDataRequests(page);
-      await page.clock.install({ time: MORNING });
+      const readRequestCount = countDataRequests(page);
+      await page.clock.install({ time: MORNING_DATE });
       await openWhenReady(page, url);
       await answerWithUnknown(page);
+
       const searchField = page.getByRole('combobox', { name: 'Find a station' });
       await searchField.focus();
+
       await page.clock.runFor(61_000);
       await expect(page.getByRole('status').filter({ hasText: heading })).toBeAttached();
       await expect(searchField).toBeFocused();
 
       await page.waitForLoadState('networkidle');
       await page.clock.runFor(130_000);
-      expect(requestCount()).toBe(1);
+      expect(readRequestCount()).toBe(1);
     });
   });
 });
@@ -411,33 +420,35 @@ test.describe('a train that has ended', () => {
     { minutes: 90, refreshCount: 0 },
   ].forEach(({ minutes, refreshCount }) => {
     test(`${minutes} minutes ago is refreshed by itself: ${refreshCount}`, async ({ page }) => {
-      const requestCount = countDataRequests(page);
+      const readRequestCount = countDataRequests(page);
       await page.clock.install({ time: LATE_END_MS + minutes * 60_000 });
-      await openWhenReady(page, LATE);
+      await openWhenReady(page, LATE_PATH);
+
       await page.clock.runFor(61_000);
       await page.waitForTimeout(300);
-      expect(requestCount()).toBe(refreshCount);
+      expect(readRequestCount()).toBe(refreshCount);
 
       await page.waitForLoadState('networkidle');
       await page.getByRole('button', { name: 'Refresh' }).click();
-      await expect.poll(requestCount).toBe(refreshCount + 1);
+      await expect.poll(readRequestCount).toBe(refreshCount + 1);
     });
   });
 
   test('while the page was hidden is refreshed one last time', async ({ page }) => {
-    const requestCount = countDataRequests(page);
+    const readRequestCount = countDataRequests(page);
     await page.clock.install({ time: LATE_END_MS - 3_600_000 });
-    await openWhenReady(page, LATE);
+    await openWhenReady(page, LATE_PATH);
+
     await setVisibility(page, 'hidden');
     await page.clock.runFor(4 * 3_600_000);
-    expect(requestCount()).toBe(0);
+    expect(readRequestCount()).toBe(0);
 
     await setVisibility(page, 'visible');
-    await expect.poll(requestCount).toBe(1);
+    await expect.poll(readRequestCount).toBe(1);
 
     await page.waitForLoadState('networkidle');
     await page.clock.runFor(130_000);
     await page.waitForTimeout(300);
-    expect(requestCount()).toBe(1);
+    expect(readRequestCount()).toBe(1);
   });
 });

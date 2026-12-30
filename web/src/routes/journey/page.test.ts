@@ -4,6 +4,7 @@ import {
 } from 'vitest';
 import type { Fetched, Journey, Leg } from '#lib/types.ts';
 import oneByOne from '../../../test/one-by-one.ts';
+import unixAt from '../../../test/unix-at.ts';
 import visibleText from '../../../test/visible-text.ts';
 
 const getJourneys = vi.hoisted(() => vi.fn());
@@ -17,17 +18,12 @@ const { NotFoundError, UnavailableError } = await import('#lib/server/irail/inde
 const { load } = await import('./+page.server.ts');
 const { default: Page } = await import('./+page.svelte');
 
-/** Belgian winter time on a day of December 2026. */
-const unixAt = (day: number, hour: number, minute: number) => (
-  Date.UTC(2026, 11, day, hour - 1, minute) / 1000
-);
-
 const GHENT = { id: '008892007', name: 'Ghent-Sint-Pieters' };
 const BRUSSELS = { id: '008813003', name: 'Brussels-Central' };
 const LIEGE = { id: '008841004', name: 'Liège-Guillemins' };
 const SEARCH_PATH = '/journey?from=008892007&to=008841004&date=2026-12-31&time=09%3A00&by=departure';
 
-const leg = (more: Partial<Leg> = {}): Leg => ({
+const leg = (overrides: Partial<Leg> = {}): Leg => ({
   trainId: 'IC508',
   trainName: 'IC 508',
   type: 'IC',
@@ -42,12 +38,13 @@ const leg = (more: Partial<Leg> = {}): Leg => ({
   arrivalPlatform: '1',
   cancelled: false,
   stops: [GHENT, LIEGE],
-  ...more,
+  ...overrides,
 });
 
 const journey = (legs: Leg[]): Journey => {
   const { departure } = legs[0]!;
   const { arrival } = legs.at(-1)!;
+
   return {
     departure,
     arrival,
@@ -64,8 +61,8 @@ const twoTrains = (firstLeg: Partial<Leg> = {}, secondLeg: Partial<Leg> = {}) =>
   }),
 ]);
 
-const fetched = (data: Journey[], stale = false): Fetched<Journey[]> => ({
-  data, fetchedAt: unixAt(30, 16, 37), stale,
+const fetched = (data: Journey[], isStale = false): Fetched<Journey[]> => ({
+  data, fetchedAt: unixAt(30, 16, 37), stale: isStale,
 });
 
 async function openPage(path: string) {
@@ -78,6 +75,7 @@ async function openPage(path: string) {
 
   const data = await load(event as unknown as Parameters<typeof load>[0]);
   const { body } = render(Page, { props: { data, params: {} } as never });
+
   return {
     body, text: visibleText(body), locals, data: data as { journeys: Fetched<Journey[]> | null },
   };
@@ -159,11 +157,13 @@ describe('the address', () => {
 
     expect(text).toContain('To: no station found for “&lt;b>xyz”');
     expect(text).not.toContain('From: no station');
+
     expect(body).toMatch(/<input[^>]* name="from"[^>]* value="Ghent-Sint-Pieters"/);
     expect(body).toMatch(/<input[^>]* name="to"[^>]* value="&lt;b>xyz"/);
     expect(body).toMatch(/<input[^>]* name="date"[^>]* value="2026-12-31"/);
     expect(body).toMatch(/<input[^>]* name="time"[^>]* value="09:05"/);
     expect(body).toMatch(/<input[^>]* value="arrival"[^>]* checked/);
+
     expect(getJourneys).not.toHaveBeenCalled();
   });
 
@@ -192,8 +192,12 @@ describe('the journeys', () => {
     const { data, text } = await openPage(SEARCH_PATH);
     expect(data.journeys!.data).toEqual(journeys.slice(0, 6));
 
-    const positions = data.journeys!.data.map((_, i) => text.indexOf(`Journey ${i + 1}`));
-    expect(positions.every((position, i) => position > (positions[i - 1] ?? 0))).toBe(true);
+    const textIndexes = data.journeys!.data.map((_, i) => text.indexOf(`Journey ${i + 1}`));
+
+    const isInOrder = textIndexes
+      .every((textIndex, i) => textIndex > (textIndexes[i - 1] ?? 0));
+
+    expect(isInOrder).toBe(true);
     expect(text).not.toContain('Journey 7');
   });
 

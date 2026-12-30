@@ -44,34 +44,34 @@ const BORDERS_QUERY_PART = 'rel[boundary=administrative]';
 const TOWNS_QUERY_PART = 'node(area)[place';
 
 /** Overpass has one address; the query in the form says what is asked. */
-const overpass = (queryPart: string) => mockAgent().get('https://overpass-api.de').intercept({
+const askedOverpassFor = (queryPart: string) => mockAgent().get('https://overpass-api.de').intercept({
   path: '/api/interpreter',
   method: 'POST',
   body: (form) => new URLSearchParams(form).get('data')?.includes(queryPart) ?? false,
 });
 
-const irailStations = () => mockAgent().get('https://api.irail.be').intercept({
+const askedForIrailStations = () => mockAgent().get('https://api.irail.be').intercept({
   path: '/v1/stations/?format=json&lang=en',
 });
 
-const stationsCsv = () => mockAgent().get('https://raw.githubusercontent.com').intercept({
+const askedForStationsCsv = () => mockAgent().get('https://raw.githubusercontent.com').intercept({
   path: '/iRail/stations/master/stations.csv',
 });
 
 function answerAllButRail(): void {
-  overpass(BORDERS_QUERY_PART).reply(200, recorded('overpass-borders.json'), JSON_ANSWER);
-  overpass(TOWNS_QUERY_PART).reply(200, recorded('overpass-towns.json'), JSON_ANSWER);
-  irailStations().reply(200, recorded('irail-stations.json'), JSON_ANSWER);
-  stationsCsv().reply(200, recorded('stations.csv'), TEXT_ANSWER);
+  askedOverpassFor(BORDERS_QUERY_PART).reply(200, recorded('overpass-borders.json'), JSON_ANSWER);
+  askedOverpassFor(TOWNS_QUERY_PART).reply(200, recorded('overpass-towns.json'), JSON_ANSWER);
+  askedForIrailStations().reply(200, recorded('irail-stations.json'), JSON_ANSWER);
+  askedForStationsCsv().reply(200, recorded('stations.csv'), TEXT_ANSWER);
 }
 
 /** Every address gives its recorded answer, once. */
 function answerEverything(): void {
-  overpass(RAIL_QUERY_PART).reply(200, recorded('overpass-rail.json'), JSON_ANSWER);
+  askedOverpassFor(RAIL_QUERY_PART).reply(200, recorded('overpass-rail.json'), JSON_ANSWER);
   answerAllButRail();
 }
 
-const requests = () => mockAgent().getCallHistory()!.calls();
+const readRequests = () => mockAgent().getCallHistory()!.calls();
 
 describe('fetchRaw', () => {
   test('saves every file once and skips files that exist', async () => {
@@ -96,13 +96,13 @@ describe('fetchRaw', () => {
       expect(savedText, fileName).toBe(recorded(fixtureName));
     }));
 
-    const userAgents = requests()
+    const userAgents = readRequests()
       .map(({ headers }) => new Headers(headers as HeadersInit).get('user-agent'));
 
     expect(userAgents).toEqual(Array(5).fill(USER_AGENT));
 
     await fetchRaw(directory, { pauseMs: 0 });
-    expect(requests()).toHaveLength(5);
+    expect(readRequests()).toHaveLength(5);
   });
 
   test('asks one question at a time', async () => {
@@ -119,11 +119,11 @@ describe('fetchRaw', () => {
       return recorded(fixtureName);
     };
 
-    overpass(RAIL_QUERY_PART).reply(200, slowly('overpass-rail.json'), JSON_ANSWER);
-    overpass(BORDERS_QUERY_PART).reply(200, slowly('overpass-borders.json'), JSON_ANSWER);
-    overpass(TOWNS_QUERY_PART).reply(200, slowly('overpass-towns.json'), JSON_ANSWER);
-    irailStations().reply(200, slowly('irail-stations.json'), JSON_ANSWER);
-    stationsCsv().reply(200, slowly('stations.csv'), TEXT_ANSWER);
+    askedOverpassFor(RAIL_QUERY_PART).reply(200, slowly('overpass-rail.json'), JSON_ANSWER);
+    askedOverpassFor(BORDERS_QUERY_PART).reply(200, slowly('overpass-borders.json'), JSON_ANSWER);
+    askedOverpassFor(TOWNS_QUERY_PART).reply(200, slowly('overpass-towns.json'), JSON_ANSWER);
+    askedForIrailStations().reply(200, slowly('irail-stations.json'), JSON_ANSWER);
+    askedForStationsCsv().reply(200, slowly('stations.csv'), TEXT_ANSWER);
 
     await fetchRaw(await tempDirectory(), { pauseMs: 0 });
 
@@ -140,16 +140,16 @@ describe('fetchRaw', () => {
 
     answerCutShort.elements[0].id = 9;
 
-    overpass(RAIL_QUERY_PART).reply(429, '<html>Too Many Requests</html>', HTML_ANSWER);
-    overpass(RAIL_QUERY_PART).reply(504, '<html>Gateway Timeout</html>', HTML_ANSWER);
-    overpass(RAIL_QUERY_PART).replyWithError(new errors.SocketError('other side closed'));
-    overpass(RAIL_QUERY_PART).reply(200, answerCutShort, JSON_ANSWER);
+    askedOverpassFor(RAIL_QUERY_PART).reply(429, '<html>Too Many Requests</html>', HTML_ANSWER);
+    askedOverpassFor(RAIL_QUERY_PART).reply(504, '<html>Gateway Timeout</html>', HTML_ANSWER);
+    askedOverpassFor(RAIL_QUERY_PART).replyWithError(new errors.SocketError('other side closed'));
+    askedOverpassFor(RAIL_QUERY_PART).reply(200, answerCutShort, JSON_ANSWER);
     answerEverything();
 
     await fetchRaw(directory, { pauseMs: 0 });
 
     expect(await readFile(join(directory, 'rail.json'), 'utf8')).toBe(recorded('overpass-rail.json'));
-    expect(requests()).toHaveLength(9);
+    expect(readRequests()).toHaveLength(9);
   });
 
   test.each([
@@ -159,7 +159,7 @@ describe('fetchRaw', () => {
     ['half an answer', '{"elements":[{'],
   ])('an answer that stays bad is never saved: %s', async (_, body) => {
     const directory = await tempDirectory();
-    overpass(RAIL_QUERY_PART).reply(200, body, JSON_ANSWER).times(5);
+    askedOverpassFor(RAIL_QUERY_PART).reply(200, body, JSON_ANSWER).times(5);
 
     await expect(fetchRaw(directory, { pauseMs: 0 })).rejects.toThrow('rail.json');
 
@@ -167,17 +167,17 @@ describe('fetchRaw', () => {
   });
 
   test('a refused request is not repeated', async () => {
-    overpass(RAIL_QUERY_PART).reply(403, '<html>Forbidden</html>', HTML_ANSWER);
+    askedOverpassFor(RAIL_QUERY_PART).reply(403, '<html>Forbidden</html>', HTML_ANSWER);
 
     await expect(fetchRaw(await tempDirectory(), { pauseMs: 0 })).rejects.toThrow('403');
 
-    expect(requests()).toHaveLength(1);
+    expect(readRequests()).toHaveLength(1);
   });
 
   test('reads a compressed answer', async () => {
     const directory = await tempDirectory();
 
-    overpass(RAIL_QUERY_PART).reply(200, gzipSync(recorded('overpass-rail.json')), {
+    askedOverpassFor(RAIL_QUERY_PART).reply(200, gzipSync(recorded('overpass-rail.json')), {
       headers: { ...JSON_ANSWER.headers, 'content-encoding': 'gzip' },
     });
 

@@ -1,6 +1,6 @@
 import { error, redirect } from '@sveltejs/kit';
 import { getTrain, NotFoundError, UnavailableError } from '#lib/server/irail/index.ts';
-import { nightMoment } from '#lib/links.ts';
+import { readNightUnix } from '#lib/links.ts';
 import { stationById } from '#lib/server/stations.ts';
 import { isRunningAt, startsAfter } from '#lib/stops.ts';
 import { addDays, brusselsNow, isDate } from '#lib/time.ts';
@@ -29,13 +29,13 @@ export const load: PageServerLoad = async ({
   if (!isDate(date)) error(400, 'Not a valid date');
 
   // Only in links to a train that is at a station at night. See `trainUrl`.
-  const atUnix = nightMoment(url.searchParams.get('at'), date);
+  const atUnix = readNightUnix(url.searchParams.get('at'), date);
 
   depends('coupling:train');
   // The server has its own cache. A browser that keeps the page would show old delays.
   setHeaders({ 'cache-control': 'private, no-store' });
 
-  const shared = {
+  const commonData = {
     id, date, atUnix, stationIdsWithoutPage: [] as string[],
   };
 
@@ -47,6 +47,7 @@ export const load: PageServerLoad = async ({
     if (atUnix !== null && (!train || startsAfter(train.data.stops, atUnix))) {
       const dayBefore = addDays(date, -1);
       const trainOfDayBefore = await findTrain(id, dayBefore);
+
       if (trainOfDayBefore && isRunningAt(trainOfDayBefore.data.stops, atUnix)) {
         redirect(307, `/train/${id}?date=${dayBefore}`);
       }
@@ -56,13 +57,13 @@ export const load: PageServerLoad = async ({
     if (!train) {
       locals.status = 404;
 
-      return { ...shared, train: null, problem: 'unknown' as const };
+      return { ...commonData, train: null, problem: 'unknown' as const };
     }
 
     const stationIds = train.data.stops.map(({ station }) => station.id);
 
     return {
-      ...shared,
+      ...commonData,
       train,
       stationIdsWithoutPage: stationIds.filter((stationId) => !stationById(stationId)),
       problem: null,
@@ -73,6 +74,6 @@ export const load: PageServerLoad = async ({
     console.warn(cause.message);
     locals.status = 503;
 
-    return { ...shared, train: null, problem: 'unavailable' as const };
+    return { ...commonData, train: null, problem: 'unavailable' as const };
   }
 };

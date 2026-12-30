@@ -5,9 +5,9 @@ import {
 } from './page-helpers.ts';
 import oneByOne from '../test/one-by-one.ts';
 
-const GHENT = '/station/008892007';
-const GHENT_DAMPOORT = '/station/008893120';
-const ANTWERP_IS_DOWN = '/station/008821006';
+const GHENT_PATH = '/station/008892007';
+const GHENT_DAMPOORT_PATH = '/station/008893120';
+const IRAIL_IS_DOWN_PATH = '/station/008821006';
 
 const searchField = (page: Page) => page.getByRole('combobox', { name: 'Find a station' });
 const rows = (page: Page) => page.getByRole('table').getByRole('row');
@@ -17,12 +17,14 @@ test.describe('without JavaScript', () => {
   test.use({ javaScriptEnabled: false });
 
   test('the station page lists departures with JavaScript off', async ({ page }) => {
-    const response = await page.goto(GHENT);
+    const response = await page.goto(GHENT_PATH);
 
     expect(response!.status()).toBe(200);
     expect(response!.headers()['cache-control']).toContain('no-store');
+
     await expect(page).toHaveTitle('Departures from Ghent-Sint-Pieters – Coupling');
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Ghent-Sint-Pieters');
+
     await expect(rows(page)).toHaveCount(11);
     await expect(rows(page).nth(1)).toContainText('16:37');
     await expect(rows(page).nth(1)).toContainText('Geraardsbergen');
@@ -41,22 +43,24 @@ test.describe('without JavaScript', () => {
   });
 
   test('the arrivals tab is a link that works with JavaScript off', async ({ page }) => {
-    await page.goto(GHENT);
+    await page.goto(GHENT_PATH);
     await page.getByRole('link', { name: 'Arrivals' }).click();
 
-    await expect(page).toHaveURL(`${GHENT}?show=arrivals`);
+    await expect(page).toHaveURL(`${GHENT_PATH}?show=arrivals`);
     await expect(page).toHaveTitle('Arrivals at Ghent-Sint-Pieters – Coupling');
+
     await expect(page.getByRole('link', { name: 'Arrivals' })).toHaveAttribute('aria-current', 'page');
     await expect(page.getByRole('link', { name: 'Departures' })).not.toHaveAttribute('aria-current');
+
     await expect(page.getByRole('columnheader', { name: 'Origin' })).toBeVisible();
     await expect(rows(page).filter({ hasText: 'Schaarbeek' })).toContainText('+3 min');
   });
 
   test('the refresh button works, and stays on the same tab', async ({ page }) => {
-    await page.goto(`${GHENT}?show=arrivals`);
+    await page.goto(`${GHENT_PATH}?show=arrivals`);
     await page.getByRole('button', { name: 'Refresh' }).click();
 
-    await expect(page).toHaveURL(`${GHENT}?show=arrivals`);
+    await expect(page).toHaveURL(`${GHENT_PATH}?show=arrivals`);
     await expect(rows(page)).toHaveCount(11);
   });
 
@@ -79,10 +83,12 @@ test.describe('without JavaScript', () => {
 
   test('the journey form sends what was typed', async ({ page }) => {
     await page.goto('/');
+
     await page.getByLabel('From').fill('gent sint');
     await page.getByLabel('To', { exact: true }).fill('luik');
     await page.getByLabel('Date').fill('2027-01-04');
     await page.getByLabel('Time').fill('09:05');
+
     const formRequest = page.waitForRequest(/\/journey\?/);
     await page.getByRole('button', { name: 'Find journeys' }).click();
 
@@ -93,11 +99,13 @@ test.describe('without JavaScript', () => {
 
   test('the journey form still has what was filled in after Back', async ({ page }) => {
     await page.goto('/');
+
     await page.getByLabel('From').fill('gent sint');
     await page.getByLabel('To', { exact: true }).fill('luik');
     await page.getByLabel('Date').fill('2026-12-31');
     await page.getByLabel('Time').fill('09:00');
     await page.getByLabel('Arrive by').check();
+
     await page.getByRole('button', { name: 'Find journeys' }).click();
     await expect(page).toHaveURL(/journey/);
 
@@ -109,7 +117,7 @@ test.describe('without JavaScript', () => {
 
   test('on a phone the whole list can be scrolled into view', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
-    await page.goto(GHENT);
+    await page.goto(GHENT_PATH);
     await rows(page).last().scrollIntoViewIfNeeded();
 
     await expect(rows(page).last()).toBeInViewport();
@@ -119,7 +127,7 @@ test.describe('without JavaScript', () => {
     test(`nothing sticks out at ${width} px`, async ({ page }) => {
       await page.setViewportSize({ width, height: 700 });
 
-      await oneByOne(['/', GHENT, `${GHENT}?show=arrivals`, GHENT_DAMPOORT], async (url) => {
+      await oneByOne(['/', GHENT_PATH, `${GHENT_PATH}?show=arrivals`, GHENT_DAMPOORT_PATH], async (url) => {
         await page.goto(url);
 
         expect(await page.evaluate(() => document.documentElement.scrollWidth), url).toBe(width);
@@ -247,6 +255,7 @@ test.describe('journey form', () => {
     await page.getByLabel('Date').fill('2027-01-04');
     await page.getByLabel('Time').fill('09:05');
     await page.getByLabel('Arrive by').check();
+
     const formRequest = page.waitForRequest(/\/journey\b.*\?/);
     await page.getByRole('button', { name: 'Find journeys' }).click();
 
@@ -271,6 +280,7 @@ test.describe('journey form', () => {
   async function fillInForm(page: Page) {
     await page.getByLabel('From').fill('gent sint');
     await page.getByRole('option', { name: 'Ghent-Sint-Pieters' }).click();
+
     await page.getByLabel('To', { exact: true }).fill('luik');
     await page.getByLabel('Date').fill('2027-01-04');
     await page.getByLabel('Time').fill('09:05');
@@ -281,6 +291,7 @@ test.describe('journey form', () => {
     await expect(page.getByLabel('From')).toHaveValue('Ghent-Sint-Pieters');
     await expect(page.locator('input[name=from]')).toHaveValue('008892007');
     await expect(page.locator('input[name=to]')).toHaveValue('luik');
+
     await expect(page.getByLabel('Date')).toHaveValue('2027-01-04');
     await expect(page.getByLabel('Time')).toHaveValue('09:05');
     await expect(page.getByLabel('Arrive by')).toBeChecked();
@@ -303,15 +314,16 @@ test.describe('journey form', () => {
     await fillInForm(page);
     await searchField(page).fill('gent sint');
     await page.getByRole('option', { name: 'Ghent-Sint-Pieters' }).click();
-    await expect(page).toHaveURL(GHENT);
+    await expect(page).toHaveURL(GHENT_PATH);
 
     await page.goBack();
     await expect(page).toHaveURL('/');
 
     await expectFormFilledIn(page);
+
     // Also when the station page was loaded again in between, so nothing is left in memory.
     await page.goForward();
-    await expect(page).toHaveURL(GHENT);
+    await expect(page).toHaveURL(GHENT_PATH);
 
     await page.reload();
     await page.waitForLoadState('networkidle');
@@ -346,7 +358,7 @@ test.describe('journey form', () => {
 
         await searchField(page).fill('gent sint');
         await page.getByRole('option', { name: 'Ghent-Sint-Pieters' }).click();
-        await expect(page).toHaveURL(GHENT);
+        await expect(page).toHaveURL(GHENT_PATH);
 
         await page.goBack();
         await expect(page).toHaveURL('/');
@@ -355,6 +367,7 @@ test.describe('journey form', () => {
       test(`is the current one if it was not changed (${wayBack})`, async ({ page }) => {
         await openWhenReady(page, '/');
         await setServerClock(page);
+
         await page.getByLabel('From').fill('luik');
         await comeBack(page);
 
@@ -366,8 +379,10 @@ test.describe('journey form', () => {
       test(`is what the visitor chose otherwise (${wayBack})`, async ({ page }) => {
         await openWhenReady(page, '/');
         await setServerClock(page);
+
         await page.getByLabel('Date').fill('2027-02-01');
         await page.getByLabel('Time').fill('09:05');
+
         await comeBack(page);
         await page.waitForLoadState('networkidle');
 
@@ -382,7 +397,7 @@ test.describe('journey form', () => {
     await fillInForm(page);
     await searchField(page).fill('gent sint');
     await page.getByRole('option', { name: 'Ghent-Sint-Pieters' }).click();
-    await expect(page).toHaveURL(GHENT);
+    await expect(page).toHaveURL(GHENT_PATH);
 
     await page.getByRole('link', { name: 'Coupling' }).click();
     await expect(page).toHaveURL('/');
@@ -393,43 +408,43 @@ test.describe('journey form', () => {
 
   test('starts at the current time in Belgium', async ({ page }) => {
     /** As '2026-12-31 09:05'. */
-    const nowInBelgium = () => (
+    const readTimeInBelgium = () => (
       new Date().toLocaleString('sv-SE', { timeZone: 'Europe/Brussels' }).slice(0, 16)
     );
 
-    const timeBefore = nowInBelgium();
+    const timeBefore = readTimeInBelgium();
     await openWhenReady(page, '/');
     const shownDate = await page.getByLabel('Date').inputValue();
     const shownTime = await page.getByLabel('Time').inputValue();
 
     // The minute may have passed in between.
-    expect([timeBefore, nowInBelgium()]).toContain(`${shownDate} ${shownTime}`);
+    expect([timeBefore, readTimeInBelgium()]).toContain(`${shownDate} ${shownTime}`);
   });
 });
 
 test.describe('station page', () => {
   test('changing tab keeps the focus and the scroll position on a phone', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
-    await openWhenReady(page, GHENT);
-    const scrollY = () => page.evaluate(() => Math.round(window.scrollY));
+    await openWhenReady(page, GHENT_PATH);
+    const readScrollY = () => page.evaluate(() => Math.round(window.scrollY));
 
     await oneByOne(['Arrivals', 'Departures'], async (name) => {
       const tab = page.getByRole('link', { name, exact: true });
       await tab.focus();
       await page.evaluate(() => window.scrollTo(0, 150));
-      await expect.poll(scrollY).toBe(150);
+      await expect.poll(readScrollY).toBe(150);
 
       await page.keyboard.press('Enter');
       await expect(tab).toHaveAttribute('aria-current', 'page');
 
       await page.waitForLoadState('networkidle');
       await expect(tab).toBeFocused();
-      expect(await scrollY()).toBe(150);
+      expect(await readScrollY()).toBe(150);
     });
   });
 
   test('a cancelled train says "Cancelled"', async ({ page }) => {
-    await page.goto(GHENT_DAMPOORT);
+    await page.goto(GHENT_DAMPOORT_PATH);
     const cancelledRow = rows(page).filter({ hasText: 'Oostende' });
 
     await expect(cancelledRow).toContainText('Cancelled');
@@ -464,7 +479,7 @@ test.describe('station page', () => {
   });
 
   test('iRail down shows "Train information is unavailable right now"', async ({ page }) => {
-    const response = await page.goto(ANTWERP_IS_DOWN);
+    const response = await page.goto(IRAIL_IS_DOWN_PATH);
 
     expect(response!.status()).toBe(503);
     await expect(page.getByText('Train information is unavailable right now')).toBeVisible();
@@ -485,56 +500,57 @@ test.describe('station page', () => {
 test.describe('refreshing', () => {
   /** Opens a page with a clock that the test moves. Returns how to read the number of refreshes. */
   async function openWithClock(page: Page, url: string) {
-    const requestCount = countDataRequests(page);
+    const readRequestCount = countDataRequests(page);
     await page.clock.install();
     await openWhenReady(page, url);
 
-    return requestCount;
+    return readRequestCount;
   }
 
   test('the refresh button keeps focus and announces the result', async ({ page }) => {
-    const requestCount = await openWithClock(page, GHENT);
+    const readRequestCount = await openWithClock(page, GHENT_PATH);
     const button = page.getByRole('button', { name: 'Refresh' });
     await button.focus();
     await page.keyboard.press('Enter');
 
     await expect(statusWith(page, /^Departures updated at \d\d:\d\d$/)).toBeAttached();
     await expect(button).toBeFocused();
-    expect(requestCount()).toBe(1);
-    await expect(page).toHaveURL(GHENT);
+    expect(readRequestCount()).toBe(1);
+    await expect(page).toHaveURL(GHENT_PATH);
   });
 
   test('refreshes every 60 s', async ({ page }) => {
-    const requestCount = await openWithClock(page, GHENT);
+    const readRequestCount = await openWithClock(page, GHENT_PATH);
     await page.clock.runFor(58_000);
-    expect(requestCount()).toBe(0);
+    expect(readRequestCount()).toBe(0);
 
     await page.clock.runFor(3_000);
-    await expect.poll(requestCount).toBe(1);
+    await expect.poll(readRequestCount).toBe(1);
 
     await page.waitForLoadState('networkidle');
     await page.clock.runFor(61_000);
-    await expect.poll(requestCount).toBe(2);
+    await expect.poll(readRequestCount).toBe(2);
   });
 
   test('does not refresh while hidden, and catches up when visible again', async ({ page }) => {
-    const requestCount = await openWithClock(page, GHENT);
+    const readRequestCount = await openWithClock(page, GHENT_PATH);
+
     await setVisibility(page, 'hidden');
     await page.clock.runFor(30_000);
     await setVisibility(page, 'visible');
     await page.clock.runFor(1_000);
-    expect(requestCount()).toBe(0);
+    expect(readRequestCount()).toBe(0);
 
     await setVisibility(page, 'hidden');
     await page.clock.runFor(300_000);
-    expect(requestCount()).toBe(0);
+    expect(readRequestCount()).toBe(0);
 
     await setVisibility(page, 'visible');
-    await expect.poll(requestCount).toBe(1);
+    await expect.poll(readRequestCount).toBe(1);
   });
 
   test('keeps the list when the site cannot be reached, and does not hammer it', async ({ page }) => {
-    await openWithClock(page, GHENT);
+    await openWithClock(page, GHENT_PATH);
     let failedRequestCount = 0;
 
     page.on('requestfailed', () => {
@@ -555,13 +571,13 @@ test.describe('refreshing', () => {
   });
 
   test('stops after leaving the page', async ({ page }) => {
-    const requestCount = await openWithClock(page, GHENT);
+    const readRequestCount = await openWithClock(page, GHENT_PATH);
     await page.getByRole('link', { name: 'Coupling' }).click();
     await expect(page).toHaveURL('/');
 
-    const countBefore = requestCount();
+    const requestCountBefore = readRequestCount();
     await page.clock.runFor(120_000);
-    expect(requestCount()).toBe(countBefore);
+    expect(readRequestCount()).toBe(requestCountBefore);
   });
 });
 
@@ -578,7 +594,7 @@ test('a refresh that is still busy when leaving the page is the last one', async
   });
 
   await page.clock.install();
-  await openWhenReady(page, GHENT);
+  await openWhenReady(page, GHENT_PATH);
   await page.getByRole('button', { name: 'Refresh' }).click();
   await expect.poll(() => checkCount).toBe(1);
 
@@ -588,6 +604,7 @@ test('a refresh that is still busy when leaving the page is the last one', async
   const checkResponse = page.waitForResponse('**/search?q=');
   answerGate.open();
   await (await checkResponse).finished();
+
   await page.waitForTimeout(100);
   await page.clock.runFor(130_000);
   expect(checkCount).toBe(1);

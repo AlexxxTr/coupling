@@ -18,7 +18,7 @@ const edge = (
  * Stations 0 and 1 are 7,148 m apart in a straight line. An ordinary track (nodes 0-1) joins them,
  * and so does a slightly longer high-speed one (nodes 2-3). Station 2 is closed and has no track.
  */
-const sample = (): { map: MapInput; meta: MapMeta; rules: Rules } => ({
+const createSample = (): { map: MapInput; meta: MapMeta; rules: Rules } => ({
   map: {
     nodeCount: 4,
     edges: [edge(0, 1, 7200), edge(2, 3, 7500, 1)],
@@ -60,20 +60,20 @@ const sample = (): { map: MapInput; meta: MapMeta; rules: Rules } => ({
   },
 });
 
-const problemsOf = ({ map, meta, rules }: ReturnType<typeof sample>) => (
+const problemsOf = ({ map, meta, rules }: ReturnType<typeof createSample>) => (
   validate(map, meta, rules).problems
 );
 
 describe('findRoute', () => {
   test('adds up track and link lengths', () => {
-    const { map } = sample();
+    const { map } = createSample();
     map.edges.pop(); // the high-speed one
 
     expect(findRoute(map, 0, 1)).toEqual({ lengthM: 7220, highSpeedM: 0 });
   });
 
   test('high-speed track counts for 0.9 of its length, but the real length is reported', () => {
-    const { map } = sample();
+    const { map } = createSample();
     expect(findRoute(map, 0, 1)).toEqual({ lengthM: 7540, highSpeedM: 7500 });
 
     map.edges[1]!.lengthM = 8100; // 0.9 x 8100 + 40 is more than 7220
@@ -81,7 +81,7 @@ describe('findRoute', () => {
   });
 
   test('never uses restricted track', () => {
-    const { map } = sample();
+    const { map } = createSample();
 
     map.edges[1]!.flags = 3;
     expect(findRoute(map, 0, 1)).toEqual({ lengthM: 7220, highSpeedM: 0 });
@@ -91,8 +91,8 @@ describe('findRoute', () => {
   });
 
   test('runs along edges in both directions, over crossovers, and changes track at a station', () => {
-    const { map } = sample();
-    // 0 -> node 0 -> node 1 -> station 1 -> node 3 -> node 4 -> station 2
+    const { map } = createSample();
+    // station 0 -> node 0 -> node 1 -> station 1 -> node 3 -> node 4 -> station 2
     map.nodeCount = 5;
     map.edges = [edge(1, 0, 100), edge(4, 3, 200, 4)];
     map.links.push({ stationNumber: 2, nodeNumber: 4, lengthM: 5 });
@@ -101,13 +101,13 @@ describe('findRoute', () => {
   });
 
   test('gives nothing when the tracks do not connect', () => {
-    expect(findRoute(sample().map, 0, 2)).toBeUndefined();
+    expect(findRoute(createSample().map, 0, 2)).toBeUndefined();
   });
 });
 
 describe('validate', () => {
   test('a good map has no problems, and the report names exceptions and routes', () => {
-    const { map, meta, rules } = sample();
+    const { map, meta, rules } = createSample();
     const { problems, report } = validate(map, meta, rules);
 
     expect(problems).toEqual([]);
@@ -119,101 +119,101 @@ describe('validate', () => {
   });
 
   test('a Belgian station without a link fails, a foreign one does not', () => {
-    const notListed = sample();
+    const notListed = createSample();
     notListed.rules.expectedUnlinked = {};
     expect(problemsOf(notListed)).toEqual(['Closed (008800003) has no track within reach']);
 
-    const foreign = sample();
+    const foreign = createSample();
     foreign.rules.expectedUnlinked = {};
     foreign.meta.stations[2]!.id = '008400003';
     expect(problemsOf(foreign)).toEqual([]);
   });
 
   test('an exception that has a link, or does not exist, fails', () => {
-    const openStation = sample();
+    const openStation = createSample();
     openStation.rules.expectedUnlinked['008800001'] = 'closed';
     expect(problemsOf(openStation)).toEqual(['A (008800001) is listed as having no track, but has a link']);
 
-    const unknownStation = sample();
+    const unknownStation = createSample();
     unknownStation.rules.expectedUnlinked['008899999'] = 'closed';
     expect(problemsOf(unknownStation)).toEqual(['008899999 is listed as having no track, but is not a station']);
   });
 
   test('a route that is missing, too long or without high-speed track fails', () => {
-    const noTracks = sample();
+    const noTracks = createSample();
     noTracks.map.edges = [];
     expect(problemsOf(noTracks)).toEqual(['A–B: no path']);
 
-    const longTrack = sample();
+    const longTrack = createSample();
     longTrack.map.edges = [edge(0, 1, 11500, 1)];
     expect(problemsOf(longTrack)).toEqual(['A–B: 1.61 x the straight line, more than 1.6']);
 
     // The limit is on real metres: at 0.9 of its length this one would pass.
-    const longFastTrack = sample();
+    const longFastTrack = createSample();
     longFastTrack.map.edges = [edge(0, 1, 12000, 1)];
     expect(problemsOf(longFastTrack)).toHaveLength(1);
 
-    const longEnoughTrack = sample();
+    const longEnoughTrack = createSample();
     longEnoughTrack.map.edges = [edge(0, 1, 11400, 1)];
     expect(problemsOf(longEnoughTrack)).toEqual([]);
 
-    const noFastTrack = sample();
+    const noFastTrack = createSample();
     noFastTrack.map.edges.pop();
     expect(problemsOf(noFastTrack)).toEqual(['A–B: no high-speed track used']);
   });
 
   test('a route to an unknown station fails', () => {
-    const unknownEnd = sample();
+    const unknownEnd = createSample();
     unknownEnd.rules.routes[0]!.to = '008812345';
 
     expect(problemsOf(unknownEnd)).toEqual(['Route to check: no station 008812345']);
   });
 
   test('the rank must be the same in both files, as far as 32-bit floats go', () => {
-    const roundedRank = sample();
+    const roundedRank = createSample();
     roundedRank.map.stations[0]!.rank = Math.fround(12.3);
     roundedRank.meta.stations[0]!.rank = 12.3;
     expect(problemsOf(roundedRank)).toEqual([]);
 
-    const otherRank = sample();
+    const otherRank = createSample();
     otherRank.meta.stations[0]!.rank = 7;
     expect(problemsOf(otherRank)).toEqual(['A (008800001) has another rank in map.bin']);
   });
 
   test('the map flag, the links and onMap must agree', () => {
-    const noFlag = sample();
+    const noFlag = createSample();
     noFlag.map.stations[0]!.flags = 0;
     expect(problemsOf(noFlag)).toEqual(['A (008800001): map flag, onMap and links do not agree']);
 
-    const wrongOnMap = sample();
+    const wrongOnMap = createSample();
     wrongOnMap.meta.stations[2]!.onMap = true;
     expect(problemsOf(wrongOnMap)).toEqual(['Closed (008800003): map flag, onMap and links do not agree']);
   });
 
   test('the two files must list the same stations and towns', () => {
-    const noTowns = sample();
+    const noTowns = createSample();
     noTowns.meta.towns = [];
     expect(problemsOf(noTowns)).toEqual(['map.bin has 1 towns, map-meta.json 0']);
 
-    const missingStation = sample();
+    const missingStation = createSample();
     missingStation.meta.stations.pop();
     expect(problemsOf(missingStation)).toEqual(['map.bin has 3 stations, map-meta.json 2']);
 
-    const movedStation = sample();
+    const movedStation = createSample();
     movedStation.meta.stations[1]!.lat = 51;
     expect(problemsOf(movedStation)).toEqual(['B (008800002) is at another place in map.bin']);
   });
 
   test('every kind of border must be there, and outlines must be closed', () => {
-    const noProvinces = sample();
+    const noProvinces = createSample();
     noProvinces.map.borders.splice(1, 1);
     expect(problemsOf(noProvinces)).toEqual(['No province border']);
 
-    const openCountry = sample();
+    const openCountry = createSample();
     openCountry.map.borders[0]!.points.pop();
     expect(problemsOf(openCountry)).toEqual(['A country border is not closed']);
 
-    const openRegion = sample();
+    const openRegion = createSample();
     openRegion.map.borders[2]!.points.pop();
     expect(problemsOf(openRegion)).toEqual(['A Brussels region border is not closed']);
   });

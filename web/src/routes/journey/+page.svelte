@@ -43,19 +43,21 @@
       .map(({ label, text }) => `${label}: no station found for “${text}”. Check the spelling, or try the first letters only.`);
   });
 
+  const hasNoJourneys = $derived(journeys.length === 0);
+
   let heading: HTMLElement;
   let announcement = $state('');
-  let isFormOpen = $state(untrack(() => journeys.length === 0));
+  let isFormOpen = $state(untrack(() => hasNoJourneys));
 
-  function describe(): string {
+  function describeResult(): string {
     if (data.problem === 'none') return 'No journeys found';
     if (data.problem === 'unavailable') return 'Train information is unavailable right now';
-    if (journeys.length === 0) return advice.join(' ');
+    if (hasNoJourneys) return advice.join(' ');
     if (journeys.length === 1) return `1 journey, leaving at ${formatTime(journeys[0]!.departure)}`;
 
-    const departures = journeys.map((journey) => journey.departure);
-    const firstTime = formatTime(Math.min(...departures));
-    const lastTime = formatTime(Math.max(...departures));
+    const departureUnixTimes = journeys.map((journey) => journey.departure);
+    const firstTime = formatTime(Math.min(...departureUnixTimes));
+    const lastTime = formatTime(Math.max(...departureUnixTimes));
 
     return `${journeys.length} journeys, leaving between ${firstTime} and ${lastTime}`;
   }
@@ -63,11 +65,11 @@
   afterNavigate(({ type, from, to }) => {
     if (type === 'enter') return;
 
-    announcement = describe();
+    announcement = describeResult();
 
     // Earlier and Later keep the focus and the scroll position, and leave the form as it is.
     const isEarlierOrLater = type === 'link' && from?.route.id === to?.route.id;
-    if (!isEarlierOrLater || journeys.length === 0) isFormOpen = journeys.length === 0;
+    if (!isEarlierOrLater || hasNoJourneys) isFormOpen = hasNoJourneys;
     if (isEarlierOrLater && document.activeElement === document.body) heading.focus();
   });
 
@@ -90,10 +92,10 @@
   const emphasisedIndex = $derived.by(() => {
     const cardKeys = journeys.map(cardKeyOf);
 
-    const candidates = [hoveredKey, focusedKey]
+    const candidateIndexes = [hoveredKey, focusedKey]
       .map((key) => (key === null ? -1 : cardKeys.indexOf(key)));
 
-    return candidates.find((journeyIndex) => journeyIndex >= 0) ?? null;
+    return candidateIndexes.find((journeyIndex) => journeyIndex >= 0) ?? null;
   });
 
   const layers = $derived(journeyLayers(journeys));
@@ -139,7 +141,7 @@
   <RefreshBar
     dependency="coupling:journeys"
     fetched={data.journeys}
-    subject="Journeys"
+    updatedLabel="Journeys"
     nothingFoundText={data.problem === 'none' ? 'No journeys found' : undefined}
     finalAfterUnix={0}
   >
@@ -150,7 +152,7 @@
 
   {#if data.problem === 'none'}
     <p class="advice">Try another time or day, or a station nearby.</p>
-  {:else if journeys.length}
+  {:else if !hasNoJourneys}
     <nav aria-label="Earlier or later" data-sveltekit-reset="false">
       <a href={earlierUrl(journeys, search)}>Earlier</a>
       <a href={laterUrl(journeys, search)}>Later</a>

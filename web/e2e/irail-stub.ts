@@ -118,6 +118,7 @@ function contentOf(answer: Answer | undefined): [status: number, body: string] {
 
 const server = createServer((request, response) => {
   const url = new URL(request.url!, 'http://stub');
+
   if (url.pathname === '/ready') {
     response.end('ready');
 

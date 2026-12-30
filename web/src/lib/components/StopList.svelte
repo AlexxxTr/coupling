@@ -15,17 +15,17 @@
   const startDate = $derived(travelDates(stops)?.first);
 </script>
 
-{#snippet moment(label: string, time: number | null, delayMin: number, cancelled: boolean)}
-  {#if time === null}
+{#snippet moment(label: string, unix: number | null, delayMin: number, isCancelled: boolean)}
+  {#if unix === null}
     <!-- The train does call here, but only to let people on or off. -->
     {label} <strong>cancelled</strong>
   {:else}
     {label}
-    <Moment {time} {delayMin} {cancelled} date={startDate} />
+    <Moment {unix} {delayMin} {isCancelled} date={startDate} />
   {/if}
 {/snippet}
 
-{#snippet name({ station, cancelled }: TrainStop)}
+{#snippet stationName({ station, cancelled }: TrainStop)}
   {#if cancelled}<s><BreakableName text={station.name} /></s>{:else}<BreakableName
     text={station.name}
   />{/if}
@@ -33,14 +33,14 @@
 
 <!-- The role is for Safari, which stops calling it a list when it has no numbers. -->
 <ol role="list">
-  <!-- By position: a train can call twice at the same station. -->
+  <!-- By index: a train can call twice at the same station. -->
   {#each stops as stop, stopIndex (stopIndex)}
     <li class={{ cancelled: stop.cancelled }}>
       <div class="station">
         {#if stationIdsWithoutPage.includes(stop.station.id)}
-          <span>{@render name(stop)}</span>
+          <span>{@render stationName(stop)}</span>
         {:else}
-          <a href="/station/{encodeURIComponent(stop.station.id)}">{@render name(stop)}</a>
+          <a href="/station/{encodeURIComponent(stop.station.id)}">{@render stationName(stop)}</a>
         {/if}
       </div>
 

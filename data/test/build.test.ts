@@ -46,7 +46,7 @@ const largeRing: LonLat[] = [[4.2, 50.8], [4.23, 50.8], [4.23, 50.83], [4.2, 50.
 
 const TRACK: LonLat[] = [[4.1, 50.5], [4.15, 50.50012], [4.2, 50.5]];
 
-const rawFiles = (): RawFiles => ({
+const createRawFiles = (): RawFiles => ({
   rail: {
     elements: [{
       // Ghent sits beside the start; the bend of about 13 m disappears when the line is
@@ -87,14 +87,14 @@ const rawFiles = (): RawFiles => ({
   ].join('\n'),
 });
 
-const rules = (): Rules => ({
+const createRules = (): Rules => ({
   routes: [{ from: '008800001', to: '008800002' }],
   expectedUnlinked: {},
 });
 
 describe('buildMap', () => {
   test('stations get a rank, other names, and are on the map when they have a link', () => {
-    const { map, meta } = buildMap(rawFiles());
+    const { map, meta } = buildMap(createRawFiles());
 
     expect(meta.stations).toEqual([
       {
@@ -118,14 +118,14 @@ describe('buildMap', () => {
   });
 
   test('towns without a population get 0', () => {
-    const { map, meta } = buildMap(rawFiles());
+    const { map, meta } = buildMap(createRawFiles());
 
     expect(meta.towns).toEqual(['Brussels']);
     expect(map.towns).toEqual([{ position: [4.5, 50.5], population: 0 }]);
   });
 
   test('tracks are simplified but keep their real length', () => {
-    const { edges } = buildMap(rawFiles()).map;
+    const { edges } = buildMap(createRawFiles()).map;
 
     expect(edges).toHaveLength(1);
 
@@ -136,7 +136,7 @@ describe('buildMap', () => {
   });
 
   test('borders keep their kind; country rings under 3 km around are left out', () => {
-    const { borders } = buildMap(rawFiles()).map;
+    const { borders } = buildMap(createRawFiles()).map;
 
     // The outline has 6 points: the one halfway along its straight north side is simplified away.
     const kindsAndPointCounts = borders.map(({ kind, points }) => [kind, points.length]);
@@ -145,8 +145,8 @@ describe('buildMap', () => {
   });
 
   test('a CSV with other columns or quotes is refused', () => {
-    const withoutRank = { ...rawFiles(), stationsCsv: 'URI,name\nx,y' };
-    const withQuotes = { ...rawFiles(), stationsCsv: `${rawFiles().stationsCsv}\n"a,b",c` };
+    const withoutRank = { ...createRawFiles(), stationsCsv: 'URI,name\nx,y' };
+    const withQuotes = { ...createRawFiles(), stationsCsv: `${createRawFiles().stationsCsv}\n"a,b",c` };
 
     expect(() => buildMap(withoutRank)).toThrow('avg_stop_times');
     expect(() => buildMap(withQuotes)).toThrow('quotes');
@@ -166,26 +166,26 @@ describe('writeMap', () => {
     const fileNames = ['map-meta.json', 'map.bin'];
     const readFiles = () => Promise.all(fileNames.map((name) => readFile(join(directory, name))));
 
-    await writeMap(buildMap(rawFiles()), directory, rules());
+    await writeMap(buildMap(createRawFiles()), directory, createRules());
     expect((await readdir(directory)).sort()).toEqual(fileNames);
 
     const firstFiles = await readFiles();
 
-    await writeMap(buildMap(rawFiles()), directory, rules());
+    await writeMap(buildMap(createRawFiles()), directory, createRules());
     expect(await readFiles()).toEqual(firstFiles);
 
     const [metaFile, mapFile] = firstFiles;
     expect(decodeMap(mapFile!).stations).toHaveLength(3);
-    expect(JSON.parse(new TextDecoder().decode(metaFile))).toEqual(buildMap(rawFiles()).meta);
+    expect(JSON.parse(new TextDecoder().decode(metaFile))).toEqual(buildMap(createRawFiles()).meta);
   });
 
   test('writes nothing when a check fails', async () => {
     const strictRules: Rules = {
-      ...rules(),
+      ...createRules(),
       routes: [{ from: '008800001', to: '008800002', highSpeed: true }],
     };
 
-    await expect(writeMap(buildMap(rawFiles()), directory, strictRules)).rejects.toThrow('no high-speed track used');
+    await expect(writeMap(buildMap(createRawFiles()), directory, strictRules)).rejects.toThrow('no high-speed track used');
 
     expect(await readdir(directory)).toEqual([]);
   });

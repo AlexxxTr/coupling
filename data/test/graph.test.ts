@@ -52,7 +52,7 @@ const straightEdge = (northM: number, options?: Partial<Edge>) => (
 );
 
 /** The kilometre of track after `straightEdge(0)`. */
-const nextStraightEdge = () => (
+const createNextStraightEdge = () => (
   edgeAlong([at(1000, 0), at(2000, 0)], { fromNodeNumber: 1, toNodeNumber: 2 })
 );
 
@@ -189,7 +189,7 @@ describe('buildGraph', () => {
 
 describe('snapStations', () => {
   /** One straight kilometre of track. */
-  const singleTrack = (): Graph => ({ nodeCount: 2, edges: [straightEdge(0)] });
+  const createSingleTrack = (): Graph => ({ nodeCount: 2, edges: [straightEdge(0)] });
 
   test('snapStations splits an edge at the closest point', () => {
     const before: Graph = { nodeCount: 2, edges: [straightEdge(0, { flags: 1 })] };
@@ -207,6 +207,7 @@ describe('snapStations', () => {
     const [first, second] = graph.edges as [Edge, Edge];
     expect([first.fromNodeNumber, first.toNodeNumber]).toEqual([0, link.nodeNumber]);
     expect([second.fromNodeNumber, second.toNodeNumber]).toEqual([link.nodeNumber, 1]);
+
     expect(first.lengthM).toBeCloseTo(300, 0);
     expect(second.lengthM).toBeCloseTo(700, 0);
     expect([first.flags, second.flags]).toEqual([1, 1]);
@@ -233,9 +234,9 @@ describe('snapStations', () => {
   });
 
   test('several stations on one edge each get their own node, in order', () => {
-    const stations = [at(800, 10), at(200, 10), at(500, -10)];
+    const stationPositions = [at(800, 10), at(200, 10), at(500, -10)];
 
-    const { graph, links } = snapStations(singleTrack(), stations, 150);
+    const { graph, links } = snapStations(createSingleTrack(), stationPositions, 150);
 
     const lengthsToTenMetres = graph.edges.map(({ lengthM }) => Math.round(lengthM / 10) * 10);
     expect(lengthsToTenMetres).toEqual([200, 300, 300, 200]);
@@ -249,27 +250,27 @@ describe('snapStations', () => {
   });
 
   test('two stations at the same spot share a node', () => {
-    const { graph, links } = snapStations(singleTrack(), [at(500, 10), at(500, -10)], 150);
+    const { graph, links } = snapStations(createSingleTrack(), [at(500, 10), at(500, -10)], 150);
 
     expect(graph.edges).toHaveLength(2);
     expect(links[0]!.nodeNumber).toBe(links[1]!.nodeNumber);
   });
 
   test('a station at the end of a track links to the existing node', () => {
-    const { graph, links } = snapStations(singleTrack(), [at(1050, 0)], 150);
+    const { graph, links } = snapStations(createSingleTrack(), [at(1050, 0)], 150);
 
     expect(graph.edges).toHaveLength(1);
     expect(links).toEqual([{ stationNumber: 0, nodeNumber: 1, lengthM: expect.any(Number) }]);
   });
 
   test('a station further than the radius gets no link', () => {
-    const { links } = snapStations(singleTrack(), [at(500, 160)], 150);
+    const { links } = snapStations(createSingleTrack(), [at(500, 160)], 150);
 
     expect(links).toEqual([]);
   });
 
   test('a track cut in two by a junction gets one link, at its closest point', () => {
-    const cutTrack: Graph = { nodeCount: 3, edges: [straightEdge(0), nextStraightEdge()] };
+    const cutTrack: Graph = { nodeCount: 3, edges: [straightEdge(0), createNextStraightEdge()] };
 
     const { links, graph } = snapStations(cutTrack, [at(950, 10)], 150);
 
@@ -282,7 +283,7 @@ describe('snapStations', () => {
   test('an ordinary track keeps its link when only a restricted track comes closer', () => {
     const restrictedThenOrdinary: Graph = {
       nodeCount: 3,
-      edges: [straightEdge(0, { flags: 3 }), nextStraightEdge()],
+      edges: [straightEdge(0, { flags: 3 }), createNextStraightEdge()],
     };
 
     const { links } = snapStations(restrictedThenOrdinary, [at(950, 10)], 150);

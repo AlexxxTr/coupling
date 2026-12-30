@@ -32,13 +32,13 @@ export const load: PageServerLoad = async ({
   const from = toField(url.searchParams.get('from'));
   const to = toField(url.searchParams.get('to'));
 
-  const shared = {
+  const commonData = {
     from, to, date, time, by, journeys: null,
   } as const;
 
   if (!from.chosen || !to.chosen) {
     const isUnknown = [from, to].some(({ text, chosen }) => text && !chosen);
-    return { ...shared, problem: isUnknown ? ('unmatched' as const) : ('incomplete' as const) };
+    return { ...commonData, problem: isUnknown ? ('unmatched' as const) : ('incomplete' as const) };
   }
 
   // One address per search, that means the same tomorrow or for someone else.
@@ -52,20 +52,20 @@ export const load: PageServerLoad = async ({
 
   if (!isCleanAddress) redirect(307, journeyUrl(search));
 
-  if (search.from === search.to) return { ...shared, problem: 'same' as const };
+  if (search.from === search.to) return { ...commonData, problem: 'same' as const };
 
   try {
     const answer = await getJourneys(search);
     const journeys = { ...answer, data: pickJourneys(answer.data, search) };
 
-    return { ...shared, journeys, problem: answer.data.length === 0 ? ('none' as const) : null };
+    return { ...commonData, journeys, problem: answer.data.length === 0 ? ('none' as const) : null };
   } catch (cause) {
-    if (cause instanceof NotFoundError) return { ...shared, problem: 'none' as const };
+    if (cause instanceof NotFoundError) return { ...commonData, problem: 'none' as const };
     if (!(cause instanceof UnavailableError)) throw cause;
 
     console.warn(cause.message);
     locals.status = 503;
 
-    return { ...shared, problem: 'unavailable' as const };
+    return { ...commonData, problem: 'unavailable' as const };
   }
 };

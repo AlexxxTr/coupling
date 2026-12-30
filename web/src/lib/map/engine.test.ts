@@ -8,7 +8,7 @@ import { fitBelgium, worldAt } from './view.ts';
 
 const WIDTH = 1280;
 const HEIGHT = 800;
-const COUNTRY = fitBelgium({ w: WIDTH, h: HEIGHT });
+const COUNTRY_VIEW = fitBelgium({ w: WIDTH, h: HEIGHT });
 
 /** The real file, as fetch would give it. */
 const readRealFile = (fileName: string): ArrayBuffer => {
@@ -59,7 +59,7 @@ function trap(instance = instances.at(-1)!) {
   expect(() => setHighlight(0n, 0, 5)).toThrow(WebAssembly.RuntimeError);
 }
 
-const memorySize = () => {
+const readMemorySize = () => {
   const memory = instances.at(-1)!.exports.memory as WebAssembly.Memory;
   return memory.buffer.byteLength;
 };
@@ -68,11 +68,11 @@ const memorySize = () => {
 function stylesIn(drawList: Float32Array): Set<number> {
   const styles = new Set<number>();
 
-  for (let start = 0; start < drawList.length;) {
-    const command = drawList[start]!;
+  for (let startIndex = 0; startIndex < drawList.length;) {
+    const command = drawList[startIndex]!;
     const isLine = command === 1 || command === 4;
-    styles.add(drawList[start + 1]!);
-    start += isLine ? 3 + 2 * drawList[start + 2]! : 5;
+    styles.add(drawList[startIndex + 1]!);
+    startIndex += isLine ? 3 + 2 * drawList[startIndex + 2]! : 5;
   }
 
   return styles;
@@ -95,7 +95,7 @@ function layerOf(engine: MapEngine, style: number, ...names: string[]): Highligh
 describe('MapEngine', () => {
   it('loads and returns a non-empty frame for Belgium', async () => {
     const engine = await loadEngine();
-    const drawList = engine.frame(COUNTRY, WIDTH, HEIGHT);
+    const drawList = engine.frame(COUNTRY_VIEW, WIDTH, HEIGHT);
 
     expect(drawList.length).toBeGreaterThan(10_000);
     expect([...stylesIn(drawList)].sort()).toEqual([0, 1, 2, 3, 4, 5]);
@@ -104,40 +104,48 @@ describe('MapEngine', () => {
   });
 
   it('a too-small buffer is doubled and retried', async () => {
-    const expectedFrame = (await loadEngine()).frame(COUNTRY, WIDTH, HEIGHT).slice();
+    const expectedFrame = (await loadEngine()).frame(COUNTRY_VIEW, WIDTH, HEIGHT).slice();
     const engineWithSmallBuffer = await loadEngine({ frameWordCount: 16 });
 
-    expect(engineWithSmallBuffer.frame(COUNTRY, WIDTH, HEIGHT)).toEqual(expectedFrame);
+    expect(engineWithSmallBuffer.frame(COUNTRY_VIEW, WIDTH, HEIGHT)).toEqual(expectedFrame);
     expect(instances).toHaveLength(2); // one each: growing is not a restart
   });
 
   it('memory stays the same over thousands of frames and other calls', async () => {
     const engine = await loadEngine();
     const layers = [layerOf(engine, 11, 'Oostende', 'Liège-Guillemins'), layerOf(engine, 12, 'Arlon', 'Namur')];
+
     const useEverything = (i: number) => {
-      engine.frame({ ...COUNTRY, zoom: 7 + (i % 70) / 10 }, WIDTH, HEIGHT);
-      engine.hitTest(COUNTRY, WIDTH, HEIGHT, i % WIDTH, 300);
+      engine.frame({ ...COUNTRY_VIEW, zoom: 7 + (i % 70) / 10 }, WIDTH, HEIGHT);
+      engine.hitTest(COUNTRY_VIEW, WIDTH, HEIGHT, i % WIDTH, 300);
       engine.fit([1, 2, 3], WIDTH, HEIGHT, 40);
       if (i % 50 === 0) engine.setHighlight(layers);
     };
 
     for (let i = 0; i < 100; i += 1) useEverything(i);
-    const sizeBefore = memorySize();
+    const sizeBefore = readMemorySize();
+
     for (let i = 0; i < 5000; i += 1) useEverything(i);
 
-    expect(memorySize()).toBe(sizeBefore);
+    expect(readMemorySize()).toBe(sizeBefore);
   }, 60_000); // takes about 4 s, and longer on a busy machine
 
   it('finds the station at a point', async () => {
     const engine = await loadEngine();
-    const ghentNumber = stationNumberOf(engine, 'Ghent-Sint-Pieters');
-    const { lon, lat } = engine.stations[ghentNumber]!;
-    const { x: cx, y: cy } = worldAt(lon, lat);
-    const ghentView = { cx, cy, zoom: 12 };
-    expect(engine.hitTest(ghentView, WIDTH, HEIGHT, WIDTH / 2 + 5, HEIGHT / 2)).toBe(ghentNumber);
+
+    const ghentStationNumber = stationNumberOf(engine, 'Ghent-Sint-Pieters');
+    const { lon, lat } = engine.stations[ghentStationNumber]!;
+    const ghent = worldAt(lon, lat);
+    const ghentView = { cx: ghent.x, cy: ghent.y, zoom: 12 };
+
+    const besideGhent = { x: WIDTH / 2 + 5, y: HEIGHT / 2 };
+
+    expect(engine.hitTest(ghentView, WIDTH, HEIGHT, besideGhent.x, besideGhent.y))
+      .toBe(ghentStationNumber);
 
     const sea = worldAt(2.4, 51.6);
     const seaView = { cx: sea.x, cy: sea.y, zoom: 12 };
+
     expect(engine.hitTest(seaView, WIDTH, HEIGHT, WIDTH / 2, HEIGHT / 2)).toBeNull();
   });
 
@@ -154,19 +162,21 @@ describe('MapEngine', () => {
   it('draws a highlight, and fades the layers without emphasis', async () => {
     const engine = await loadEngine();
     const layers = [layerOf(engine, 11, 'Oostende', 'Brugge'), layerOf(engine, 12, 'Arlon', 'Libramont')];
+
     expect(engine.setHighlight(layers)).toBe(0);
-    const allStyles = [...stylesIn(engine.frame(COUNTRY, WIDTH, HEIGHT))];
+
+    const allStyles = [...stylesIn(engine.frame(COUNTRY_VIEW, WIDTH, HEIGHT))];
     expect(allStyles).toEqual(expect.arrayContaining([8, 11, 12]));
 
     engine.setEmphasis(1);
-    const styles = stylesIn(engine.frame(COUNTRY, WIDTH, HEIGHT));
+    const styles = stylesIn(engine.frame(COUNTRY_VIEW, WIDTH, HEIGHT));
     expect([styles.has(11), styles.has(31), styles.has(12)]).toEqual([false, true, true]);
 
     engine.setEmphasis(null);
-    expect(stylesIn(engine.frame(COUNTRY, WIDTH, HEIGHT)).has(31)).toBe(false);
+    expect(stylesIn(engine.frame(COUNTRY_VIEW, WIDTH, HEIGHT)).has(31)).toBe(false);
 
     engine.setHighlight([]);
-    expect(stylesIn(engine.frame(COUNTRY, WIDTH, HEIGHT)).has(12)).toBe(false);
+    expect(stylesIn(engine.frame(COUNTRY_VIEW, WIDTH, HEIGHT)).has(12)).toBe(false);
   });
 
   it('says so when the engine refuses a highlight, and then draws none', async () => {
@@ -174,7 +184,7 @@ describe('MapEngine', () => {
     engine.setHighlight([layerOf(engine, 10, 'Oostende', 'Brugge')]);
 
     expect(engine.setHighlight([layerOf(engine, 99, 'Oostende', 'Brugge')])).toBeNull();
-    expect(stylesIn(engine.frame(COUNTRY, WIDTH, HEIGHT)).has(10)).toBe(false);
+    expect(stylesIn(engine.frame(COUNTRY_VIEW, WIDTH, HEIGHT)).has(10)).toBe(false);
   });
 });
 
@@ -187,17 +197,17 @@ describe('after a crash', () => {
     const engine = await loadEngine();
     engine.setHighlight([layerOf(engine, 11, 'Oostende', 'Brugge'), layerOf(engine, 12, 'Arlon', 'Libramont')]);
     engine.setEmphasis(0);
-    const frameBefore = engine.frame(COUNTRY, WIDTH, HEIGHT).slice();
+    const frameBefore = engine.frame(COUNTRY_VIEW, WIDTH, HEIGHT).slice();
     expect(stylesIn(frameBefore).has(32)).toBe(true);
 
     trap();
 
-    expect(engine.frame(COUNTRY, WIDTH, HEIGHT)).toEqual(frameBefore);
+    expect(engine.frame(COUNTRY_VIEW, WIDTH, HEIGHT)).toEqual(frameBefore);
     expect(instances).toHaveLength(2);
   });
 
   it.each<[string, (engine: MapEngine) => unknown]>([
-    ['hitTest', (engine) => engine.hitTest(COUNTRY, WIDTH, HEIGHT, 1, 1)],
+    ['hitTest', (engine) => engine.hitTest(COUNTRY_VIEW, WIDTH, HEIGHT, 1, 1)],
     ['fit', (engine) => engine.fit([1], WIDTH, HEIGHT, 0)],
     ['setHighlight', (engine) => engine.setHighlight([])],
     ['setEmphasis', (engine) => engine.setEmphasis(null)],
@@ -212,12 +222,12 @@ describe('after a crash', () => {
   it('a second trap throws MapUnavailable', async () => {
     const engine = await loadEngine();
     trap();
-    engine.frame(COUNTRY, WIDTH, HEIGHT);
+    engine.frame(COUNTRY_VIEW, WIDTH, HEIGHT);
     trap();
 
-    expect(() => engine.frame(COUNTRY, WIDTH, HEIGHT)).toThrow(MapUnavailable);
+    expect(() => engine.frame(COUNTRY_VIEW, WIDTH, HEIGHT)).toThrow(MapUnavailable);
     // And it stays that way.
-    expect(() => engine.hitTest(COUNTRY, WIDTH, HEIGHT, 1, 1)).toThrow(MapUnavailable);
+    expect(() => engine.hitTest(COUNTRY_VIEW, WIDTH, HEIGHT, 1, 1)).toThrow(MapUnavailable);
     expect(() => engine.setHighlight([])).toThrow(MapUnavailable);
     expect(instances).toHaveLength(2);
   });
@@ -230,7 +240,7 @@ describe('after a crash', () => {
       throw new WebAssembly.RuntimeError('unreachable');
     } as unknown as typeof WebAssembly.Instance;
 
-    expect(() => engine.frame(COUNTRY, WIDTH, HEIGHT)).toThrow(MapUnavailable);
+    expect(() => engine.frame(COUNTRY_VIEW, WIDTH, HEIGHT)).toThrow(MapUnavailable);
   });
 });
 

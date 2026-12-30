@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { map, openWithMap, settledPicture } from './map-page.ts';
+import { map, openWithMap, waitForSettledPicture } from './map-page.ts';
 import oneByOne from '../test/one-by-one.ts';
 
 const FAILED_MESSAGE = 'The map could not be loaded';
@@ -8,9 +8,13 @@ const credit = (page: Page) => page.getByRole('link', { name: '© OpenStreetMap 
 /**
  * Which part of the map has the colour of Belgian land: more of it means closer, or better centred.
  */
-const landShare = (page: Page) => map(page).evaluate((canvas: HTMLCanvasElement) => {
+const measureLandShare = (page: Page) => map(page).evaluate((canvas: HTMLCanvasElement) => {
   const colour = getComputedStyle(canvas).getPropertyValue('--map-land').trim();
-  const [red, green, blue] = [1, 3, 5].map((start) => parseInt(colour.slice(start, start + 2), 16));
+
+  const [red, green, blue] = [1, 3, 5].map((startIndex) => (
+    parseInt(colour.slice(startIndex, startIndex + 2), 16)
+  ));
+
   const { data } = canvas.getContext('2d')!.getImageData(0, 0, canvas.width, canvas.height);
   let landPixelCount = 0;
 
@@ -32,7 +36,7 @@ const rememberPicture = (page: Page) => map(page).evaluate((canvas: HTMLCanvasEl
  * Which part of the picture is the remembered one, moved by (movedX, movedY). The sides, where new
  * map appears, don't count.
  */
-const shareMovedBy = (page: Page, movedX: number, movedY: number) => map(page).evaluate(
+const measureShareMovedBy = (page: Page, movedX: number, movedY: number) => map(page).evaluate(
   (canvas: HTMLCanvasElement, [deltaX, deltaY]) => {
     const before = (window as unknown as { remembered: Uint8ClampedArray }).remembered;
     const { width, height } = canvas;
@@ -60,7 +64,7 @@ const shareMovedBy = (page: Page, movedX: number, movedY: number) => map(page).e
 );
 
 /** The point in the middle of the map. */
-async function centreOfMap(page: Page) {
+async function findCentreOfMap(page: Page) {
   const {
     x, y, width, height,
   } = (await map(page).boundingBox())!;
@@ -71,84 +75,91 @@ async function centreOfMap(page: Page) {
 test('drag moves the map', async ({ page }) => {
   await openWithMap(page);
   await rememberPicture(page);
-  const { x, y } = await centreOfMap(page);
+
+  const { x, y } = await findCentreOfMap(page);
   await page.mouse.move(x, y);
   await page.mouse.down();
+
   await page.mouse.move(x + 60, y - 20, { steps: 4 });
   await page.mouse.move(x + 100, y - 40, { steps: 4 });
-  await settledPicture(page);
-  expect(await shareMovedBy(page, 100, -40)).toBeGreaterThan(0.99);
-  expect(await shareMovedBy(page, 0, 0)).toBeLessThan(0.97);
+  await waitForSettledPicture(page);
+
+  expect(await measureShareMovedBy(page, 100, -40)).toBeGreaterThan(0.99);
+  expect(await measureShareMovedBy(page, 0, 0)).toBeLessThan(0.97);
 
   await page.mouse.up();
-  const pictureAfterDrop = await settledPicture(page);
+  const pictureAfterDrop = await waitForSettledPicture(page);
+
   await page.mouse.move(x, y);
-  expect(await settledPicture(page)).toBe(pictureAfterDrop);
+  expect(await waitForSettledPicture(page)).toBe(pictureAfterDrop);
 });
 
 test('a drag goes on outside the map', async ({ page }) => {
   await openWithMap(page);
   await rememberPicture(page);
+
   const box = (await map(page).boundingBox())!;
   const x = box.x + box.width - 40;
   const y = 300;
   await page.mouse.move(x, y);
   await page.mouse.down();
+
   await page.mouse.move(x + 100, y, { steps: 5 });
   await page.mouse.up();
-  await settledPicture(page);
+  await waitForSettledPicture(page);
 
-  expect(await shareMovedBy(page, 100, 0)).toBeGreaterThan(0.99);
+  expect(await measureShareMovedBy(page, 100, 0)).toBeGreaterThan(0.99);
 });
 
 test('wheel zooms', async ({ page }) => {
   await openWithMap(page);
-  const countryLandShare = await landShare(page);
-  const { x, y } = await centreOfMap(page);
+  const countryLandShare = await measureLandShare(page);
+
+  const { x, y } = await findCentreOfMap(page);
   await page.mouse.move(x, y);
   await oneByOne(Array(5).fill(-200), (distance) => page.mouse.wheel(0, distance));
-  await settledPicture(page);
-  expect(await landShare(page)).toBeGreaterThan(countryLandShare + 0.2);
+  await waitForSettledPicture(page);
+  expect(await measureLandShare(page)).toBeGreaterThan(countryLandShare + 0.2);
 
   await oneByOne(Array(20).fill(200), (distance) => page.mouse.wheel(0, distance));
-  await settledPicture(page);
-  expect(await landShare(page)).toBeLessThan(countryLandShare);
+  await waitForSettledPicture(page);
+  expect(await measureLandShare(page)).toBeLessThan(countryLandShare);
   expect(await page.evaluate(() => window.scrollY)).toBe(0);
 });
 
 test('+ − and arrow keys work when the map has focus', async ({ page }) => {
   await openWithMap(page);
-  const pictureBefore = await settledPicture(page);
+  const pictureBefore = await waitForSettledPicture(page);
 
   await oneByOne(['ArrowLeft', '+', '-'], async (key) => {
     await page.keyboard.press(key);
   });
 
-  expect(await settledPicture(page)).toBe(pictureBefore);
+  expect(await waitForSettledPicture(page)).toBe(pictureBefore);
 
   await map(page).focus();
   await rememberPicture(page);
   await page.keyboard.press('ArrowLeft');
-  await settledPicture(page);
-  expect(await shareMovedBy(page, 80, 0)).toBeGreaterThan(0.99);
+  await waitForSettledPicture(page);
+  expect(await measureShareMovedBy(page, 80, 0)).toBeGreaterThan(0.99);
 
   await page.keyboard.press('ArrowRight');
   await page.keyboard.press('ArrowDown');
-  await settledPicture(page);
-  expect(await shareMovedBy(page, 0, -80)).toBeGreaterThan(0.99);
+  await waitForSettledPicture(page);
+  expect(await measureShareMovedBy(page, 0, -80)).toBeGreaterThan(0.99);
 
   await page.keyboard.press('ArrowUp');
 
-  const countryLandShare = await landShare(page);
+  const countryLandShare = await measureLandShare(page);
 
   await oneByOne([['+', '-'], ['=', '-']] as const, async ([zoomInKey, zoomOutKey]) => {
     await page.keyboard.press(zoomInKey);
-    await settledPicture(page);
-    expect(await landShare(page), zoomInKey).toBeGreaterThan(countryLandShare + 0.1);
+    await waitForSettledPicture(page);
+    expect(await measureLandShare(page), zoomInKey).toBeGreaterThan(countryLandShare + 0.1);
 
     await page.keyboard.press(zoomOutKey);
-    await settledPicture(page);
-    expect(await landShare(page), zoomOutKey).toBeCloseTo(countryLandShare, 2);
+    await waitForSettledPicture(page);
+    expect(await measureLandShare(page), zoomOutKey).toBeCloseTo(countryLandShare, 2);
   });
 });
 
@@ -156,6 +167,7 @@ test('the map can be reached with Tab, shows its focus and does not trap it', as
   await openWithMap(page);
   await page.getByRole('contentinfo').getByRole('link').last().focus();
   await page.keyboard.press('Tab');
+
   await expect(map(page)).toBeFocused();
   await expect(map(page)).toHaveCSS('outline-style', 'solid');
   await expect(map(page)).toHaveAccessibleName(/in the panel/);
@@ -163,14 +175,14 @@ test('the map can be reached with Tab, shows its focus and does not trap it', as
   await page.keyboard.press('Tab');
   await expect(page.getByRole('button', { name: 'Zoom in' })).toBeFocused();
 
-  const countryLandShare = await landShare(page);
+  const countryLandShare = await measureLandShare(page);
   await page.keyboard.press('Enter');
-  await settledPicture(page);
-  expect(await landShare(page)).toBeGreaterThan(countryLandShare + 0.1);
+  await waitForSettledPicture(page);
+  expect(await measureLandShare(page)).toBeGreaterThan(countryLandShare + 0.1);
 
   await page.getByRole('button', { name: 'Zoom out' }).click();
-  await settledPicture(page);
-  expect(await landShare(page)).toBeCloseTo(countryLandShare, 2);
+  await waitForSettledPicture(page);
+  expect(await measureLandShare(page)).toBeCloseTo(countryLandShare, 2);
 });
 
 test('nothing runs while the map stands still', async ({ page }) => {
@@ -186,18 +198,19 @@ test('nothing runs while the map stands still', async ({ page }) => {
     };
   });
 
-  const frameCount = () => (
+  const readFrameCount = () => (
     page.evaluate(() => (window as unknown as { frameCount: number }).frameCount)
   );
 
   await openWithMap(page);
   await page.getByRole('button', { name: 'Zoom in' }).click();
-  await settledPicture(page);
-  const countBefore = await frameCount();
-  expect(countBefore).toBeGreaterThan(1);
+  await waitForSettledPicture(page);
+
+  const frameCountBefore = await readFrameCount();
+  expect(frameCountBefore).toBeGreaterThan(1);
 
   await page.waitForTimeout(500);
-  expect(await frameCount()).toBe(countBefore);
+  expect(await readFrameCount()).toBe(frameCountBefore);
 });
 
 test('the map is loaded once for all pages', async ({ page }) => {
@@ -218,37 +231,41 @@ test('the map is loaded once for all pages', async ({ page }) => {
 
 test('until the visitor moves the map, it fits every window size', async ({ page }) => {
   await openWithMap(page);
-  const pictureAtFullSize = await settledPicture(page);
+  const pictureAtFullSize = await waitForSettledPicture(page);
+
   await page.setViewportSize({ width: 1000, height: 600 });
   await openWithMap(page);
-  await page.setViewportSize({ width: 1280, height: 720 });
-  const canvasWidth = () => map(page).evaluate((canvas: HTMLCanvasElement) => canvas.width);
 
-  await expect.poll(canvasWidth).toBe(880);
-  expect(await settledPicture(page)).toBe(pictureAtFullSize);
+  await page.setViewportSize({ width: 1280, height: 720 });
+  const readCanvasWidth = () => map(page).evaluate((canvas: HTMLCanvasElement) => canvas.width);
+
+  await expect.poll(readCanvasWidth).toBe(880);
+  expect(await waitForSettledPicture(page)).toBe(pictureAtFullSize);
 });
 
 test('a drag ends when the browser takes the pointer away', async ({ page }) => {
   await openWithMap(page);
-  const { x, y } = await centreOfMap(page);
+
+  const { x, y } = await findCentreOfMap(page);
   await page.mouse.move(x, y);
   await page.mouse.down();
   await page.mouse.move(x + 60, y, { steps: 3 });
-  const pictureAfterDrop = await settledPicture(page);
+  const pictureAfterDrop = await waitForSettledPicture(page);
+
   // Without a pointerup, as when a dialog opens in between.
   await map(page).evaluate((canvas: HTMLCanvasElement) => canvas.releasePointerCapture(1));
   await page.mouse.move(x + 120, y + 50, { steps: 3 });
 
-  expect(await settledPicture(page)).toBe(pictureAfterDrop);
+  expect(await waitForSettledPicture(page)).toBe(pictureAfterDrop);
 });
 
 test('another window size keeps the centre and a sharp picture', async ({ page }) => {
   await openWithMap(page);
   await page.getByRole('button', { name: 'Zoom in' }).click();
-  await settledPicture(page);
+  await waitForSettledPicture(page);
 
   /** The square of 100 pixels in the middle. */
-  const middleOfPicture = () => map(page).evaluate((canvas: HTMLCanvasElement) => {
+  const readMiddleOfPicture = () => map(page).evaluate((canvas: HTMLCanvasElement) => {
     const left = canvas.width / 2 - 50;
     const top = canvas.height / 2 - 50;
     const { data } = canvas.getContext('2d')!.getImageData(left, top, 100, 100);
@@ -256,20 +273,20 @@ test('another window size keeps the centre and a sharp picture', async ({ page }
     return [...data];
   });
 
-  const middleBefore = await middleOfPicture();
+  const middleBefore = await readMiddleOfPicture();
   await page.setViewportSize({ width: 1080, height: 620 });
 
-  const canvasSize = () => (
+  const readCanvasSize = () => (
     map(page).evaluate((canvas: HTMLCanvasElement) => [canvas.width, canvas.height])
   );
 
-  await expect.poll(canvasSize).toEqual([680, 620]);
+  await expect.poll(readCanvasSize).toEqual([680, 620]);
 
   expect(await map(page).boundingBox()).toEqual({
     x: 0, y: 0, width: 680, height: 620,
   });
 
-  const middleAfter = await middleOfPicture();
+  const middleAfter = await readMiddleOfPicture();
   // The edges of lines may differ a little.
   const sameValues = middleAfter.filter((value, i) => Math.abs(value - middleBefore[i]!) < 24);
   expect(sameValues.length / middleBefore.length).toBeGreaterThan(0.99);
@@ -279,7 +296,7 @@ test('the picture gets sharper when the screen does', async ({ page }) => {
   await openWithMap(page);
   const devTools = await page.context().newCDPSession(page);
 
-  const canvasSizes = () => map(page).evaluate((canvas: HTMLCanvasElement) => [
+  const readCanvasSizes = () => map(page).evaluate((canvas: HTMLCanvasElement) => [
     canvas.width,
     canvas.height,
     canvas.clientWidth,
@@ -295,7 +312,7 @@ test('the picture gets sharper when the screen does', async ({ page }) => {
 
     const mapWidth = width - 400;
 
-    await expect.poll(canvasSizes).toEqual([
+    await expect.poll(readCanvasSizes).toEqual([
       mapWidth * deviceScaleFactor,
       720 * deviceScaleFactor,
       mapWidth,
@@ -303,7 +320,7 @@ test('the picture gets sharper when the screen does', async ({ page }) => {
     ]);
   });
 
-  expect(await landShare(page)).toBeGreaterThan(0.1);
+  expect(await measureLandShare(page)).toBeGreaterThan(0.1);
 });
 
 test.describe('on a phone', () => {
@@ -344,8 +361,8 @@ test.describe('on a phone', () => {
 
   test('two fingers zoom, and the page scrolls only outside the map', async ({ page }) => {
     await openWithMap(page);
-    const countryLandShare = await landShare(page);
-    const { x, y } = await centreOfMap(page);
+    const countryLandShare = await measureLandShare(page);
+    const { x, y } = await findCentreOfMap(page);
     const devTools = await page.context().newCDPSession(page);
 
     const touch = (
@@ -360,8 +377,8 @@ test.describe('on a phone', () => {
     ));
 
     await touch('touchEnd');
-    await settledPicture(page);
-    expect(await landShare(page)).toBeGreaterThan(countryLandShare + 0.2);
+    await waitForSettledPicture(page);
+    expect(await measureLandShare(page)).toBeGreaterThan(countryLandShare + 0.2);
 
     /** Swipes up, and gives how far the page is scrolled after it. */
     const scrollBySwipe = async (startY: number) => {
@@ -479,13 +496,13 @@ test.describe('the map area says so and the panel still works', () => {
     );
 
     await openWithMap(page);
-    const pictureBefore = await settledPicture(page);
+    const pictureBefore = await waitForSettledPicture(page);
     expect(await crashEngine()).toBe(1);
 
     await map(page).focus();
     await page.keyboard.press('ArrowLeft');
     await page.keyboard.press('ArrowRight');
-    expect(await settledPicture(page)).toBe(pictureBefore);
+    expect(await waitForSettledPicture(page)).toBe(pictureBefore);
     expect(await crashEngine()).toBe(2);
 
     await page.keyboard.press('ArrowLeft');

@@ -34,7 +34,7 @@ describe('RouteUpdater', () => {
       [[{ style: 10, legs: [{ allowRestricted: false, stationNumbers: [1] }] }]],
     ]);
 
-    expect(updater.legs).toEqual([[1]]);
+    expect(updater.stationNumbersByLeg).toEqual([[1]]);
   });
 
   it('says nothing to the engine when a refresh gives the same layers', () => {
@@ -63,7 +63,7 @@ describe('RouteUpdater', () => {
     updater.update(null);
 
     expect(engine.setHighlight).toHaveBeenLastCalledWith([]);
-    expect(updater.legs).toEqual([]);
+    expect(updater.stationNumbersByLeg).toEqual([]);
   });
 
   it('asks nothing of the engine as long as there is nothing to show', () => {

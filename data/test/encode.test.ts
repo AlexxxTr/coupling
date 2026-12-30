@@ -2,7 +2,7 @@ import { describe, expect, test } from 'vitest';
 import { decodeMap, encodeMap, type MapInput } from '../src/encode.ts';
 
 // Every number here fits a 32-bit float exactly, so decoding gives back the same values.
-const sampleMap = (): MapInput => ({
+const createSampleMap = (): MapInput => ({
   nodeCount: 3,
   edges: [
     {
@@ -41,7 +41,7 @@ const viewOf = (bytes: Uint8Array) => (
 
 /** The file of the sample map, with one word changed. */
 function fileWithWord(wordIndex: number, value: number): Uint8Array {
-  const bytes = encodeMap(sampleMap());
+  const bytes = encodeMap(createSampleMap());
   viewOf(bytes).setUint32(wordIndex * 4, value, true);
 
   return bytes;
@@ -49,7 +49,7 @@ function fileWithWord(wordIndex: number, value: number): Uint8Array {
 
 describe('encodeMap and decodeMap', () => {
   test('decode(encode(x)) equals x', () => {
-    expect(decodeMap(encodeMap(sampleMap()))).toEqual(sampleMap());
+    expect(decodeMap(encodeMap(createSampleMap()))).toEqual(createSampleMap());
   });
 
   test('an empty map survives too', () => {
@@ -61,7 +61,7 @@ describe('encodeMap and decodeMap', () => {
   });
 
   test('header starts with 0x434D4150, 1, then the counts', () => {
-    const file = viewOf(encodeMap(sampleMap()));
+    const file = viewOf(encodeMap(createSampleMap()));
     const header = Array.from({ length: 10 }, (_, i) => file.getUint32(i * 4, true));
 
     expect(header).toEqual([0x434d4150, 1, 3, 2, 5, 2, 2, 1, 2, 7]);
@@ -70,11 +70,11 @@ describe('encodeMap and decodeMap', () => {
   test('file length equals the sum of all sections', () => {
     const expectedWords = 10 + 2 * 6 + 5 * 2 + 2 * 4 + 2 * 3 + 1 * 3 + 2 * 3 + 7 * 2;
 
-    expect(encodeMap(sampleMap()).length).toBe(expectedWords * 4);
+    expect(encodeMap(createSampleMap()).length).toBe(expectedWords * 4);
   });
 
   test('fields sit where the contract says', () => {
-    const file = viewOf(encodeMap(sampleMap()));
+    const file = viewOf(encodeMap(createSampleMap()));
     const unsignedAt = (wordIndex: number) => file.getUint32(wordIndex * 4, true);
     const floatAt = (wordIndex: number) => file.getFloat32(wordIndex * 4, true);
 
@@ -119,15 +119,15 @@ describe('encodeMap and decodeMap', () => {
   });
 
   test('decodes bytes that do not start on a word boundary', () => {
-    const bytes = encodeMap(sampleMap());
+    const bytes = encodeMap(createSampleMap());
     const shifted = new Uint8Array(bytes.length + 1);
     shifted.set(bytes, 1);
 
-    expect(decodeMap(shifted.subarray(1))).toEqual(sampleMap());
+    expect(decodeMap(shifted.subarray(1))).toEqual(createSampleMap());
   });
 
   test('decodeMap refuses a wrong magic, version or length', () => {
-    const wholeFile = encodeMap(sampleMap());
+    const wholeFile = encodeMap(createSampleMap());
 
     expect(() => decodeMap(fileWithWord(0, 1))).toThrow('magic');
     expect(() => decodeMap(fileWithWord(1, 2))).toThrow('version 2');
@@ -145,33 +145,33 @@ describe('encodeMap and decodeMap', () => {
   });
 
   test('encodeMap refuses indexes out of range', () => {
-    const wrongStart = sampleMap();
+    const wrongStart = createSampleMap();
     wrongStart.edges[0]!.fromNodeNumber = 3;
     expect(() => encodeMap(wrongStart)).toThrow('edge 0');
 
-    const wrongEnd = sampleMap();
+    const wrongEnd = createSampleMap();
     wrongEnd.edges[1]!.toNodeNumber = -1;
     expect(() => encodeMap(wrongEnd)).toThrow('edge 1');
 
-    const wrongNode = sampleMap();
+    const wrongNode = createSampleMap();
     wrongNode.links[1]!.nodeNumber = 3;
     expect(() => encodeMap(wrongNode)).toThrow('link 1');
 
-    const wrongStation = sampleMap();
+    const wrongStation = createSampleMap();
     wrongStation.links[0]!.stationNumber = 2;
     expect(() => encodeMap(wrongStation)).toThrow('link 0');
 
-    const halfNode = sampleMap();
+    const halfNode = createSampleMap();
     halfNode.links[0]!.nodeNumber = 0.5;
     expect(() => encodeMap(halfNode)).toThrow('link 0');
   });
 
   test('encodeMap refuses numbers that are not finite and lines without a segment', () => {
-    const noNumber = sampleMap();
+    const noNumber = createSampleMap();
     noNumber.stations[0]!.position = [Number.NaN, 50];
     expect(() => encodeMap(noNumber)).toThrow('station 0');
 
-    const noLine = sampleMap();
+    const noLine = createSampleMap();
     noLine.edges[1]!.points = [[4, 50]];
     expect(() => encodeMap(noLine)).toThrow('edge 1');
   });

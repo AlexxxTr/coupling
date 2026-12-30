@@ -1,11 +1,7 @@
 import { describe, expect, test } from 'vitest';
+import unixAt from '../../test/unix-at.ts';
 import { changesBefore, pickJourneys } from './journeys.ts';
 import type { Journey, Leg } from './types.ts';
-
-/** Belgian winter time on a day of December 2026. */
-const unixAt = (hour: number, minute: number, day = 31) => (
-  Date.UTC(2026, 11, day, hour - 1, minute) / 1000
-);
 
 describe('pickJourneys', () => {
   const journey = (departure: number, arrival: number): Journey => ({
@@ -16,7 +12,7 @@ describe('pickJourneys', () => {
   const hourlyJourneys = (firstHour: number, count: number) => (
     Array.from({ length: count }, (_, i) => {
       const hour = firstHour + i;
-      return journey(unixAt(hour, 0), unixAt(hour + 2, 0));
+      return journey(unixAt(31, hour, 0), unixAt(31, hour + 2, 0));
     })
   );
 
@@ -44,7 +40,7 @@ describe('pickJourneys', () => {
 
   test('by arrival: works over midnight', () => {
     const journeys = Array.from({ length: 8 }, (_, i) => (
-      journey(unixAt(20, i * 20, 30), unixAt(22, i * 20, 30))
+      journey(unixAt(30, 20, i * 20), unixAt(30, 22, i * 20))
     ));
 
     const picked = pickJourneys(journeys, { date: '2026-12-31', time: '00:20', by: 'arrival' });
@@ -67,7 +63,7 @@ describe('changesBefore', () => {
   const STATION_B = { id: '2', name: 'B' };
   const STATION_C = { id: '3', name: 'C' };
 
-  const leg = (departure: number, arrival: number, more: Partial<Leg> = {}): Leg => ({
+  const leg = (departure: number, arrival: number, overrides: Partial<Leg> = {}): Leg => ({
     trainId: 'IC1',
     trainName: 'IC 1',
     type: 'IC',
@@ -82,17 +78,19 @@ describe('changesBefore', () => {
     arrivalPlatform: null,
     cancelled: false,
     stops: [],
-    ...more,
+    ...overrides,
   });
 
   const walk = (departure: number, arrival: number) => leg(departure, arrival, {
     trainId: '', trainName: 'Walk', type: 'WALK', from: STATION_B, to: STATION_C,
   });
 
-  const firstTrain = (more: Partial<Leg> = {}) => leg(unixAt(9, 0), unixAt(10, 0), more);
+  const firstTrain = (overrides: Partial<Leg> = {}) => (
+    leg(unixAt(31, 9, 0), unixAt(31, 10, 0), overrides)
+  );
 
-  const secondTrain = (more: Partial<Leg> = {}) => (
-    leg(unixAt(10, 10), unixAt(11, 0), { from: STATION_B, to: STATION_C, ...more })
+  const secondTrain = (overrides: Partial<Leg> = {}) => (
+    leg(unixAt(31, 10, 10), unixAt(31, 11, 0), { from: STATION_B, to: STATION_C, ...overrides })
   );
 
   test('a direct train has none', () => {
@@ -123,7 +121,7 @@ describe('changesBefore', () => {
   });
 
   test('a planned change without any wait is not at risk', () => {
-    const changes = changesBefore([firstTrain(), leg(unixAt(10, 0), unixAt(11, 0))]);
+    const changes = changesBefore([firstTrain(), leg(unixAt(31, 10, 0), unixAt(31, 11, 0))]);
 
     expect(changes[1]).toMatchObject({ waitMin: 0, atRisk: false });
   });
@@ -144,8 +142,8 @@ describe('changesBefore', () => {
   test('a walk between two trains is one change, where the next train leaves', () => {
     const legs = [
       firstTrain(),
-      walk(unixAt(10, 0), unixAt(10, 7)),
-      leg(unixAt(10, 15), unixAt(11, 0), { from: STATION_C, to: STATION_A }),
+      walk(unixAt(31, 10, 0), unixAt(31, 10, 7)),
+      leg(unixAt(31, 10, 15), unixAt(31, 11, 0), { from: STATION_C, to: STATION_A }),
     ];
 
     expect(changesBefore(legs)).toEqual([null, null, {
@@ -158,9 +156,9 @@ describe('changesBefore', () => {
 
   test('a walk at the start or the end is not a change', () => {
     const legs = [
-      walk(unixAt(8, 50), unixAt(9, 0)),
+      walk(unixAt(31, 8, 50), unixAt(31, 9, 0)),
       firstTrain(),
-      walk(unixAt(10, 0), unixAt(10, 7)),
+      walk(unixAt(31, 10, 0), unixAt(31, 10, 7)),
     ];
 
     expect(changesBefore(legs)).toEqual([null, null, null]);

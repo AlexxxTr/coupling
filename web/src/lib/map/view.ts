@@ -14,8 +14,8 @@ export interface Point { x: number; y: number }
 
 export interface Size { w: number; h: number }
 
-/** The place at `from` goes to `to`, and the zoom changes by `zoom`. */
-export interface Move { from: Point; to: Point; zoom: number }
+/** The place at `from` goes to `to`, and the zoom goes up by `zoomChange`. */
+export interface Move { from: Point; to: Point; zoomChange: number }
 
 const MIN_ZOOM = 6.5;
 const MAX_ZOOM = 14;
@@ -31,11 +31,11 @@ export function worldAt(lon: number, lat: number): WorldPoint {
  * The boxes around the country's border, and around everything in map.bin: [north-west,
  * south-east].
  */
-export const BELGIUM = [worldAt(2.541, 51.506), worldAt(6.409, 49.496)] as const;
-export const SURROUNDINGS = [worldAt(2.356, 51.633), worldAt(6.618, 49.374)] as const;
+export const BELGIUM_BOX = [worldAt(2.541, 51.506), worldAt(6.409, 49.496)] as const;
+export const SURROUNDINGS_BOX = [worldAt(2.356, 51.633), worldAt(6.618, 49.374)] as const;
 
 /** Between Belgium and the sides, when all of it is shown. */
-const MARGIN = 24;
+const MARGIN_PX = 24;
 
 /** How wide the whole world is. */
 export const pixelsAcross = (zoom: number) => 256 * 2 ** zoom;
@@ -44,7 +44,7 @@ const clamp = (value: number, min: number, max: number) => Math.min(Math.max(val
 
 /** The nearest view that is allowed. */
 export function limitView({ cx, cy, zoom }: View): View {
-  const [northWest, southEast] = SURROUNDINGS;
+  const [northWest, southEast] = SURROUNDINGS_BOX;
 
   return {
     cx: clamp(cx, northWest.x, southEast.x),
@@ -72,16 +72,16 @@ export function moveView(
   });
 }
 
-/** The closest view with all these places at least `padding` from the sides. */
-export function fitPlaces(places: readonly WorldPoint[], { w, h }: Size, padding: number): View {
+/** The closest view with all these places at least `paddingPx` from the sides. */
+export function fitPlaces(places: readonly WorldPoint[], { w, h }: Size, paddingPx: number): View {
   const allX = places.map(({ x }) => x);
   const allY = places.map(({ y }) => y);
   const [west, east] = [Math.min(...allX), Math.max(...allX)];
   const [north, south] = [Math.min(...allY), Math.max(...allY)];
 
   const worldWidth = Math.min(
-    Math.max(w - 2 * padding, 1) / (east - west),
-    Math.max(h - 2 * padding, 1) / (south - north),
+    Math.max(w - 2 * paddingPx, 1) / (east - west),
+    Math.max(h - 2 * paddingPx, 1) / (south - north),
   );
 
   return limitView({
@@ -93,7 +93,7 @@ export function fitPlaces(places: readonly WorldPoint[], { w, h }: Size, padding
 
 /** All of Belgium, as large as possible. */
 export function fitBelgium(size: Size): View {
-  return fitPlaces(BELGIUM, size, MARGIN);
+  return fitPlaces(BELGIUM_BOX, size, MARGIN_PX);
 }
 
 type WheelTurn = Pick<WheelEvent, 'deltaY' | 'deltaMode' | 'ctrlKey'>;
@@ -113,7 +113,10 @@ function wheelUnitPx(deltaMode: number, pageHeight: number): number {
 /**
  * How much one wheel event zooms. A trackpad pinch arrives as a wheel with ctrlKey, in small steps.
  */
-export function wheelZoom({ deltaY, deltaMode, ctrlKey }: WheelTurn, pageHeight: number): number {
+export function wheelZoomChange(
+  { deltaY, deltaMode, ctrlKey }: WheelTurn,
+  pageHeight: number,
+): number {
   const deltaPx = deltaY * wheelUnitPx(deltaMode, pageHeight);
   const zoomPerPixel = ctrlKey ? ZOOM_PER_PINCH_PIXEL : ZOOM_PER_WHEEL_PIXEL;
 
@@ -151,9 +154,9 @@ export class Gesture {
     this.#pointers.set(pointerId, point);
     const after = this.#grip();
     const isPinch = before.spread > 0 && after.spread > 0;
-    const zoom = isPinch ? Math.log2(after.spread / before.spread) : 0;
+    const zoomChange = isPinch ? Math.log2(after.spread / before.spread) : 0;
 
-    return { from: before.middle, to: after.middle, zoom };
+    return { from: before.middle, to: after.middle, zoomChange };
   }
 
   /** Where the tap was, or null when it was a drag or a pinch. */

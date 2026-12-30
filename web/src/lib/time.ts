@@ -14,7 +14,8 @@ const brusselsFormat = new Intl.DateTimeFormat('en-GB', {
   minute: '2-digit',
 });
 
-function toBrussels(unix: number): BrusselsTime {
+/** Unix seconds as a Belgian date and clock time. */
+export function toBrussels(unix: number): BrusselsTime {
   const parts = Object.fromEntries(
     brusselsFormat.formatToParts(unix * 1000).map(({ type, value }) => [type, value]),
   );
@@ -44,8 +45,8 @@ export function brusselsNow(): BrusselsTime {
   return toBrussels(Date.now() / 1000);
 }
 
-/** The Belgian date and time a number of minutes after (or before) a moment. */
-export function shift(unix: number, minutes: number): BrusselsTime {
+/** The Belgian date and time this many minutes later, or earlier with a negative number. */
+export function brusselsTimeAfter(unix: number, minutes: number): BrusselsTime {
   return toBrussels(unix + minutes * 60);
 }
 
@@ -54,12 +55,12 @@ export function shift(unix: number, minutes: number): BrusselsTime {
  * March.
  */
 export function addDays(date: string, days: number): string {
-  const moment = new Date(`${date}T00:00:00Z`);
-  if (Number.isNaN(moment.getTime())) return '';
+  const day = new Date(`${date}T00:00:00Z`);
+  if (Number.isNaN(day.getTime())) return '';
 
-  moment.setUTCDate(moment.getUTCDate() + days);
+  day.setUTCDate(day.getUTCDate() + days);
 
-  return moment.toISOString().slice(0, 10);
+  return day.toISOString().slice(0, 10);
 }
 
 /**
@@ -100,7 +101,7 @@ export function formatDate(date: string): string {
  * morning.
  */
 export function dayNote(unix: number, date: string): string {
-  const momentDate = shift(unix, 0).date;
+  const momentDate = toBrussels(unix).date;
   if (momentDate === date) return '';
   if (momentDate === addDays(date, 1)) return 'next day';
   if (momentDate === addDays(date, -1)) return 'day before';

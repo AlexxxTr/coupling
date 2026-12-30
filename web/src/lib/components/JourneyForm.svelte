@@ -36,19 +36,20 @@
 
   const EMPTY_FIELD: StationField = { text: '', chosen: null };
 
-  const fromProps = (): Entries => ({
+  const entriesFromProps = (): Entries => ({
     from: from ?? EMPTY_FIELD, to: to ?? EMPTY_FIELD, by, date, time,
   });
 
   /** What the form started with, to see what the visitor changed. */
-  let startEntries = untrack(fromProps);
-  let entries = $state<Entries>(untrack(fromProps));
+  let startEntries = untrack(entriesFromProps);
+  let entries = $state<Entries>(untrack(entriesFromProps));
 
   /** Only what the visitor changed, as far as it must be kept. */
   function changedEntries(): Partial<Entries> {
     if (followsAddress) return {};
 
     const currentEntries = $state.snapshot(entries);
+
     const isChanged = (fieldName: string) => {
       const field = fieldName as keyof Entries;
       return JSON.stringify(currentEntries[field]) !== JSON.stringify(startEntries[field]);
@@ -60,7 +61,7 @@
   }
 
   function startAgain(keptEntries: Partial<Entries>) {
-    startEntries = fromProps();
+    startEntries = entriesFromProps();
     entries = { ...startEntries, ...keptEntries };
   }
 

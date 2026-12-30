@@ -1,6 +1,6 @@
 // The Blood engine as WebAssembly: its functions, and passing data in and out of its memory.
 
-interface Exports {
+interface WasmExports {
   memory: WebAssembly.Memory;
   __wasm_call_ctors(): void;
   /** Gives an address, or 0 when there is no memory left. */
@@ -54,7 +54,7 @@ const MAX_FRAME_WORDS = 2 ** 22;
 const BYTES_PER_WORD = 4;
 
 /** What the engine's largest numbers need. */
-const ALIGNMENT = 16;
+const ALIGNMENT_BYTES = 16;
 
 /** From eng_frame: the buffer is too small. From eng_set_highlight: the words make no sense. */
 export const REFUSED = 0xffffffff;
@@ -65,7 +65,7 @@ export const toUnsigned = (number: number) => number >>> 0;
 
 /** One wasm instance with the map in it. After a trap it can't be used any more. */
 export default class EngineInstance {
-  readonly calls: Exports;
+  readonly wasmExports: WasmExports;
 
   readonly handle: bigint;
 
@@ -77,13 +77,13 @@ export default class EngineInstance {
     labelWidths: Float32Array,
     frameWordCount: number,
   ) {
-    this.calls = new WebAssembly.Instance(module, {}).exports as unknown as Exports;
-    const { __wasm_call_ctors: callConstructors } = this.calls;
+    this.wasmExports = new WebAssembly.Instance(module, {}).exports as unknown as WasmExports;
+    const { __wasm_call_ctors: callConstructors } = this.wasmExports;
     callConstructors();
 
     this.handle = this.lend(mapWords, (mapAddress, mapWordCount) => (
       this.lend(labelWidths, (widthsAddress, widthCount) => (
-        this.calls.eng_init(
+        this.wasmExports.eng_init(
           // The same bytes twice: the engine reads them both as u32 and as f32.
           mapAddress,
           mapWordCount,
@@ -108,12 +108,12 @@ export default class EngineInstance {
     const byteCount = Math.max(data.byteLength, BYTES_PER_WORD);
     const address = this.#allocate(byteCount);
     const bytes = new Uint8Array(data.buffer, data.byteOffset, data.byteLength);
-    new Uint8Array(this.calls.memory.buffer, address).set(bytes);
+    new Uint8Array(this.wasmExports.memory.buffer, address).set(bytes);
 
     const result = call(address, data.length);
 
     // Not in `finally`: after a trap this traps too, which would hide the first error.
-    this.calls.blood_free(address, byteCount);
+    this.wasmExports.blood_free(address, byteCount);
 
     return result;
   }
@@ -129,21 +129,21 @@ export default class EngineInstance {
 
       // A new view every time: when the memory grows, the old ones are cut off.
       if (writtenWordCount !== REFUSED) {
-        return new Float32Array(this.calls.memory.buffer, address, writtenWordCount);
+        return new Float32Array(this.wasmExports.memory.buffer, address, writtenWordCount);
       }
 
       if (wordCount * 2 > MAX_FRAME_WORDS) {
         throw new Error('The frame does not fit in any buffer');
       }
 
-      this.calls.blood_free(address, wordCount * BYTES_PER_WORD);
+      this.wasmExports.blood_free(address, wordCount * BYTES_PER_WORD);
       this.#frameBuffer = this.#allocateFrameBuffer(wordCount * 2);
     }
   }
 
   /** Returns the address of the new piece of memory. */
   #allocate(byteCount: number): number {
-    const address = toUnsigned(this.calls.blood_alloc(byteCount, ALIGNMENT));
+    const address = toUnsigned(this.wasmExports.blood_alloc(byteCount, ALIGNMENT_BYTES));
     if (address === 0) throw new Error('The engine is out of memory');
 
     return address;

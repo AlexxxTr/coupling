@@ -14,7 +14,7 @@
     /** What the page shows now, or null when iRail gave nothing. */
     fetched: Fetched<unknown> | null;
     /** The start of "… updated at 16:37". */
-    subject: string;
+    updatedLabel: string;
     /** Set when iRail has nothing here at all: a heading that says so replaces the button. */
     nothingFoundText?: string;
     /** Unix seconds. What we get after this won't change any more, so only the button refreshes. */
@@ -24,7 +24,7 @@
   }
 
   let {
-    dependency, fetched, subject, nothingFoundText, finalAfterUnix = Infinity, children,
+    dependency, fetched, updatedLabel, nothingFoundText, finalAfterUnix = Infinity, children,
   }: Props = $props();
 
   /** Our own server could not be reached, so what we show is what we had. */
@@ -40,11 +40,12 @@
   /** Goes up with every navigation, so that a refresh can tell that its page is gone. */
   let visitNumber = 0;
 
-  const isDone = () => !!nothingFoundText || lastAttemptMs / 1000 > finalAfterUnix;
+  /** Then only the button refreshes. */
+  const isFinal = () => !!nothingFoundText || lastAttemptMs / 1000 > finalAfterUnix;
 
-  function schedule() {
+  function scheduleRefresh() {
     clearTimeout(timer);
-    if (isDone()) return;
+    if (isFinal()) return;
     // eslint-disable-next-line @typescript-eslint/no-use-before-define -- a circle: it calls this
     timer = setTimeout(refreshIfDue, Math.max(0, lastAttemptMs + REFRESH_MS - Date.now()));
   }
@@ -72,7 +73,7 @@
     if (isUnreachable) return 'No connection, the information is not refreshed';
     if (!fetched) return 'Train information is still unavailable';
     if (fetched.stale) return 'iRail is not answering, there is nothing newer';
-    return `${subject} updated at ${formatTime(fetched.fetchedAt)}`;
+    return `${updatedLabel} updated at ${formatTime(fetched.fetchedAt)}`;
   }
 
   async function refresh({ isByHand = false } = {}) {
@@ -96,14 +97,16 @@
     if (visitNumber !== startVisitNumber) return;
 
     isRefreshing = false;
-    schedule();
+    scheduleRefresh();
 
     if (nothingFoundText) {
       // Whatever had the focus may be gone, such as the button. Then the heading is read out
       // instead.
       const lostFocus = document.activeElement === document.body && focusedBefore !== document.body;
+
       if (lostFocus) heading?.focus();
       else announcement = nothingFoundText;
+
       return;
     }
 
@@ -112,8 +115,9 @@
   }
 
   function refreshIfDue() {
-    if (document.visibilityState !== 'visible' || isDone()) return;
-    if (Date.now() - lastAttemptMs < REFRESH_MS) schedule();
+    if (document.visibilityState !== 'visible' || isFinal()) return;
+
+    if (Date.now() - lastAttemptMs < REFRESH_MS) scheduleRefresh();
     else refresh();
   }
 
@@ -124,7 +128,7 @@
     isRefreshing = false;
     isUnreachable = false;
     announcement = '';
-    schedule();
+    scheduleRefresh();
   });
 
   onMount(() => {
@@ -160,9 +164,9 @@
 {:else if !fetched}
   <p class="message">Train information is unavailable right now. Try again in a minute.</p>
 {:else if isUnreachable}
-  <StaleNotice reason="Could not refresh." fetchedAt={fetched.fetchedAt} />
+  <StaleNotice reason="Could not refresh." fetchedAtUnix={fetched.fetchedAt} />
 {:else if fetched.stale}
-  <StaleNotice reason="iRail is not answering." fetchedAt={fetched.fetchedAt} />
+  <StaleNotice reason="iRail is not answering." fetchedAtUnix={fetched.fetchedAt} />
 {/if}
 
 <style>

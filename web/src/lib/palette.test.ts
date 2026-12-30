@@ -4,8 +4,8 @@ import { JOURNEY_COLOURS, TRAIN_RED } from './palette.ts';
 
 /** How light a #rrggbb colour is, from 0 to 1, as WCAG defines it. */
 function luminance(hex: string): number {
-  const [red, green, blue] = [1, 3, 5].map((start) => {
-    const share = parseInt(hex.slice(start, start + 2), 16) / 255;
+  const [red, green, blue] = [1, 3, 5].map((startIndex) => {
+    const share = parseInt(hex.slice(startIndex, startIndex + 2), 16) / 255;
     return share <= 0.04045 ? share / 12.92 : ((share + 0.055) / 1.055) ** 2.4;
   });
 

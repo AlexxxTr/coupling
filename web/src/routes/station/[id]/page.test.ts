@@ -26,10 +26,10 @@ const entry: BoardEntry = {
   cancelled: false,
 };
 
-const fetched = (data: BoardEntry[], stale = false): Fetched<BoardEntry[]> => ({
+const fetched = (data: BoardEntry[], isStale = false): Fetched<BoardEntry[]> => ({
   data,
   fetchedAt: Date.UTC(2026, 11, 30, 15, 37) / 1000,
-  stale,
+  stale: isStale,
 });
 
 async function openPage(path: string) {

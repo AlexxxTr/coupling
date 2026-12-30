@@ -26,7 +26,7 @@ function toSearchableName(name: string): SearchableName {
   return words.map((_, i) => words.slice(i).join(''));
 }
 
-const searchIndex = stations.map((station) => ({
+const searchableStations = stations.map((station) => ({
   station,
   searchableNames: [station.name, ...station.altNames].map(toSearchableName),
 }));
@@ -42,23 +42,23 @@ const START_OF_NAME = 1;
 const WORDS_IN_NAMES = 2;
 const NO_MATCH = 3;
 
-function matchOf(names: SearchableName[], queryWords: string[], joinedQuery: string): number {
+function matchTierOf(names: SearchableName[], queryWords: string[], joinedQuery: string): number {
   if (names.some(([fullName]) => fullName === joinedQuery)) return FULL_NAME;
   if (names.some(([fullName]) => fullName!.startsWith(joinedQuery))) return START_OF_NAME;
 
-  const wordStarts = names.flat();
+  const nameTails = names.flat();
 
   const hasEveryWord = queryWords.every((queryWord) => (
-    wordStarts.some((wordStart) => wordStart.startsWith(queryWord))
+    nameTails.some((nameTail) => nameTail.startsWith(queryWord))
   ));
 
   return hasEveryWord ? WORDS_IN_NAMES : NO_MATCH;
 }
 
-interface Match { station: StationMeta; match: number }
+interface Match { station: StationMeta; matchTier: number }
 
 const bestFirst = (first: Match, second: Match) => (
-  first.match - second.match
+  first.matchTier - second.matchTier
     || second.station.rank - first.station.rank
     || first.station.name.localeCompare(second.station.name, 'en')
 );
@@ -74,13 +74,13 @@ export function searchStations(query: string, maxCount = 8): StationMeta[] {
 
   const joinedQuery = queryWords.join('');
 
-  const matches = searchIndex.map(({ station, searchableNames }): Match => ({
+  const matches = searchableStations.map(({ station, searchableNames }): Match => ({
     station,
-    match: matchOf(searchableNames, queryWords, joinedQuery),
+    matchTier: matchTierOf(searchableNames, queryWords, joinedQuery),
   }));
 
   return matches
-    .filter(({ match }) => match !== NO_MATCH)
+    .filter(({ matchTier }) => matchTier !== NO_MATCH)
     .sort(bestFirst)
     .slice(0, maxCount)
     .map(({ station }) => station);

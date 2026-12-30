@@ -4,7 +4,7 @@ import { mockAgent } from '../../../../test/network.ts';
 import { createIrail, NotFoundError } from './index.ts';
 
 /** The addresses that were asked, in order. */
-const requestedUrls = () => mockAgent().getCallHistory()!.calls()
+const readRequestedUrls = () => mockAgent().getCallHistory()!.calls()
   .map(({ fullUrl }) => new URL(fullUrl));
 
 it('getBoard asks for one station, by id with prefix', async () => {
@@ -15,7 +15,7 @@ it('getBoard asks for one station, by id with prefix', async () => {
   expect(data).toHaveLength(10);
   expect(stale).toBe(false);
 
-  const [url] = requestedUrls();
+  const [url] = readRequestedUrls();
   expect(url!.origin + url!.pathname).toBe('https://api.irail.be/v1/liveboard/');
 
   expect(Object.fromEntries(url!.searchParams)).toEqual({
@@ -34,7 +34,7 @@ it('departures and arrivals of one station are cached apart', async () => {
   await irail.getBoard('008892007', 'departure');
   await irail.getBoard('008892007', 'arrival');
 
-  expect(requestedUrls()).toHaveLength(2);
+  expect(readRequestedUrls()).toHaveLength(2);
 });
 
 it('getTrain asks for one train on one date', async () => {
@@ -44,7 +44,7 @@ it('getTrain asks for one train on one date', async () => {
 
   expect(data.name).toBe('IC 508');
 
-  const [url] = requestedUrls();
+  const [url] = readRequestedUrls();
   expect(url!.pathname).toBe('/v1/vehicle/');
 
   expect(Object.fromEntries(url!.searchParams)).toEqual({
@@ -67,7 +67,7 @@ it('getJourneys sends the typed Belgian time as it is', async () => {
 
   expect(data).toHaveLength(2);
 
-  const [url] = requestedUrls();
+  const [url] = readRequestedUrls();
   expect(url!.pathname).toBe('/v1/connections/');
 
   expect(Object.fromEntries(url!.searchParams)).toEqual({
@@ -85,7 +85,7 @@ it('a journey to the same station is not found, without asking iRail', async () 
   const journeys = createIrail().getJourneys({ ...search, to: search.from });
 
   await expect(journeys).rejects.toBeInstanceOf(NotFoundError);
-  expect(requestedUrls()).toEqual([]);
+  expect(readRequestedUrls()).toEqual([]);
 });
 
 it.each(['http://localhost:4000/v1', 'http://localhost:4000/v1/'])('the base URL can be changed: %s', async (baseUrl) => {
@@ -93,7 +93,7 @@ it.each(['http://localhost:4000/v1', 'http://localhost:4000/v1/'])('the base URL
 
   await createIrail({ baseUrl }).getTrain('IC508', '2026-12-31');
 
-  const [url] = requestedUrls();
+  const [url] = readRequestedUrls();
 
   expect(url!.origin + url!.pathname).toBe('http://localhost:4000/v1/vehicle/');
 });

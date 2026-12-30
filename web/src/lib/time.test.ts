@@ -10,7 +10,8 @@ import {
   formatTime,
   isDate,
   isTime,
-  shift,
+  brusselsTimeAfter,
+  toBrussels,
   toIrailDate,
   toIrailTime,
 } from './time.ts';
@@ -51,26 +52,26 @@ describe.each([
 
   it('midnight is 00:00, not 24:00', () => {
     expect(formatTime(toUnix('2026-12-30T23:00:00Z'))).toBe('00:00');
-    expect(shift(toUnix('2026-12-30T23:00:00Z'), 0)).toEqual({ date: '2026-12-31', time: '00:00' });
+    expect(toBrussels(toUnix('2026-12-30T23:00:00Z'))).toEqual({ date: '2026-12-31', time: '00:00' });
   });
 
-  it('shift crosses midnight into the next date', () => {
-    expect(shift(toUnix('2026-12-31T22:50:00Z'), 15)).toEqual({ date: '2027-01-01', time: '00:05' });
+  it('brusselsTimeAfter crosses midnight into the next date', () => {
+    expect(brusselsTimeAfter(toUnix('2026-12-31T22:50:00Z'), 15)).toEqual({ date: '2027-01-01', time: '00:05' });
   });
 
-  it('shift goes back over midnight with negative minutes', () => {
-    expect(shift(toUnix('2026-12-31T23:00:00Z'), -1)).toEqual({ date: '2026-12-31', time: '23:59' });
+  it('brusselsTimeAfter goes back over midnight with negative minutes', () => {
+    expect(brusselsTimeAfter(toUnix('2026-12-31T23:00:00Z'), -1)).toEqual({ date: '2026-12-31', time: '23:59' });
   });
 
-  it('shift skips the missing hour on 29 March 2026', () => {
-    expect(shift(toUnix('2026-03-29T00:59:00Z'), 0)).toEqual({ date: '2026-03-29', time: '01:59' });
-    expect(shift(toUnix('2026-03-29T00:59:00Z'), 1)).toEqual({ date: '2026-03-29', time: '03:00' });
+  it('brusselsTimeAfter skips the missing hour on 29 March 2026', () => {
+    expect(toBrussels(toUnix('2026-03-29T00:59:00Z'))).toEqual({ date: '2026-03-29', time: '01:59' });
+    expect(brusselsTimeAfter(toUnix('2026-03-29T00:59:00Z'), 1)).toEqual({ date: '2026-03-29', time: '03:00' });
   });
 
-  it('shift repeats the double hour on 25 October 2026', () => {
-    expect(shift(toUnix('2026-10-25T00:59:00Z'), 0)).toEqual({ date: '2026-10-25', time: '02:59' });
-    expect(shift(toUnix('2026-10-25T00:59:00Z'), 1)).toEqual({ date: '2026-10-25', time: '02:00' });
-    expect(shift(toUnix('2026-10-25T00:59:00Z'), 61)).toEqual({ date: '2026-10-25', time: '03:00' });
+  it('brusselsTimeAfter repeats the double hour on 25 October 2026', () => {
+    expect(toBrussels(toUnix('2026-10-25T00:59:00Z'))).toEqual({ date: '2026-10-25', time: '02:59' });
+    expect(brusselsTimeAfter(toUnix('2026-10-25T00:59:00Z'), 1)).toEqual({ date: '2026-10-25', time: '02:00' });
+    expect(brusselsTimeAfter(toUnix('2026-10-25T00:59:00Z'), 61)).toEqual({ date: '2026-10-25', time: '03:00' });
   });
 
   it('knows which dates exist', () => {
@@ -88,12 +89,12 @@ describe.each([
   });
 
   it('says how a moment lies around a date', () => {
-    const at0012 = toUnix('2026-12-30T23:12:00Z');
+    const unixAt0012 = toUnix('2026-12-30T23:12:00Z');
 
-    expect(dayNote(at0012, '2026-12-31')).toBe('');
-    expect(dayNote(at0012, '2026-12-30')).toBe('next day');
-    expect(dayNote(at0012, '2027-01-01')).toBe('day before');
-    expect(dayNote(at0012, '2026-12-28')).toBe('Thursday 31 December 2026');
+    expect(dayNote(unixAt0012, '2026-12-31')).toBe('');
+    expect(dayNote(unixAt0012, '2026-12-30')).toBe('next day');
+    expect(dayNote(unixAt0012, '2027-01-01')).toBe('day before');
+    expect(dayNote(unixAt0012, '2026-12-28')).toBe('Thursday 31 December 2026');
   });
 
   it('counts days over the end of a year and the change to summer time', () => {

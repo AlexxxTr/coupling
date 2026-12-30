@@ -48,7 +48,7 @@ export default class MovingCamera {
   #mustGoToPage = false;
 
   /** The stations the camera shows, per leg; all of Belgium when there are none. */
-  #targetLegs: number[][] = [];
+  #targetStationNumbersByLeg: number[][] = [];
 
   /** The visitor moved the map after the camera did. */
   #isMovedByVisitor = false;
@@ -67,8 +67,14 @@ export default class MovingCamera {
   }
 
   /** Goes to the stations of the page, if it is another page or the visitor searched again. */
-  followPage(shown: Shown | null, searchCount: number, legs: number[][], engine: FittingEngine) {
+  followPage(
+    shown: Shown | null,
+    searchCount: number,
+    stationNumbersByLeg: number[][],
+    engine: FittingEngine,
+  ) {
     const subject = shown?.subject ?? null;
+
     if (subject !== this.#subject || searchCount !== this.#searchCount) {
       this.#subject = subject;
       this.#searchCount = searchCount;
@@ -76,27 +82,28 @@ export default class MovingCamera {
     }
 
     const showsCountry = shown?.showsCountry ?? false;
-    const hasStations = legs.some((stationNumbers) => stationNumbers.length > 0);
+    const hasStations = stationNumbersByLeg.some((stationNumbers) => stationNumbers.length > 0);
     if (!this.#mustGoToPage || !(showsCountry || hasStations)) return;
 
     this.#mustGoToPage = false;
     // Someone who looks around on the map keeps their place when they only go home.
     if (showsCountry && this.#isMovedByVisitor) return;
 
-    this.#targetLegs = legs;
+    this.#targetStationNumbersByLeg = stationNumbersByLeg;
     this.#isMovedByVisitor = false;
-    this.#goTo(viewOfLegs(legs, engine, this.#size));
+    this.#goTo(viewOfLegs(stationNumbersByLeg, engine, this.#size));
   }
 
   /** The view for the frame at this moment. */
   advance(nowMs: number, engine: FittingEngine): View {
-    let view = this.#viewForSize(engine);
+    let view = this.#refitAfterResize(engine);
 
     if (this.#travel) {
       this.#travel.startMs ??= nowMs;
       const { from, to, startMs } = this.#travel;
       const timeShare = Math.min((nowMs - startMs) / TRAVEL_MS, 1);
       const easedShare = 1 - (1 - timeShare) ** 3;
+
       view = viewBetween(from, to, easedShare);
       if (timeShare === 1) this.#travel = null;
     }
@@ -127,11 +134,11 @@ export default class MovingCamera {
   }
 
   /** The visitor moves the map with the pointer or the keys. */
-  moveBy({ from, to, zoom }: Move) {
+  moveBy({ from, to, zoomChange }: Move) {
     if (!this.view) return;
 
     this.#letVisitorDecide();
-    this.view = moveView(this.view, this.#size, from, to, this.view.zoom + zoom);
+    this.view = moveView(this.view, this.#size, from, to, this.view.zoom + zoomChange);
   }
 
   /** The visitor presses on the map. That only counts as moving it when it stops the camera. */
@@ -160,23 +167,26 @@ export default class MovingCamera {
     }
   }
 
-  /** The view as it is, or the one that fits after a change of size. */
-  #viewForSize(engine: FittingEngine): View {
+  /**
+   * Fits the view again after a change of size, unless the visitor moved the map. That also ends a
+   * travel. Returns the view for now.
+   */
+  #refitAfterResize(engine: FittingEngine): View {
     const mustFit = this.#isResized && !this.#isMovedByVisitor;
     this.#isResized = false;
     if (this.view && !mustFit) return this.view;
 
     this.#travel = null;
 
-    return viewOfLegs(this.#targetLegs, engine, this.#size)
+    return viewOfLegs(this.#targetStationNumbersByLeg, engine, this.#size)
       ?? this.view
       ?? viewOfLegs([], engine, this.#size)!;
   }
 
   #zoomFurther(view: View, { point, zoom }: ZoomTarget, elapsedMs: number): View {
     const levelsLeft = (zoom - view.zoom) * Math.exp(-elapsedMs / ZOOM_EASE_MS);
-    const isDone = Math.abs(levelsLeft) < ZOOM_TOLERANCE || this.#prefersLessMotion();
+    const hasArrived = Math.abs(levelsLeft) < ZOOM_TOLERANCE || this.#prefersLessMotion();
 
-    return moveView(view, this.#size, point, point, isDone ? zoom : zoom - levelsLeft);
+    return moveView(view, this.#size, point, point, hasArrived ? zoom : zoom - levelsLeft);
   }
 }

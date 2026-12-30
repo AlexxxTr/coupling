@@ -1,4 +1,4 @@
-import { shift } from './time.ts';
+import { toBrussels } from './time.ts';
 import type { TrainStop } from './types.ts';
 
 /** A train's times can differ a little between a station's list and its own page. */
@@ -6,19 +6,19 @@ const TOLERANCE_SECONDS = 10 * 60;
 
 /** The first and the last scheduled time of a train, or null if it has no times. */
 function travelTimes(stops: TrainStop[]): { startUnix: number; endUnix: number } | null {
-  const times = stops
+  const unixTimes = stops
     .flatMap((stop) => [stop.arrival, stop.departure])
-    .filter((time) => time !== null);
+    .filter((unix) => unix !== null);
 
-  if (times.length === 0) return null;
+  if (unixTimes.length === 0) return null;
 
-  return { startUnix: times[0]!, endUnix: times.at(-1)! };
+  return { startUnix: unixTimes[0]!, endUnix: unixTimes.at(-1)! };
 }
 
 /** The Belgian dates of the first and the last time of a train, or null if it has no times. */
 export function travelDates(stops: TrainStop[]): { first: string; last: string } | null {
   const times = travelTimes(stops);
-  return times && { first: shift(times.startUnix, 0).date, last: shift(times.endUnix, 0).date };
+  return times && { first: toBrussels(times.startUnix).date, last: toBrussels(times.endUnix).date };
 }
 
 export function startsAfter(stops: TrainStop[], unix: number): boolean {
@@ -35,19 +35,19 @@ export function isRunningAt(stops: TrainStop[], unix: number): boolean {
 }
 
 /** The last moment (unix seconds) in the train's times, with their delays. */
-export function endWithDelay(stops: TrainStop[]): number {
-  const timesWithDelay = stops.flatMap((stop) => [
+export function endUnixWithDelay(stops: TrainStop[]): number {
+  const unixTimesWithDelay = stops.flatMap((stop) => [
     (stop.arrival ?? 0) + stop.arrivalDelayMin * 60,
     (stop.departure ?? 0) + stop.departureDelayMin * 60,
   ]);
 
-  return Math.max(...timesWithDelay);
+  return Math.max(...unixTimesWithDelay);
 }
 
 /** Where the train really starts and ends. The planned ends if it doesn't run at all. */
 export function endsOf(stops: TrainStop[]): { first: TrainStop; last: TrainStop } {
   const servedStops = stops.filter((stop) => !stop.cancelled);
-  const travelledStops = servedStops.length > 1 ? servedStops : stops;
+  const stopsOnRoute = servedStops.length > 1 ? servedStops : stops;
 
-  return { first: travelledStops[0]!, last: travelledStops.at(-1)! };
+  return { first: stopsOnRoute[0]!, last: stopsOnRoute.at(-1)! };
 }

@@ -29,8 +29,8 @@ interface CacheEntry {
   failedAtMs?: number;
 }
 
-function toFetched(entry: CacheEntry, stale: boolean): Fetched<unknown> {
-  return { data: entry.data, fetchedAt: entry.fetchedAtUnix, stale };
+function toFetched(entry: CacheEntry, isStale: boolean): Fetched<unknown> {
+  return { data: entry.data, fetchedAt: entry.fetchedAtUnix, stale: isStale };
 }
 
 /**
@@ -64,6 +64,7 @@ function createLimiter(): () => Promise<void> {
     }
 
     const firstCaller = waitingCallers[0];
+
     if (firstCaller) {
       const untilFreeMs = recentStartsMs[0]! + WINDOW_MS - nowMs;
       const untilTooLateMs = firstCaller.waitingSinceMs + MAX_WAIT_MS + 1 - nowMs;
@@ -133,6 +134,7 @@ export function createClient(): Client {
       if (error instanceof NotFoundError) throw error;
 
       const oldEntry = cache.get(url);
+
       if (oldEntry) {
         oldEntry.failedAtMs = performance.now();
 
@@ -159,6 +161,7 @@ export function createClient(): Client {
       if (hasJustFailed) return Promise.resolve(toFetched(entry, true) as Fetched<T>);
 
       let pendingRequest = pendingRequests.get(url);
+
       if (!pendingRequest) {
         pendingRequest = refresh(url, parse).finally(() => pendingRequests.delete(url));
         pendingRequests.set(url, pendingRequest);

@@ -1,4 +1,4 @@
-import { shift } from './time.ts';
+import { toBrussels } from './time.ts';
 import type {
   Journey, JourneySearch, Leg, StationRef,
 } from './types.ts';
@@ -25,8 +25,8 @@ export function pickJourneys(
   if (by === 'departure') return journeys.slice(0, MAX_JOURNEYS);
 
   const isLate = (journey: Journey) => {
-    const arrival = shift(journey.arrival, 0);
-    return `${arrival.date} ${arrival.time}` > `${date} ${time}`;
+    const brusselsArrival = toBrussels(journey.arrival);
+    return `${brusselsArrival.date} ${brusselsArrival.time}` > `${date} ${time}`;
   };
 
   // Both start with the journeys closest to the time.

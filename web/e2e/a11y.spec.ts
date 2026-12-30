@@ -3,17 +3,17 @@ import { expect, test, type Page } from '@playwright/test';
 import { openWithMap } from './map-page.ts';
 import oneByOne from '../test/one-by-one.ts';
 
-const GHENT = '/station/008892007';
-const JOURNEYS = '/journey?from=008892007&to=008841004&date=2026-12-31&time=09%3A00&by=departure';
+const GHENT_PATH = '/station/008892007';
+const JOURNEYS_PATH = '/journey?from=008892007&to=008841004&date=2026-12-31&time=09%3A00&by=departure';
 
 /** The content shows that it is really that page. */
 const PAGES: [name: string, url: string, contentSelector: string][] = [
   ['home', '/', 'form[action="/journey"]'],
-  ['station', GHENT, 'main a[href^="/train/"]'],
-  ['arrivals', `${GHENT}?show=arrivals`, 'main a[href^="/train/"]'],
+  ['station', GHENT_PATH, 'main a[href^="/train/"]'],
+  ['arrivals', `${GHENT_PATH}?show=arrivals`, 'main a[href^="/train/"]'],
   ['train', '/train/IC508?date=2026-12-30', 'main ol a[href^="/station/"]'],
   ['train with cancelled stops', '/train/IC509?date=2026-12-30', 'main ol li:has-text("Cancelled")'],
-  ['journeys', JOURNEYS, 'main ol h2'],
+  ['journeys', JOURNEYS_PATH, 'main ol h2'],
   ['empty journey form', '/journey', 'form[action="/journey"]'],
   ['search results', '/?q=gent', 'main ul a'],
   ['station not found', '/station/000000000', 'h1:text("Station not found")'],
@@ -50,7 +50,7 @@ async function expectNoAccessibilityProblems(page: Page) {
     });
 
     test('journeys with everything open', async ({ page }) => {
-      await openWithMap(page, JOURNEYS);
+      await openWithMap(page, JOURNEYS_PATH);
 
       await oneByOne(await page.locator('main summary').all(), async (summary) => {
         await summary.click();

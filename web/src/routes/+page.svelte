@@ -15,10 +15,10 @@
 
 {#if data.query}
   <section>
-    {#if data.found.length}
+    {#if data.foundStations.length}
       <h1>Stations matching “{data.query}”</h1>
       <ul>
-        {#each data.found as { id, name } (id)}
+        {#each data.foundStations as { id, name } (id)}
           <li><a href="/station/{id}">{name}</a></li>
         {/each}
       </ul>

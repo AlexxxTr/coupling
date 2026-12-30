@@ -6,28 +6,28 @@
 
   interface Props {
     entries: BoardEntry[];
-    show: 'departures' | 'arrivals';
+    kind: 'departures' | 'arrivals';
     /** Read out as the table's name. */
     caption: string;
   }
 
-  let { entries, show, caption }: Props = $props();
+  let { entries, kind, caption }: Props = $props();
 
   /** Entries with a key that survives a refresh, and is unique even if iRail repeats itself. */
   const rows = $derived.by(() => {
-    const countsByTrain: Record<string, number> = {};
+    const countsByTrainKey: Record<string, number> = {};
 
     return entries.map((entry) => {
-      const train = `${entry.trainId} ${entry.time}`;
-      const countBefore = countsByTrain[train] ?? 0;
-      countsByTrain[train] = countBefore + 1;
+      const trainKey = `${entry.trainId} ${entry.time}`;
+      const countBefore = countsByTrainKey[trainKey] ?? 0;
+      countsByTrainKey[trainKey] = countBefore + 1;
 
-      return { entry, key: `${train} ${countBefore}` };
+      return { entry, key: `${trainKey} ${countBefore}` };
     });
   });
 </script>
 
-{#snippet name(text: string, isCancelled: boolean)}
+{#snippet struckIfCancelled(text: string, isCancelled: boolean)}
   {#if isCancelled}<s><BreakableName {text} /></s>{:else}<BreakableName {text} />{/if}
 {/snippet}
 
@@ -36,7 +36,7 @@
   <thead>
     <tr>
       <th scope="col">Time</th>
-      <th scope="col">{show === 'arrivals' ? 'Origin' : 'Destination'}</th>
+      <th scope="col">{kind === 'arrivals' ? 'Origin' : 'Destination'}</th>
       <th scope="col">Train</th>
       <th scope="col">Platform</th>
       <th scope="col">Delay</th>
@@ -45,18 +45,18 @@
   <tbody>
     {#each rows as { entry, key } (key)}
       <tr class={{ cancelled: entry.cancelled }}>
-        <td class="time">{@render name(formatTime(entry.time), entry.cancelled)}</td>
-        <td class="other">{@render name(entry.other.name, entry.cancelled)}</td>
+        <td class="time">{@render struckIfCancelled(formatTime(entry.time), entry.cancelled)}</td>
+        <td class="other">{@render struckIfCancelled(entry.other.name, entry.cancelled)}</td>
         <td class="train">
           {#if entry.trainId}
             <a href={trainUrl(entry.trainId, entry.time)}
-            >{@render name(entry.trainName, entry.cancelled)}</a>
+            >{@render struckIfCancelled(entry.trainName, entry.cancelled)}</a>
           {:else}
-            {@render name(entry.trainName, entry.cancelled)}
+            {@render struckIfCancelled(entry.trainName, entry.cancelled)}
           {/if}
         </td>
         <td class="platform">
-          {@render name(entry.platform ?? '', entry.cancelled && !!entry.platform)}
+          {@render struckIfCancelled(entry.platform ?? '', entry.cancelled && !!entry.platform)}
         </td>
         <td class="delay">
           {#if entry.cancelled}

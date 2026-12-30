@@ -13,19 +13,19 @@ export const load: PageServerLoad = async ({
   // The server has its own cache. A browser that keeps the page would show old departures.
   setHeaders({ 'cache-control': 'private, no-store' });
 
-  const show = url.searchParams.get('show') === 'arrivals' ? 'arrivals' : 'departures';
-  const shared = { station: { id: station.id, name: station.name }, show } as const;
+  const tab = url.searchParams.get('show') === 'arrivals' ? 'arrivals' : 'departures';
+  const commonData = { station: { id: station.id, name: station.name }, tab } as const;
 
   try {
-    const board = await getBoard(station.id, show === 'arrivals' ? 'arrival' : 'departure');
-    return { ...shared, board, problem: null };
+    const board = await getBoard(station.id, tab === 'arrivals' ? 'arrival' : 'departure');
+    return { ...commonData, board, problem: null };
   } catch (cause) {
-    if (cause instanceof NotFoundError) return { ...shared, board: null, problem: 'unknown' as const };
+    if (cause instanceof NotFoundError) return { ...commonData, board: null, problem: 'unknown' as const };
     if (!(cause instanceof UnavailableError)) throw cause;
 
     console.warn(cause.message);
     locals.status = 503;
 
-    return { ...shared, board: null, problem: 'unavailable' as const };
+    return { ...commonData, board: null, problem: 'unavailable' as const };
   }
 };

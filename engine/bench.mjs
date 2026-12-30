@@ -6,7 +6,7 @@ const HIGHLIGHT_LIMIT_MS = 50;
 const [WIDTH, HEIGHT] = [1280, 800];
 
 // Six journeys of ten stops, by station id: long lines, in both directions.
-const JOURNEYS = [
+const JOURNEY_STATION_IDS = [
   // Oostende, Brugge, Gent, Brussels-South, -Central, -North, Leuven, Liège, Verviers, Welkenraedt
   ['8891702', '8891009', '8892007', '8814001', '8813003', '8812005', '8833001', '8841004', '8844008', '8844503'],
   // Arlon, Libramont, Namur, Brussels-North, -Central, -South, Gent, Brugge, Oostende, Brugge
@@ -78,14 +78,17 @@ function report(name, { firstMs, averageMs, slowestMs }, limitMs) {
 
 const meta = JSON.parse(readMapFile('map-meta.json'));
 const labels = [...meta.towns, ...meta.stations.map((station) => station.name)];
-const labelWidths = toArrayArguments(Float32Array.from(labels, (label) => label.length * 6.5));
+
+const labelWidthsArguments = toArrayArguments(
+  Float32Array.from(labels, (label) => label.length * 6.5),
+);
 
 const mapFile = readMapFile('map.bin');
 const mapBytes = mapFile.buffer.slice(mapFile.byteOffset, mapFile.byteOffset + mapFile.length);
-const mapWords = toArrayArguments(new Uint32Array(mapBytes));
+const mapWordsArguments = toArrayArguments(new Uint32Array(mapBytes));
 
 // The engine reads the same words both as integers and as floats.
-const handle = engine.eng_init(...mapWords, ...mapWords, ...labelWidths);
+const handle = engine.eng_init(...mapWordsArguments, ...mapWordsArguments, ...labelWidthsArguments);
 if (handle === 0n) throw new Error('The engine refused map.bin');
 
 function stationNumberOf(shortId) {
@@ -99,22 +102,24 @@ function stationNumberOf(shortId) {
 // restricted track, the number of stops and the stops.
 const FIRST_JOURNEY_STYLE = 11;
 
-const layers = JOURNEYS.map((stationIds, i) => {
+const layers = JOURNEY_STATION_IDS.map((stationIds, i) => {
   const stationNumbers = stationIds.map(stationNumberOf);
   return [FIRST_JOURNEY_STYLE + i, 1, 0, stationNumbers.length, ...stationNumbers];
 });
 
-const highlightWords = toArrayArguments(Uint32Array.from([layers.length, ...layers.flat()]));
+const highlightWordsArguments = toArrayArguments(
+  Uint32Array.from([layers.length, ...layers.flat()]),
+);
 
 function setHighlight() {
-  const missingPathCount = toUnsigned(engine.eng_set_highlight(handle, ...highlightWords));
+  const missingPathCount = toUnsigned(engine.eng_set_highlight(handle, ...highlightWordsArguments));
   if (missingPathCount !== 0) throw new Error(`${missingPathCount} stop pairs without a path`);
 }
 
 /** The place of a latitude on the Web Mercator square: 0 in the north, 1 in the south. */
 const mercatorY = (lat) => (1 - Math.asinh(Math.tan((lat * Math.PI) / 180)) / Math.PI) / 2;
 
-const drawList = toArrayArguments(new Float32Array(400_000));
+const drawListArguments = toArrayArguments(new Float32Array(400_000));
 let drawnWordCount = 0;
 
 function drawFrame({ lon, lat, zoom }) {
@@ -122,22 +127,22 @@ function drawFrame({ lon, lat, zoom }) {
   const cy = mercatorY(lat);
 
   drawnWordCount = toUnsigned(
-    engine.eng_frame(handle, cx, cy, zoom, WIDTH, HEIGHT, ...drawList),
+    engine.eng_frame(handle, cx, cy, zoom, WIDTH, HEIGHT, ...drawListArguments),
   );
 
   if (drawnWordCount === 0 || drawnWordCount === 0xffffffff) throw new Error('No frame');
 }
 
-const COUNTRY = { lon: 4.45, lat: 50.5, zoom: 7.5 };
-const BRUSSELS = { lon: 4.36, lat: 50.85, zoom: 12 };
+const COUNTRY_VIEW = { lon: 4.45, lat: 50.5, zoom: 7.5 };
+const BRUSSELS_VIEW = { lon: 4.36, lat: 50.85, zoom: 12 };
 
-report('country, zoom 7.5', measure(100, () => drawFrame(COUNTRY)), FRAME_LIMIT_MS);
+report('country, zoom 7.5', measure(100, () => drawFrame(COUNTRY_VIEW)), FRAME_LIMIT_MS);
 report('eng_set_highlight, 6 journeys of 10 stops', measure(50, setHighlight), HIGHLIGHT_LIMIT_MS);
 
-report('country with 6 journeys, zoom 7.5', measure(100, () => drawFrame(COUNTRY)), FRAME_LIMIT_MS);
+report('country with 6 journeys, zoom 7.5', measure(100, () => drawFrame(COUNTRY_VIEW)), FRAME_LIMIT_MS);
 print(`     ${drawnWordCount} words`);
 
-report('Brussels with 6 journeys, zoom 12', measure(100, () => drawFrame(BRUSSELS)), FRAME_LIMIT_MS);
+report('Brussels with 6 journeys, zoom 12', measure(100, () => drawFrame(BRUSSELS_VIEW)), FRAME_LIMIT_MS);
 print(`     ${drawnWordCount} words`);
 
 process.exitCode = isOverALimit ? 1 : 0;

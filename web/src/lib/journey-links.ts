@@ -1,4 +1,4 @@
-import { shift } from './time.ts';
+import { brusselsTimeAfter } from './time.ts';
 import type { Journey, JourneySearch } from './types.ts';
 
 type SearchedStations = Pick<JourneySearch, 'from' | 'to'>;
@@ -16,16 +16,18 @@ export function journeyUrl({
 
 /** The journeys that arrive before all of these. The list can't be empty. */
 export function earlierUrl(journeys: Journey[], { from, to }: SearchedStations): string {
-  const firstArrival = Math.min(...journeys.map((journey) => journey.arrival));
+  const firstArrivalUnix = Math.min(...journeys.map((journey) => journey.arrival));
+
   return journeyUrl({
-    from, to, ...shift(firstArrival, -1), by: 'arrival',
+    from, to, ...brusselsTimeAfter(firstArrivalUnix, -1), by: 'arrival',
   });
 }
 
 /** The journeys that leave after all of these. The list can't be empty. */
 export function laterUrl(journeys: Journey[], { from, to }: SearchedStations): string {
-  const lastDeparture = Math.max(...journeys.map((journey) => journey.departure));
+  const lastDepartureUnix = Math.max(...journeys.map((journey) => journey.departure));
+
   return journeyUrl({
-    from, to, ...shift(lastDeparture, 1), by: 'departure',
+    from, to, ...brusselsTimeAfter(lastDepartureUnix, 1), by: 'departure',
   });
 }

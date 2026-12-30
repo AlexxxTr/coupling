@@ -5,7 +5,7 @@
   import { trainLayers } from '#lib/map/highlight.ts';
   import { showOnMap } from '#lib/map/shown.svelte.ts';
   import {
-    endWithDelay, endsOf, startsAfter, travelDates,
+    endUnixWithDelay, endsOf, startsAfter, travelDates,
   } from '#lib/stops.ts';
   import { addDays, formatDate } from '#lib/time.ts';
   import type { PageProps } from './$types';
@@ -78,9 +78,9 @@
 <RefreshBar
   dependency="coupling:train"
   fetched={data.train}
-  subject="Train information"
+  updatedLabel="Train information"
   nothingFoundText={data.problem === 'unknown' ? 'No information for this train on this date' : undefined}
-  finalAfterUnix={data.train ? endWithDelay(stops) + 3600 : undefined}
+  finalAfterUnix={data.train ? endUnixWithDelay(stops) + 3600 : undefined}
 >
   <input type="hidden" name="date" value={data.date} />
   <!-- Without a train we don't know yet if it is the right date. -->
