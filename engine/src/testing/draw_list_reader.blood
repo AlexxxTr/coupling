@@ -22,22 +22,22 @@ pub struct Command { pub kind: u32, pub style: u32, pub rest: Vec<f32> }
 /// Traps when a command is unknown or runs past the end.
 pub fn read_draw_list(words: [f32]) -> Vec<Command> {
     let commands: Vec<Command> = []
-    let next_word: u64 = 0
+    let next_word_index: u64 = 0
 
-    while next_word < words.len() {
-        let kind = words[next_word].to_u32()
-        let style = words[next_word + 1].to_u32()
+    while next_word_index < words.len() {
+        let kind = words[next_word_index].to_u32()
+        let style = words[next_word_index + 1].to_u32()
         assert kind >= 1 && kind <= 4
 
-        let rest_start = next_word + 2
+        let rest_start = next_word_index + 2
         let rest_size: u64 = 3
         if kind == LINE || kind == DASHED_LINE {
             rest_size = words[rest_start].to_u64() * 2
             rest_start += 1
         }
 
-        next_word = rest_start + rest_size
-        commands.push(Command { kind, style, rest: words[rest_start..next_word].to_vec() })
+        next_word_index = rest_start + rest_size
+        commands.push(Command { kind, style, rest: words[rest_start..next_word_index].to_vec() })
     }
     commands
 }
@@ -67,7 +67,7 @@ pub fn with_style(commands: [Command], style: u32) -> Vec<Command> {
     [command.clone() for command in commands if command.style == style]
 }
 
-/// The indexes of the labels, in the order of the draw list.
+/// The numbers of the labels, in the order of the draw list.
 pub fn labels_of(commands: [Command]) -> Vec<u32> {
     [command.rest[0].to_u32() for command in commands if command.kind == LABEL]
 }

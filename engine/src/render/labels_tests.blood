@@ -96,9 +96,9 @@ test "a stop without a width for its name is still named once" {
     let map_engine = engine.Engine.from_file(file, engine.testing.floats_of(file), no_widths)?
     let _ = map_engine.show_routes(engine.testing.one_leg(10, [0u32, 1]))?
 
-    let labels = engine.testing.labels_of(engine.testing.view_of_all(map_engine))
-    let labels_of_a = [label for label in labels if label == 2]
-    assert labels_of_a.len() == 1
+    let label_numbers = engine.testing.labels_of(engine.testing.view_of_all(map_engine))
+    let label_numbers_of_a = [label_number for label_number in label_numbers if label_number == 2]
+    assert label_numbers_of_a.len() == 1
 }
 
 test "a station's name does not cover its dot" {

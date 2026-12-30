@@ -11,9 +11,9 @@ priv fn tiny_map_at(
 test "routing-only edges are not drawn" {
     // All five edges are in view.
     let commands = tiny_map_at(4.15, 50.0, 11.0)?
-    let tracks = engine.testing.with_style(commands, engine.testing.RAIL).len()
-    let high_speed_tracks = engine.testing.with_style(commands, engine.testing.HIGH_SPEED_RAIL).len()
-    assert tracks + high_speed_tracks == 4
+    let track_count = engine.testing.with_style(commands, engine.testing.RAIL).len()
+    let high_speed_track_count = engine.testing.with_style(commands, engine.testing.HIGH_SPEED_RAIL).len()
+    assert track_count + high_speed_track_count == 4
 }
 
 test "an edge outside the view writes nothing" {

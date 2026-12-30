@@ -1,15 +1,15 @@
 namespace engine.interaction
 
-/// Clicks on a pixel in an 800 x 600 view centred on a place. Returns the station, or -1.
+/// Clicks on a pixel in an 800 x 600 view centred on a place. Returns the station number, or -1.
 priv fn click(map_engine: engine.Engine, centre: engine.geometry.Point, zoom: f64, x: f64, y: f64) -> i32 {
     let possible_view = engine.geometry.View.from_centre(centre.x, centre.y, zoom, 800.0, 600.0)
     let .Some(view) = possible_view else {
         assert false
         return -1
     }
-    let nearest = find_station(map_engine.map, map_engine.highlight, view, x, y)
+    let nearest_station_number = find_station(map_engine.map, map_engine.highlight, view, x, y)
 
-    if nearest is .Some(station_number) { station_number.to_i32() } else { -1 }
+    if nearest_station_number is .Some(station_number) { station_number.to_i32() } else { -1 }
 }
 
 /// Clicks this many pixels right of station A.

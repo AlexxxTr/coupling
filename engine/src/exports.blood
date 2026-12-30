@@ -43,15 +43,15 @@ pub fn eng_frame(handle: u64, cx: f64, cy: f64, zoom: f64, w: f64, h: f64, mut o
     written
 }
 
-/// The station whose dot is near pixel `x`, `y`, or -1.
+/// The number of the station whose dot is near pixel `x`, `y`, or -1.
 @export("eng_hit_test")
 pub fn eng_hit_test(handle: u64, cx: f64, cy: f64, zoom: f64, w: f64, h: f64, x: f64, y: f64) -> i32 {
     let .Some(view) = engine.geometry.View.from_centre(cx, cy, zoom, w, h) else { return -1 }
 
-    let nearest = std.hot.try_with_box(handle) { (map_engine: Engine) -> Option<u64> =>
+    let nearest_station_number = std.hot.try_with_box(handle) { (map_engine: Engine) -> Option<u64> =>
         engine.interaction.find_station(map_engine.map, map_engine.highlight, view, x, y)
     } ?? .None
-    if nearest is .Some(station_number) { station_number.to_i32() } else { -1 }
+    if nearest_station_number is .Some(station_number) { station_number.to_i32() } else { -1 }
 }
 
 /// Writes cx, cy and zoom, and returns 1. Returns 0 and writes nothing when there is no view that
@@ -77,12 +77,12 @@ pub fn eng_fit(handle: u64, stations: [u32], w: f64, h: f64, padding: f64, mut o
 pub fn eng_set_highlight(handle: u64, words: [u32]) -> u32 {
     let .Some(map_engine) = std.hot.try_box_take<Engine>(handle) else { return 0 }
 
-    let pairs_without_path = try { map_engine.show_routes(words)? } catch {
+    let pathless_pair_count = try { map_engine.show_routes(words)? } catch {
         engine.highlight.MalformedWords { .. } => MALFORMED,
     }
 
     std.hot.box_put(handle, move map_engine)
-    pairs_without_path
+    pathless_pair_count
 }
 
 /// Draws one layer on top and fades the others, or none for -1. Returns 0, and changes nothing,

@@ -1,7 +1,8 @@
 namespace engine.map
 
 // The map in memory. The fields are explained under "Shared contracts" in the plan that exports.blood names.
-// An item's number, such as a station number, is its index in the list here.
+// An item's number, such as `station_number`, is its index in the list here. Towns and stations also
+// have a label number: first come the towns, then the stations.
 
 pub struct Map {
     pub node_count: u32
@@ -14,23 +15,23 @@ pub struct Map {
     pub borders: Vec<Border>
     /// In pixels. Of the towns, then of the stations.
     pub label_widths: Vec<f32>
-    /// Label indexes, the most important first.
+    /// Label numbers, the most important first.
     pub label_order: Vec<u32>
 }
 
-/// A run of `Map.points`, `start` up to but not including `end`.
+/// A run of `Map.points`, from point number `start` up to but not including `end`.
 @derive(Copy)
 pub struct Line { pub start: u64, pub end: u64, pub bounds: engine.geometry.Bounds }
 
 /// A piece of track between two nodes.
 @derive(Copy)
-pub struct Edge { pub from: u32, pub to: u32, priv flags: u32, pub length: f32, pub line: Line }
+pub struct Edge { pub from_node_number: u32, pub to_node_number: u32, priv flags: u32, pub length: f32, pub line: Line }
 
 @derive(Copy)
 pub struct Station { pub place: engine.geometry.Point, priv flags: u32, pub rank: f32 }
 
 @derive(Copy)
-pub struct Link { pub station: u32, pub node: u32, pub length: f32 }
+pub struct Link { pub station_number: u32, pub node_number: u32, pub length: f32 }
 
 @derive(Copy)
 pub struct Town { pub place: engine.geometry.Point, pub population: f32 }

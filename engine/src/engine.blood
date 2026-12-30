@@ -21,5 +21,5 @@ pub fn Engine.show_routes(mut map_engine: Engine, words: [u32]) -> u32 fails { e
     map_engine.highlight = engine.highlight.Highlight.none(map_engine.map)
     map_engine.highlight = engine.highlight.Highlight.from_words(map_engine.map, map_engine.graph, words)?
 
-    map_engine.highlight.pairs_without_path
+    map_engine.highlight.pathless_pair_count
 }

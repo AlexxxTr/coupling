@@ -25,27 +25,27 @@ priv fn draw_labels(
     let taken_room = TakenRoom { name_boxes: [], stop_count: 0, lost_town_boxes: [] }
     let town_count = map.towns.len()
 
-    for stop in highlight.stops {
-        draw_label(map, highlight, view, town_count.to_u32() + stop, mut taken_room, mut out, mut written)?
+    for station_number in highlight.stop_station_numbers {
+        draw_label(map, highlight, view, town_count.to_u32() + station_number, mut taken_room, mut out, mut written)?
     }
     taken_room.stop_count = taken_room.name_boxes.len()
 
-    for label in map.label_order {
-        let i = label.to_u64()
+    for label_number in map.label_order {
+        let i = label_number.to_u64()
         let is_stop = i >= town_count && highlight.roles[i - town_count] != .None
         if is_stop || !may_be_named(map, i, view.zoom) { continue }
 
-        draw_label(map, highlight, view, label, mut taken_room, mut out, mut written)?
+        draw_label(map, highlight, view, label_number, mut taken_room, mut out, mut written)?
     }
 }
 
-priv fn may_be_named(map: engine.map.Map, label: u64, zoom: f64) -> bool {
-    let is_town = label < map.towns.len()
+priv fn may_be_named(map: engine.map.Map, label_number: u64, zoom: f64) -> bool {
+    let is_town = label_number < map.towns.len()
     if !is_town { return zoom >= STATION_NAMES_ZOOM }
     if zoom >= ALL_TOWNS_ZOOM { return true }
 
     let smallest_town = if zoom >= MEDIUM_TOWNS_ZOOM { MEDIUM_TOWN } else { LARGE_TOWN }
-    map.towns[label].population >= smallest_town
+    map.towns[label_number].population >= smallest_town
 }
 
 /// Draws the label if its box is still free. Labels out of view take their place too: if they
@@ -54,12 +54,12 @@ priv fn draw_label(
     map: engine.map.Map,
     highlight: engine.highlight.Highlight,
     view: engine.geometry.View,
-    label: u32,
+    label_number: u32,
     mut taken_room: TakenRoom,
     mut out: [f32],
     mut written: u64,
 ) fails { BufferFull } {
-    let i = label.to_u64()
+    let i = label_number.to_u64()
     let is_town = i < map.towns.len()
     let (x, baseline) = if is_town {
         town_label_position(view, map.towns[i])
@@ -75,7 +75,7 @@ priv fn draw_label(
     if !overlaps(box, screen) { return }
 
     let style = if is_town { TOWN_LABEL } else { STATION_LABEL }
-    put_label(style, label, x, baseline, mut out, mut written)?
+    put_label(style, label_number, x, baseline, mut out, mut written)?
 }
 
 /// The centre and baseline of a town's name: right on the town.

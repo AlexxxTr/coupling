@@ -11,7 +11,7 @@ priv const LAST_ROUTE_STYLE: u32 = 16
 pub struct MalformedWords {}
 
 priv struct RequestedLayer { style: u32, legs: Vec<RequestedLeg> }
-priv struct RequestedLeg { allow_restricted: bool, stops: Vec<u32> }
+priv struct RequestedLeg { allow_restricted: bool, station_numbers: Vec<u32> }
 
 /// A count is never used to reserve memory: every item takes a word, so a count that is too large
 /// runs out of words. No words at all means no layers.
@@ -19,47 +19,51 @@ priv fn read_request(words: [u32], station_count: u64) -> Vec<RequestedLayer> fa
     let layers: Vec<RequestedLayer> = []
     if words.len() == 0 { return layers }
 
-    let next: u64 = 0
-    let layer_count = take_word(words, mut next)?
+    let next_word_index: u64 = 0
+    let layer_count = take_word(words, mut next_word_index)?
     for _ in 0..layer_count {
-        layers.push(read_layer(words, mut next, station_count)?)
+        layers.push(read_layer(words, mut next_word_index, station_count)?)
     }
 
-    if next != words.len() { fail MalformedWords {} }
+    if next_word_index != words.len() { fail MalformedWords {} }
     layers
 }
 
-priv fn read_layer(words: [u32], mut next: u64, station_count: u64) -> RequestedLayer fails { MalformedWords } {
-    let style = take_word(words, mut next)?
+priv fn read_layer(
+    words: [u32],
+    mut next_word_index: u64,
+    station_count: u64,
+) -> RequestedLayer fails { MalformedWords } {
+    let style = take_word(words, mut next_word_index)?
     if style < FIRST_ROUTE_STYLE || style > LAST_ROUTE_STYLE { fail MalformedWords {} }
 
     let legs: Vec<RequestedLeg> = []
-    let leg_count = take_word(words, mut next)?
+    let leg_count = take_word(words, mut next_word_index)?
     for _ in 0..leg_count {
-        legs.push(read_leg(words, mut next, station_count)?)
+        legs.push(read_leg(words, mut next_word_index, station_count)?)
     }
     RequestedLayer { style, legs }
 }
 
-priv fn read_leg(words: [u32], mut next: u64, station_count: u64) -> RequestedLeg fails { MalformedWords } {
-    let restricted_word = take_word(words, mut next)?
+priv fn read_leg(words: [u32], mut next_word_index: u64, station_count: u64) -> RequestedLeg fails { MalformedWords } {
+    let restricted_word = take_word(words, mut next_word_index)?
     if restricted_word > 1 { fail MalformedWords {} }
 
-    let stops: Vec<u32> = []
-    let stop_count = take_word(words, mut next)?
+    let station_numbers: Vec<u32> = []
+    let stop_count = take_word(words, mut next_word_index)?
     for _ in 0..stop_count {
-        let station_number = take_word(words, mut next)?
+        let station_number = take_word(words, mut next_word_index)?
         if station_number.to_u64() >= station_count { fail MalformedWords {} }
 
-        stops.push(station_number)
+        station_numbers.push(station_number)
     }
-    RequestedLeg { allow_restricted: restricted_word == 1, stops }
+    RequestedLeg { allow_restricted: restricted_word == 1, station_numbers }
 }
 
-priv fn take_word(words: [u32], mut next: u64) -> u32 fails { MalformedWords } {
-    if next >= words.len() { fail MalformedWords {} }
+priv fn take_word(words: [u32], mut next_word_index: u64) -> u32 fails { MalformedWords } {
+    if next_word_index >= words.len() { fail MalformedWords {} }
 
-    let word = words[next]
-    next += 1
+    let word = words[next_word_index]
+    next_word_index += 1
     word
 }

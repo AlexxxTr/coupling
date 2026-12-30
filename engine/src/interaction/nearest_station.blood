@@ -12,7 +12,7 @@ pub fn find_station(
     x: f64,
     y: f64,
 ) -> Option<u64> {
-    let nearest: Option<u64> = .None
+    let nearest_number: Option<u64> = .None
     let smallest_square = CLICK_RADIUS * CLICK_RADIUS
 
     for i in 0..map.stations.len() {
@@ -24,10 +24,10 @@ pub fn find_station(
         let square_distance = across * across + down * down
 
         // The radius itself still counts. False for NaN.
-        if square_distance < smallest_square || (nearest.is_none() && square_distance == smallest_square) {
-            nearest = .Some(i)
+        if square_distance < smallest_square || (nearest_number.is_none() && square_distance == smallest_square) {
+            nearest_number = .Some(i)
             smallest_square = square_distance
         }
     }
-    nearest
+    nearest_number
 }

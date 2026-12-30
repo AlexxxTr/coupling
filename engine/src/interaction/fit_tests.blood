@@ -1,9 +1,15 @@
 namespace engine.interaction
 
 /// Fits the stations on the map in this file.
-priv fn fitted(file: [u32], stations: [u32], w: f64, h: f64, padding: f64) -> Camera fails { engine.map.InvalidFile } {
+priv fn fitted(
+    file: [u32],
+    station_numbers: [u32],
+    w: f64,
+    h: f64,
+    padding: f64,
+) -> Camera fails { engine.map.InvalidFile } {
     let map_engine = engine.testing.engine_of(file)?
-    let camera = fit_stations(map_engine.map, stations, w, h, padding)
+    let camera = fit_stations(map_engine.map, station_numbers, w, h, padding)
     assert camera.is_some()
     camera ?? Camera { cx: 0.0, cy: 0.0, zoom: 0.0 }
 }
@@ -13,7 +19,7 @@ priv fn is_same(camera: Camera, other: Camera) -> bool {
 }
 
 /// How far the outermost of the tiny map's stations is from the nearest side of the view.
-priv fn smallest_margin(camera: Camera, stations: [u32], w: f64, h: f64) -> f64 {
+priv fn smallest_margin(camera: Camera, station_numbers: [u32], w: f64, h: f64) -> f64 {
     let possible_view = engine.geometry.View.from_centre(camera.cx, camera.cy, camera.zoom, w, h)
     let .Some(view) = possible_view else {
         assert false
@@ -21,7 +27,7 @@ priv fn smallest_margin(camera: Camera, stations: [u32], w: f64, h: f64) -> f64 
     }
     let smallest = std.f64.INFINITY
 
-    for station_number in stations {
+    for station_number in station_numbers {
         // The tiny map's stations are 0.1 degree apart.
         let place = engine.geometry.Point.from_degrees(4.0 + station_number.to_f64() * 0.1, 50.0001)
         for margin in [view.x(place), w - view.x(place), view.y(place), h - view.y(place)] {
@@ -76,11 +82,11 @@ test "fit stays between zoom 6.5 and 14" {
 
 test "padding that leaves no room is ignored" {
     let file = engine.testing.tiny_file()
-    let stations = [0u32, 1, 2]
-    let unpadded = fitted(file, stations, 800.0, 600.0, 0.0)?
+    let station_numbers = [0u32, 1, 2]
+    let unpadded = fitted(file, station_numbers, 800.0, 600.0, 0.0)?
 
     for padding in [400.0f64, 5000.0, 1.0e308, -10.0] {
-        assert is_same(fitted(file, stations, 800.0, 600.0, padding)?, unpadded)
+        assert is_same(fitted(file, station_numbers, 800.0, 600.0, padding)?, unpadded)
     }
-    assert engine.testing.is_close(smallest_margin(unpadded, stations, 800.0, 600.0), 0.0, 0.1)
+    assert engine.testing.is_close(smallest_margin(unpadded, station_numbers, 800.0, 600.0), 0.0, 0.1)
 }

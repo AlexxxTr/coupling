@@ -8,15 +8,15 @@ priv fn draw_routes(
     mut out: [f32],
     mut written: u64,
 ) fails { BufferFull } {
-    let fading = if highlight.emphasis.is_some() { FADED } else { 0 }
+    let fading = if highlight.emphasised_layer_number.is_some() { FADED } else { 0 }
     for i in 0..highlight.layers.len() {
-        if highlight.emphasis == .Some(i) { continue }
+        if highlight.emphasised_layer_number == .Some(i) { continue }
 
         let layer = highlight.layers[i]
         draw_route(map, highlight, view, layer, layer.style + fading, mut out, mut written)?
     }
 
-    if highlight.emphasis is .Some(i) {
+    if highlight.emphasised_layer_number is .Some(i) {
         let layer = highlight.layers[i]
         draw_route(map, highlight, view, layer, layer.style, mut out, mut written)?
     }
@@ -58,8 +58,8 @@ priv fn draw_route_tracks(
         if !is_in_view { continue }
 
         for i in 0..track_line.end - track_line.start {
-            let point_index = if track.lane.forward { track_line.start + i } else { track_line.end - 1 - i }
-            add_corner(mut line, corner_at(view, map.points[point_index], offset))
+            let point_number = if track.lane.forward { track_line.start + i } else { track_line.end - 1 - i }
+            add_corner(mut line, corner_at(view, map.points[point_number], offset))
         }
     }
 

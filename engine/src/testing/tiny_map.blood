@@ -28,7 +28,7 @@ pub const BORDER_POINTS_AT: u64 = 112
 
 /// The first word of an item.
 pub fn edge_at(edge_number: u64) -> u64 { EDGES_AT + edge_number * 6 }
-pub fn point_at(point_index: u64) -> u64 { POINTS_AT + point_index * 2 }
+pub fn point_at(point_number: u64) -> u64 { POINTS_AT + point_number * 2 }
 pub fn station_at(station_number: u64) -> u64 { STATIONS_AT + station_number * 4 }
 pub fn link_at(link_number: u64) -> u64 { LINKS_AT + link_number * 3 }
 pub fn town_at(town_number: u64) -> u64 { TOWNS_AT + town_number * 3 }
@@ -130,8 +130,17 @@ priv fn put_floats(mut words: Vec<u32>, numbers: [f32]) {
     }
 }
 
-priv fn put_edge(mut words: Vec<u32>, from: u32, to: u32, flags: u32, length: f32, first_point: u32, point_count: u32) {
-    words.append_copy([from, to, flags, std.f32.to_bits(length), first_point, point_count])
+priv fn put_edge(
+    mut words: Vec<u32>,
+    from_node_number: u32,
+    to_node_number: u32,
+    flags: u32,
+    length: f32,
+    first_point_number: u32,
+    point_count: u32,
+) {
+    let length_bits = std.f32.to_bits(length)
+    words.append_copy([from_node_number, to_node_number, flags, length_bits, first_point_number, point_count])
 }
 
 priv fn put_station(mut words: Vec<u32>, longitude: f32, flags: u32, rank: f32) {
@@ -139,6 +148,6 @@ priv fn put_station(mut words: Vec<u32>, longitude: f32, flags: u32, rank: f32) 
     words.append_copy([flags, std.f32.to_bits(rank)])
 }
 
-priv fn put_link(mut words: Vec<u32>, station: u32, node: u32, length: f32) {
-    words.append_copy([station, node, std.f32.to_bits(length)])
+priv fn put_link(mut words: Vec<u32>, station_number: u32, node_number: u32, length: f32) {
+    words.append_copy([station_number, node_number, std.f32.to_bits(length)])
 }

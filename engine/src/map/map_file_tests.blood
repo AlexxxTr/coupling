@@ -97,20 +97,20 @@ test "an index or range outside the file is refused" {
 }
 
 test "numbers that are not finite, or not on the map, are refused" {
-    let edge_length = engine.testing.edge_at(0) + engine.testing.EDGE_LENGTH
-    let link_length = engine.testing.link_at(0) + engine.testing.LINK_LENGTH
-    let first_point = engine.testing.POINTS_AT
-    let last_point = engine.testing.point_at(12)
+    let edge_length_at = engine.testing.edge_at(0) + engine.testing.EDGE_LENGTH
+    let link_length_at = engine.testing.link_at(0) + engine.testing.LINK_LENGTH
+    let first_point_start = engine.testing.POINTS_AT
+    let last_point_start = engine.testing.point_at(12)
     let station_start = engine.testing.station_at(0)
     let town_start = engine.testing.town_at(0)
-    let float_fields = [
-        edge_length,
-        first_point,
-        last_point + engine.testing.LATITUDE,
+    let float_word_indexes = [
+        edge_length_at,
+        first_point_start,
+        last_point_start + engine.testing.LATITUDE,
         station_start,
         station_start + engine.testing.LATITUDE,
         station_start + engine.testing.STATION_RANK,
-        link_length,
+        link_length_at,
         town_start,
         town_start + engine.testing.LATITUDE,
         town_start + engine.testing.TOWN_POPULATION,
@@ -118,17 +118,17 @@ test "numbers that are not finite, or not on the map, are refused" {
         engine.testing.TINY_WORDS - 1,
     ]
 
-    let not_a_number = std.f32.to_bits(std.f32.NAN)
-    let infinity: u32 = 0x7F800000
-    for word_index in float_fields {
-        assert is_change_refused(word_index, not_a_number)
-        assert is_change_refused(word_index, infinity)
+    let not_a_number_bits = std.f32.to_bits(std.f32.NAN)
+    let infinity_bits: u32 = 0x7F800000
+    for word_index in float_word_indexes {
+        assert is_change_refused(word_index, not_a_number_bits)
+        assert is_change_refused(word_index, infinity_bits)
     }
 
-    assert is_change_refused(first_point, std.f32.to_bits(181.0))
-    assert is_change_refused(first_point + engine.testing.LATITUDE, std.f32.to_bits(90.0))
+    assert is_change_refused(first_point_start, std.f32.to_bits(181.0))
+    assert is_change_refused(first_point_start + engine.testing.LATITUDE, std.f32.to_bits(90.0))
 
     // Route finding needs lengths that are not negative.
-    assert is_change_refused(edge_length, std.f32.to_bits(-1.0))
-    assert is_change_refused(link_length, std.f32.to_bits(-1.0))
+    assert is_change_refused(edge_length_at, std.f32.to_bits(-1.0))
+    assert is_change_refused(link_length_at, std.f32.to_bits(-1.0))
 }

@@ -67,8 +67,8 @@ test "a dead handle draws nothing" {
     eng_free(handle)
 
     let out: Vec<f32> = Vec.filled(1000, 0.0f32)
-    for dead in [0u64, handle, 12345, std.u64.MAX] {
-        assert eng_frame(dead, 0.5, 0.3, 11.0, 800.0, 600.0, mut out) == 0
+    for dead_handle in [0u64, handle, 12345, std.u64.MAX] {
+        assert eng_frame(dead_handle, 0.5, 0.3, 11.0, 800.0, 600.0, mut out) == 0
     }
 }
 

@@ -11,35 +11,37 @@ pub const TRACK_Y: f32 = 300.0
 pub const STATION_Y: f32 = 299.77
 
 /// The highlight words for one layer of one leg.
-pub fn one_leg(style: u32, stops: [u32]) -> Vec<u32> { layers_of([(style, stops.to_vec())]) }
+pub fn one_leg(style: u32, station_numbers: [u32]) -> Vec<u32> { layers_of([(style, station_numbers.to_vec())]) }
 
 /// The highlight words for layers of one leg each, without restricted track.
 pub fn layers_of(layers: [(u32, Vec<u32>)]) -> Vec<u32> {
     let words: Vec<u32> = [layers.len().to_u32()]
 
-    for (style, stops) in layers {
-        words.append_copy([style, 1, 0, stops.len().to_u32()])
-        words.append_copy(stops)
+    for (style, station_numbers) in layers {
+        words.append_copy([style, 1, 0, station_numbers.len().to_u32()])
+        words.append_copy(station_numbers)
     }
     words
 }
 
-/// The map in this file, with a highlight.
+/// The map in this file, with the routes of these highlight words.
 pub fn engine_with_routes(
     file: [u32],
-    highlight: [u32],
+    highlight_words: [u32],
 ) -> engine.Engine fails { engine.map.InvalidFile, engine.highlight.MalformedWords } {
     let map_engine = engine_of(file)?
-    let _ = map_engine.show_routes(highlight)?
+    let _ = map_engine.show_routes(highlight_words)?
     map_engine
 }
 
 /// Everything in view.
 pub fn view_of_all(map_engine: engine.Engine) -> Vec<Command> { drawn(map_engine, 4.15, 50.0, 11.0) }
 
-/// Everything in view on the tiny map with this highlight.
-pub fn tiny_view(highlight: [u32]) -> Vec<Command> fails { engine.map.InvalidFile, engine.highlight.MalformedWords } {
-    view_of_all(engine_with_routes(tiny_file(), highlight)?)
+/// Everything in view on the tiny map with these highlight words.
+pub fn tiny_view(
+    highlight_words: [u32],
+) -> Vec<Command> fails { engine.map.InvalidFile, engine.highlight.MalformedWords } {
+    view_of_all(engine_with_routes(tiny_file(), highlight_words)?)
 }
 
 /// Whether the line goes from one x to another.

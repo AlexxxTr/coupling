@@ -24,17 +24,17 @@ test "eng_set_highlight returns the number of stop pairs without a path" {
 
 test "emphasis on layer 1 draws it last and fades layer 0" {
     let handle = tiny_handle()?
-    let three_layers = engine.testing.layers_of([(11, [0u32, 3]), (12, [0u32, 2]), (16, [1u32, 2])])
-    assert eng_set_highlight(handle, three_layers) == 1
+    let three_layer_words = engine.testing.layers_of([(11, [0u32, 3]), (12, [0u32, 2]), (16, [1u32, 2])])
+    assert eng_set_highlight(handle, three_layer_words) == 1
     assert route_styles(handle) == [11u32, 11, 12, 16]
 
     // The dashed line fades too.
     assert eng_set_emphasis(handle, 1) == 1
     assert route_styles(handle) == [31u32, 31, 36, 12]
 
-    // Unknown layers change empty_words.
-    for unknown in [3i32, -2, std.i32.MAX, std.i32.MIN] {
-        assert eng_set_emphasis(handle, unknown) == 0
+    // Unknown layers change nothing.
+    for unknown_layer_number in [3i32, -2, std.i32.MAX, std.i32.MIN] {
+        assert eng_set_emphasis(handle, unknown_layer_number) == 0
     }
     assert route_styles(handle) == [31u32, 31, 36, 12]
 
@@ -75,9 +75,9 @@ test "malformed highlight words return 0xFFFFFFFF and clear the route" {
     let handle = tiny_handle()?
 
     // There are 4 stations.
-    for unknown_station in [4u32, std.u32.MAX] {
+    for unknown_station_number in [4u32, std.u32.MAX] {
         assert eng_set_highlight(handle, engine.testing.one_leg(10, [0u32, 2])) == 0
-        assert eng_set_highlight(handle, engine.testing.one_leg(10, [0u32, unknown_station])) == MALFORMED
+        assert eng_set_highlight(handle, engine.testing.one_leg(10, [0u32, unknown_station_number])) == MALFORMED
         assert route_styles(handle).len() == 0
     }
     eng_free(handle)

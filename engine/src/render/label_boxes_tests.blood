@@ -15,8 +15,8 @@ test "a label's box is its own width by 14 px" {
 
         let commands = engine.testing.drawn(map_engine, 4.1, 50.0, 11.0)
         let town_labels = engine.testing.with_style(commands, engine.testing.TOWN_LABEL)
-        let expected: u64 = if fits { 2 } else { 1 }
-        assert town_labels.len() == expected
+        let expected_count: u64 = if fits { 2 } else { 1 }
+        assert town_labels.len() == expected_count
     }
 }
 
@@ -25,8 +25,8 @@ test "a name just out of view still keeps its place" {
     let file = file_with_towns((4.0, 50.1, 200000.0), (4.02, 50.1, 500.0))
 
     // Town 0 is at -24 px and town 1 at 5 px.
-    let labels = labels_drawn(file, 4.0 + 424.0 / 1456.36, 50.1, 11.0)?
-    assert !labels.contains(0) && !labels.contains(1)
+    let label_numbers = labels_drawn(file, 4.0 + 424.0 / 1456.36, 50.1, 11.0)?
+    assert !label_numbers.contains(0) && !label_numbers.contains(1)
 }
 
 test "a town that gives way to a stop is not replaced by a smaller neighbour" {

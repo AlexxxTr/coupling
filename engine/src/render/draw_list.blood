@@ -48,8 +48,8 @@ priv fn put_point(x: f64, y: f64, mut out: [f32], mut written: u64) fails { Buff
 }
 
 priv fn finish_line(count_at: u64, mut out: [f32], written: u64) {
-    let coordinates = written - count_at - 1
-    out[count_at] = (coordinates / 2).to_f32()
+    let coordinate_count = written - count_at - 1
+    out[count_at] = (coordinate_count / 2).to_f32()
 }
 
 priv fn put_circle(style: f32, x: f64, y: f64, radius: f64, mut out: [f32], mut written: u64) fails { BufferFull } {
@@ -60,9 +60,16 @@ priv fn put_circle(style: f32, x: f64, y: f64, radius: f64, mut out: [f32], mut 
 }
 
 /// The text is centred on `x`, with its baseline at `y`.
-priv fn put_label(style: f32, label: u32, x: f64, y: f64, mut out: [f32], mut written: u64) fails { BufferFull } {
+priv fn put_label(
+    style: f32,
+    label_number: u32,
+    x: f64,
+    y: f64,
+    mut out: [f32],
+    mut written: u64,
+) fails { BufferFull } {
     put(LABEL, mut out, mut written)?
     put(style, mut out, mut written)?
-    put(label.to_f32(), mut out, mut written)?
+    put(label_number.to_f32(), mut out, mut written)?
     put_point(x, y, mut out, mut written)?
 }

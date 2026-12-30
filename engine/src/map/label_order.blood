@@ -1,28 +1,28 @@
 namespace engine.map
 
-/// Label indexes, the most important first: towns by population, then the stations on the map by rank.
+/// Label numbers, the most important first: towns by population, then the stations on the map by rank.
 /// Equal ones stay in file order.
 priv fn order_labels(towns: [Town], stations: [Station]) -> Vec<u32> {
-    let order: Vec<u32> = Vec.with_capacity(towns.len() + stations.len())
+    let label_order: Vec<u32> = Vec.with_capacity(towns.len() + stations.len())
     for i in 0..towns.len() {
-        order.push(i.to_u32())
+        label_order.push(i.to_u32())
     }
-    order.sort_by { (town: u32, other: u32) -> Ordering =>
-        largest_first(towns[town.to_u64()].population, towns[other.to_u64()].population)
+    label_order.sort_by { (town_number: u32, other_number: u32) -> Ordering =>
+        largest_first(towns[town_number.to_u64()].population, towns[other_number.to_u64()].population)
     }
 
-    let on_map: Vec<u32> = []
+    let station_numbers: Vec<u32> = []
     for i in 0..stations.len() {
-        if stations[i].is_on_map() { on_map.push(i.to_u32()) }
+        if stations[i].is_on_map() { station_numbers.push(i.to_u32()) }
     }
-    on_map.sort_by { (station: u32, other: u32) -> Ordering =>
-        largest_first(stations[station.to_u64()].rank, stations[other.to_u64()].rank)
+    station_numbers.sort_by { (station_number: u32, other_number: u32) -> Ordering =>
+        largest_first(stations[station_number.to_u64()].rank, stations[other_number.to_u64()].rank)
     }
 
-    for station in on_map {
-        order.push(towns.len().to_u32() + station)
+    for station_number in station_numbers {
+        label_order.push(towns.len().to_u32() + station_number)
     }
-    order
+    label_order
 }
 
 priv fn largest_first(amount: f32, other: f32) -> Ordering {

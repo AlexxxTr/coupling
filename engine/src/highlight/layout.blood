@@ -34,12 +34,12 @@ priv fn lay_out(
     let layer = Layer { style: requested_layer.style, tracks: [], dashes: [] }
 
     for leg in requested_layer.legs {
-        for i in 1..leg.stops.len() {
-            let from_station = leg.stops[i - 1]
-            let to_station = leg.stops[i]
-            if from_station == to_station { continue }
+        for i in 1..leg.station_numbers.len() {
+            let from_station_number = leg.station_numbers[i - 1]
+            let to_station_number = leg.station_numbers[i]
+            if from_station_number == to_station_number { continue }
 
-            let way = search.find_way(map, graph, leg.allow_restricted, from_station, to_station)
+            let way = search.find_way(map, graph, leg.allow_restricted, from_station_number, to_station_number)
             add_way(mut highlight, mut layer, mut gaps, map, graph, way)
         }
     }
@@ -60,7 +60,7 @@ priv fn add_way(
     way: engine.routing.Way,
 ) {
     if way.gap is .Some(gap) {
-        highlight.pairs_without_path += 1
+        highlight.pathless_pair_count += 1
         if gap.comes_first {
             add_dash(mut highlight, mut layer, mut gaps, map, graph, gap)
         }
@@ -86,17 +86,17 @@ priv fn add_track(mut highlight: Highlight, mut layer: Layer, map: engine.map.Ma
     let is_joined = false
     if !layer.tracks.is_empty() {
         let previous = layer.tracks[layer.tracks.len() - 1]
-        let (_, previous_end) = ends_of(map, previous.edge_number, previous.lane.forward)
-        let (hop_start, _) = ends_of(map, hop.edge_number, hop.forward)
-        is_joined = previous_end == hop_start
+        let (_, previous_end_node_number) = ends_of(map, previous.edge_number, previous.lane.forward)
+        let (hop_start_node_number, _) = ends_of(map, hop.edge_number, hop.forward)
+        is_joined = previous_end_node_number == hop_start_node_number
     }
     layer.tracks.push(Track { edge_number: hop.edge_number, is_joined, lane })
 }
 
-/// The nodes where an edge starts and ends for a train in this direction.
+/// The numbers of the nodes where an edge starts and ends for a train in this direction.
 priv fn ends_of(map: engine.map.Map, edge_number: u32, forward: bool) -> (u32, u32) {
     let edge = map.edges[edge_number.to_u64()]
-    if forward { (edge.from, edge.to) } else { (edge.to, edge.from) }
+    if forward { (edge.from_node_number, edge.to_node_number) } else { (edge.to_node_number, edge.from_node_number) }
 }
 
 /// Layers with the same gap share its lanes, also when they cross it in opposite directions.
@@ -109,8 +109,9 @@ priv fn add_dash(
     gap: engine.routing.Gap,
 ) {
     let known_gap_number = gaps.find_index({ (other: engine.routing.Gap) -> bool =>
-        let is_same = other.from_place == gap.from_place && other.to_place == gap.to_place
-        let is_opposite = other.from_place == gap.to_place && other.to_place == gap.from_place
+        let is_same = other.from_place_number == gap.from_place_number && other.to_place_number == gap.to_place_number
+        let is_opposite =
+            other.from_place_number == gap.to_place_number && other.to_place_number == gap.from_place_number
         is_same || is_opposite
     })
     let gap_number = known_gap_number ?? gaps.len()
@@ -120,10 +121,10 @@ priv fn add_dash(
     }
 
     let layer_number = highlight.layers.len()
-    let forward = gaps[gap_number].from_place == gap.from_place
+    let forward = gaps[gap_number].from_place_number == gap.from_place_number
     let .Some(lane) = take_lane(mut highlight, map.edges.len() + gap_number, layer_number, forward) else { return }
 
-    let from = graph.locate(map, gap.from_place)
-    let to = graph.locate(map, gap.to_place)
+    let from = graph.locate(map, gap.from_place_number)
+    let to = graph.locate(map, gap.to_place_number)
     layer.dashes.push(Dash { from, to, lane })
 }

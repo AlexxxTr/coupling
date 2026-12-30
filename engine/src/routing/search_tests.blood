@@ -2,19 +2,19 @@ namespace engine.routing
 
 // Paths over the tiny map. Its nodes, edges and links are listed in testing/tiny_map.blood.
 
-priv const SHORTCUT: u64 = 3
-priv const CROSSOVER: u64 = 4
+priv const SHORTCUT_NUMBER: u64 = 3
+priv const CROSSOVER_NUMBER: u64 = 4
 
-/// The edges of the best path, in order. Edges travelled against their stored direction get 100 added.
+/// The edge numbers of the best path, in order. Edges travelled against their stored direction get 100 added.
 priv fn edges_between(
     file: [u32],
-    from_station: u32,
-    to_station: u32,
+    from_station_number: u32,
+    to_station_number: u32,
     allow_restricted: bool,
 ) -> Option<Vec<u32>> fails { engine.map.InvalidFile } {
-    let map_engine = engine.testing.engine_of(file)?
-    let search = Search.new(map_engine.map)
-    let path = find_path(mut search, map_engine.map, map_engine.graph, allow_restricted, from_station, to_station)
+    let engine.Engine { map, graph, .. } = engine.testing.engine_of(file)?
+    let search = Search.new(map)
+    let path = find_path(mut search, map, graph, allow_restricted, from_station_number, to_station_number)
     let .Some(hops) = path else { return .None }
 
     .Some(numbers_of(hops))
@@ -24,9 +24,9 @@ priv fn numbers_of(hops: [Hop]) -> Vec<u32> {
     [if hop.forward { hop.edge_number } else { hop.edge_number + 100 } for hop in hops]
 }
 
-priv fn is_path(path: Option<Vec<u32>>, wanted: [u32]) -> bool {
-    let .Some(edge_numbers) = path else { return false }
-    edge_numbers.view_of() == wanted
+priv fn is_path(edge_numbers: Option<Vec<u32>>, wanted_numbers: [u32]) -> bool {
+    let .Some(found_numbers) = edge_numbers else { return false }
+    found_numbers.view_of() == wanted_numbers
 }
 
 test "A to C goes through B, or takes the shortcut when restricted track is allowed" {
@@ -43,9 +43,9 @@ test "the way back uses the same edges against their direction" {
 
 /// The tiny map with a shortcut from A to C that every train may use. Via B is 14 300 m.
 priv fn file_with_shortcut(metres: f32) -> Vec<u32> {
-    let shortcut = engine.testing.edge_at(SHORTCUT)
-    let file = engine.testing.tiny_file_with(shortcut + engine.testing.EDGE_FLAGS, engine.testing.HIGH_SPEED)
-    engine.testing.set_float(mut file, shortcut + engine.testing.EDGE_LENGTH, metres)
+    let shortcut_start = engine.testing.edge_at(SHORTCUT_NUMBER)
+    let file = engine.testing.tiny_file_with(shortcut_start + engine.testing.EDGE_FLAGS, engine.testing.HIGH_SPEED)
+    engine.testing.set_float(mut file, shortcut_start + engine.testing.EDGE_LENGTH, metres)
     file
 }
 
@@ -63,7 +63,7 @@ test "high-speed track counts as 0.6 of its length for a train that may use rest
 test "a path may change track through the links of a station on the way" {
     // Without the crossover, and with A linked to the second track only.
     let file = engine.testing.tiny_file()
-    file[engine.testing.edge_at(CROSSOVER)] = 4
+    file[engine.testing.edge_at(CROSSOVER_NUMBER) + engine.testing.EDGE_FROM] = 4
     file[engine.testing.link_at(0) + engine.testing.LINK_NODE] = 3
 
     assert is_path(edges_between(file, 0, 2, false)?, [2u32, 1])

@@ -1,46 +1,47 @@
 namespace engine.highlight
 
-/// Fills `highlight.roles` and `highlight.stops`.
+/// Fills `highlight.roles` and `highlight.stop_station_numbers`.
 priv fn mark_stops(mut highlight: Highlight, layers: [RequestedLayer]) {
-    let ends_and_changes: Vec<u32> = []
-    let all_stops: Vec<u32> = []
+    // Ends and changes first, then every stop.
+    let station_numbers: Vec<u32> = []
+    let all_station_numbers: Vec<u32> = []
 
     for layer in layers {
-        let previous_end: Option<u32> = .None
+        let previous_station_number: Option<u32> = .None
 
         for leg in layer.legs {
-            if leg.stops.is_empty() { continue }
-            let first_station = leg.stops[0]
-            let last_station = leg.stops[leg.stops.len() - 1]
+            if leg.station_numbers.is_empty() { continue }
+            let first_station_number = leg.station_numbers[0]
+            let last_station_number = leg.station_numbers[leg.station_numbers.len() - 1]
 
-            ends_and_changes.push(first_station)
-            if previous_end is .Some(arrived_at) {
-                ends_and_changes.push(arrived_at)
-                highlight.roles[arrived_at.to_u64()] = .Change
-                highlight.roles[first_station.to_u64()] = .Change
+            station_numbers.push(first_station_number)
+            if previous_station_number is .Some(arrival_station_number) {
+                station_numbers.push(arrival_station_number)
+                highlight.roles[arrival_station_number.to_u64()] = .Change
+                highlight.roles[first_station_number.to_u64()] = .Change
             }
 
-            all_stops.append_copy(leg.stops)
-            previous_end = .Some(last_station)
+            all_station_numbers.append_copy(leg.station_numbers)
+            previous_station_number = .Some(last_station_number)
         }
 
-        if previous_end is .Some(last_station) { ends_and_changes.push(last_station) }
+        if previous_station_number is .Some(last_station_number) { station_numbers.push(last_station_number) }
     }
 
-    ends_and_changes.append_copy(all_stops)
-    list_once(mut highlight, ends_and_changes)
+    station_numbers.append_copy(all_station_numbers)
+    list_once(mut highlight, station_numbers)
 }
 
-/// Fills `highlight.stops`, leaving out repeats. A station without a role is an ordinary stop.
-priv fn list_once(mut highlight: Highlight, stations: [u32]) {
+/// Fills `highlight.stop_station_numbers`, leaving out repeats. A station without a role is an ordinary stop.
+priv fn list_once(mut highlight: Highlight, station_numbers: [u32]) {
     let is_listed: Vec<bool> = Vec.filled(highlight.roles.len(), false)
 
-    for station in stations {
-        let i = station.to_u64()
+    for station_number in station_numbers {
+        let i = station_number.to_u64()
         if is_listed[i] { continue }
 
         is_listed[i] = true
-        highlight.stops.push(station)
+        highlight.stop_station_numbers.push(station_number)
         if highlight.roles[i] == .None { highlight.roles[i] = .Stop }
     }
 }

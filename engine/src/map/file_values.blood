@@ -26,19 +26,19 @@ priv fn read_border_kind(word: u32) -> BorderKind fails { InvalidFile } {
     }
 }
 
-/// The line of `point_count` points from `first_point` on, which counts from the start of its own part
-/// of `points`: `part_count` points from `part_start` on. Fails when the line has fewer than two
+/// The line of `point_count` points from `first_point_number` on, which counts from the start of its own part
+/// of `points`: `part_point_count` points from `part_start` on. Fails when the line has fewer than two
 /// points or leaves that part.
 priv fn line_of(
     points: [engine.geometry.Point],
     part_start: u64,
-    part_count: u64,
-    first_point: u32,
+    part_point_count: u64,
+    first_point_number: u32,
     point_count: u32,
 ) -> Line fails { InvalidFile } {
-    if point_count < 2 || first_point.to_u64() + point_count.to_u64() > part_count { fail InvalidFile {} }
+    if point_count < 2 || first_point_number.to_u64() + point_count.to_u64() > part_point_count { fail InvalidFile {} }
 
-    let start = part_start + first_point.to_u64()
+    let start = part_start + first_point_number.to_u64()
     let end = start + point_count.to_u64()
     Line { start, end, bounds: engine.geometry.Bounds.around(points[start..end]) }
 }

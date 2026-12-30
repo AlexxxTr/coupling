@@ -38,8 +38,8 @@ test "a line keeps its side where the stored direction flips" {
     engine.testing.set_float(mut file, engine.testing.point_at(3), 4.2)
     engine.testing.set_float(mut file, engine.testing.point_at(4), 4.1)
 
-    let highlight = engine.testing.layers_of([(11, [0u32, 2]), (12, [2u32, 0])])
-    let map_engine = engine.testing.engine_with_routes(file, highlight)?
+    let highlight_words = engine.testing.layers_of([(11, [0u32, 2]), (12, [2u32, 0])])
+    let map_engine = engine.testing.engine_with_routes(file, highlight_words)?
     assert are_side_by_side(engine.testing.view_of_all(map_engine), false)
 }
 

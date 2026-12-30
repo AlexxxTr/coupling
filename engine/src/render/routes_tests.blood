@@ -6,12 +6,12 @@ priv const C_X: f32 = engine.testing.C_X
 priv const D_X: f32 = engine.testing.D_X
 priv const TRACK_Y: f32 = engine.testing.TRACK_Y
 
-/// The lines with this style on the tiny map with this highlight.
+/// The lines with this style on the tiny map with these highlight words.
 priv fn tiny_lines(
-    highlight: [u32],
+    highlight_words: [u32],
     style: u32,
 ) -> Vec<engine.testing.Command> fails { engine.map.InvalidFile, engine.highlight.MalformedWords } {
-    engine.testing.with_style(engine.testing.tiny_view(highlight)?, style)
+    engine.testing.with_style(engine.testing.tiny_view(highlight_words)?, style)
 }
 
 test "A to C with allowRestricted 0 goes through B; with 1 it takes the shortcut" {
@@ -26,8 +26,8 @@ test "A to C with allowRestricted 0 goes through B; with 1 it takes the shortcut
 }
 
 test "A to off-map D draws one dashed line and labels D" {
-    for stops in [[0u32, 3], [3u32, 0]] {
-        let commands = engine.testing.tiny_view(engine.testing.one_leg(10, stops))?
+    for station_numbers in [[0u32, 3], [3u32, 0]] {
+        let commands = engine.testing.tiny_view(engine.testing.one_leg(10, station_numbers))?
         assert engine.testing.labels_of(commands).contains(5)
 
         let lines = engine.testing.with_style(commands, 10)
@@ -39,7 +39,7 @@ test "A to off-map D draws one dashed line and labels D" {
             if is_dash { dash_count += 1 }
 
             let (west, east) = if is_dash { (C_X, D_X) } else { (A_X, C_X) }
-            let goes_east = stops[0] == 0
+            let goes_east = station_numbers[0] == 0
             let (from_x, to_x) = if goes_east { (west, east) } else { (east, west) }
             assert engine.testing.spans(line, from_x, to_x)
         }
@@ -50,10 +50,10 @@ test "A to off-map D draws one dashed line and labels D" {
 test "a pair without any path is one straight dash" {
     // A loses its links, but stays on the map.
     let file = engine.testing.tiny_file()
-    file[engine.testing.link_at(0)] = 1
-    file[engine.testing.link_at(1)] = 1
+    file[engine.testing.link_at(0) + engine.testing.LINK_STATION] = 1
+    file[engine.testing.link_at(1) + engine.testing.LINK_STATION] = 1
     let unlinked_engine = engine.testing.engine_with_routes(file, engine.testing.one_leg(10, [0u32, 2]))?
-    assert unlinked_engine.highlight.pairs_without_path == 1
+    assert unlinked_engine.highlight.pathless_pair_count == 1
 
     let lines = engine.testing.with_style(engine.testing.view_of_all(unlinked_engine), 10)
     assert lines.len() == 1 && lines[0].kind == engine.testing.DASHED_LINE
@@ -70,8 +70,8 @@ test "a pair without any path is one straight dash" {
 test "a second layer picks the same parallel track as the first" {
     // Now the second track is nearer to A and B, so A to B uses it. A to C can't: C is on the first.
     let file = engine.testing.tiny_file()
-    for (link, metres) in [(0u64, 22.0f32), (1, 11.0), (2, 22.0), (3, 11.0)] {
-        engine.testing.set_float(mut file, engine.testing.link_at(link) + engine.testing.LINK_LENGTH, metres)
+    for (link_number, metres) in [(0u64, 22.0f32), (1, 11.0), (2, 22.0), (3, 11.0)] {
+        engine.testing.set_float(mut file, engine.testing.link_at(link_number) + engine.testing.LINK_LENGTH, metres)
     }
 
     // At zoom 14 the second track is 5.4 px north of the first.
@@ -79,8 +79,8 @@ test "a second layer picks the same parallel track as the first" {
     let second_track = engine.testing.with_style(engine.testing.drawn(one_layer_engine, 4.05, 50.0, 14.0), 11)
     assert std.f32.abs(second_track[0].rest[1] - (300.0 - 5.44)) < 0.1
 
-    let two_layers = engine.testing.layers_of([(11, [0u32, 2]), (12, [0u32, 1])])
-    let two_layer_engine = engine.testing.engine_with_routes(file, two_layers)?
+    let two_layer_words = engine.testing.layers_of([(11, [0u32, 2]), (12, [0u32, 1])])
+    let two_layer_engine = engine.testing.engine_with_routes(file, two_layer_words)?
     let first_track = engine.testing.with_style(engine.testing.drawn(two_layer_engine, 4.05, 50.0, 14.0), 12)
     assert std.f32.abs(first_track[0].rest[1] - 302.0) < 0.1
 }
@@ -88,7 +88,7 @@ test "a second layer picks the same parallel track as the first" {
 test "changing track at a station on the way breaks the line: links are not drawn" {
     // Without the crossover, and with A linked to the second track only.
     let file = engine.testing.tiny_file()
-    file[engine.testing.edge_at(4)] = 4
+    file[engine.testing.edge_at(4) + engine.testing.EDGE_FROM] = 4
     file[engine.testing.link_at(0) + engine.testing.LINK_NODE] = 3
 
     let map_engine = engine.testing.engine_with_routes(file, engine.testing.one_leg(10, [0u32, 2]))?

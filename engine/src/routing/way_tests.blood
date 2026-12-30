@@ -1,31 +1,31 @@
 namespace engine.routing
 
-/// The exit node on the way from a station to the off-map station D, and the edges to it.
-priv fn way_out(file: [u32], from_station: u32) -> Option<(u32, Vec<u32>)> fails { engine.map.InvalidFile } {
-    let map_engine = engine.testing.engine_of(file)?
-    let search = Search.new(map_engine.map)
-    let destination = map_engine.map.stations[3].place
-    let exit_and_hops = find_way_out(mut search, map_engine.map, map_engine.graph, false, from_station, destination)
-    let .Some((exit_node, hops)) = exit_and_hops else { return .None }
+/// The number of the exit node on the way from a station to the off-map station D, and the edges to it.
+priv fn way_out(file: [u32], from_station_number: u32) -> Option<(u32, Vec<u32>)> fails { engine.map.InvalidFile } {
+    let engine.Engine { map, graph, .. } = engine.testing.engine_of(file)?
+    let search = Search.new(map)
+    let destination = map.stations[3].place
+    let exit_and_hops = find_way_out(mut search, map, graph, false, from_station_number, destination)
+    let .Some((exit_node_number, hops)) = exit_and_hops else { return .None }
 
-    .Some((exit_node, numbers_of(hops)))
+    .Some((exit_node_number, numbers_of(hops)))
 }
 
 test "the way out follows the tracks to the end nearest to the foreign station" {
     let file = engine.testing.tiny_file()
-    let .Some((exit_node, edge_numbers)) = way_out(file, 0)? else {
+    let .Some((exit_node_number, edge_numbers)) = way_out(file, 0)? else {
         assert false
         return
     }
-    assert exit_node == 2 && edge_numbers == [0u32, 1]
+    assert exit_node_number == 2 && edge_numbers == [0u32, 1]
 
     // D in the west instead.
     engine.testing.set_float(mut file, engine.testing.station_at(3), 3.5)
-    let .Some((west_exit_node, west_edge_numbers)) = way_out(file, 2)? else {
+    let .Some((west_exit_node_number, west_edge_numbers)) = way_out(file, 2)? else {
         assert false
         return
     }
-    assert west_exit_node == 0 && west_edge_numbers == [101u32, 100]
+    assert west_exit_node_number == 0 && west_edge_numbers == [101u32, 100]
 }
 
 test "there is no way out when the tracks do not lead closer" {
@@ -44,9 +44,9 @@ test "the way out does not make a big detour for a small gain" {
     let file = engine.testing.tiny_file()
     engine.testing.set_float(mut file, engine.testing.edge_at(1) + engine.testing.EDGE_LENGTH, 16000.0)
 
-    let .Some((exit_node, _)) = way_out(file, 0)? else {
+    let .Some((exit_node_number, _)) = way_out(file, 0)? else {
         assert false
         return
     }
-    assert exit_node == 1
+    assert exit_node_number == 1
 }

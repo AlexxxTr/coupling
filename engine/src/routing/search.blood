@@ -18,19 +18,19 @@ pub struct Search {
     priv open_places: std.BinaryHeap<std.Reverse<OpenPlace>>
 }
 
-/// The cost of getting to a place, and the place and edge it is reached from.
+/// The cost of getting to a place, and the numbers of the place and edge it is reached from.
 @derive(Copy)
-priv struct Arrival { cost: f64, from_place: u32, edge_number: u32 }
+priv struct Arrival { cost: f64, from_place_number: u32, edge_number: u32 }
 
-priv const NOT_REACHED: Arrival = Arrival { cost: std.f64.INFINITY, from_place: 0, edge_number: NO_EDGE }
+priv const NOT_REACHED: Arrival = Arrival { cost: std.f64.INFINITY, from_place_number: 0, edge_number: NO_EDGE }
 
 /// A place to go on from. The cheapest one is next.
 @derive(Copy, Eq, Ord)
-priv struct OpenPlace { cost: f64, place: u32 }
+priv struct OpenPlace { cost: f64, place_number: u32 }
 
 /// Where a search ends: at a place, or where a straight line to a point off the map is best.
 @derive(Copy)
-priv enum Goal { Place { place: u32 }, Toward { point: engine.geometry.Point } }
+priv enum Goal { Place { place_number: u32 }, Toward { point: engine.geometry.Point } }
 
 pub fn Search.new(map: engine.map.Map) -> Search {
     let place_count = map.node_count.to_u64() + map.stations.len()
@@ -47,51 +47,51 @@ pub fn Search.mark_shared(mut search: Search, edge_number: u32) {
     search.is_shared[edge_number.to_u64()] = true
 }
 
-/// Returns the place where the best route leaves the tracks or ends. Stops as soon as nothing better can follow.
-/// `search.arrivals` then tells how to get there.
+/// Returns the number of the place where the best route leaves the tracks or ends. Stops as
+/// soon as nothing better can follow. `search.arrivals` then tells how to get there.
 priv fn explore(
     mut search: Search,
     map: engine.map.Map,
     graph: Graph,
     allow_restricted: bool,
-    start_place: u32,
+    start_place_number: u32,
     goal: Goal,
 ) -> Option<u32> {
     search.arrivals = Vec.filled(search.arrivals.len(), NOT_REACHED)
     search.open_places.clear()
-    reach(mut search, start_place, Arrival { cost: 0.0, ..NOT_REACHED })
+    reach(mut search, start_place_number, Arrival { cost: 0.0, ..NOT_REACHED })
 
-    let exit_node: Option<u32> = .None
-    // The cost of the whole route when it leaves the tracks at `exit_node`.
+    let exit_node_number: Option<u32> = .None
+    // The cost of the whole route when it leaves the tracks at `exit_node_number`.
     let exit_cost = match goal {
-        .Toward { point } => off_track_cost(graph.locate(map, start_place), point) - SMALLEST_GAIN,
+        .Toward { point } => off_track_cost(graph.locate(map, start_place_number), point) - SMALLEST_GAIN,
         .Place { .. } => std.f64.INFINITY,
     }
 
     while search.open_places.pop() is .Some(cheapest) {
-        let OpenPlace { cost, place } = cheapest.value
-        if cost >= exit_cost { return exit_node }
+        let OpenPlace { cost, place_number } = cheapest.value
+        if cost >= exit_cost { return exit_node_number }
         // A better way here was found since.
-        if cost > search.arrivals[place.to_u64()].cost { continue }
+        if cost > search.arrivals[place_number.to_u64()].cost { continue }
 
         match goal {
-            .Place { place: end_place } => {
-                if place == end_place { return .Some(place) }
+            .Place { place_number: end_place_number } => {
+                if place_number == end_place_number { return .Some(place_number) }
             }
             .Toward { point } => {
-                if is_node(map, place) {
-                    let route_cost = cost + off_track_cost(graph.locate(map, place), point)
+                if is_node(map, place_number) {
+                    let route_cost = cost + off_track_cost(graph.locate(map, place_number), point)
                     if route_cost < exit_cost {
-                        exit_node = .Some(place)
+                        exit_node_number = .Some(place_number)
                         exit_cost = route_cost
                     }
                 }
             }
         }
 
-        take_steps(mut search, map, graph, allow_restricted, place, cost)
+        take_steps(mut search, map, graph, allow_restricted, place_number, cost)
     }
-    exit_node
+    exit_node_number
 }
 
 priv fn off_track_cost(from: engine.geometry.Point, to: engine.geometry.Point) -> f64 {
@@ -104,10 +104,10 @@ priv fn take_steps(
     map: engine.map.Map,
     graph: Graph,
     allow_restricted: bool,
-    place: u32,
+    place_number: u32,
     cost: f64,
 ) {
-    for i in graph.first_step[place.to_u64()]..graph.first_step[place.to_u64() + 1] {
+    for i in graph.first_step_numbers[place_number.to_u64()]..graph.first_step_numbers[place_number.to_u64() + 1] {
         let step = graph.steps[i]
         let step_cost = step.length
 
@@ -118,15 +118,15 @@ priv fn take_steps(
             step_cost = cost_of_track
         }
 
-        let arrival = Arrival { cost: cost + step_cost, from_place: place, edge_number: step.edge_number }
-        reach(mut search, step.to_place, arrival)
+        let arrival = Arrival { cost: cost + step_cost, from_place_number: place_number, edge_number: step.edge_number }
+        reach(mut search, step.to_place_number, arrival)
     }
 }
 
 /// Keeps the arrival if it's the best one at this place so far.
-priv fn reach(mut search: Search, place: u32, arrival: Arrival) {
-    if arrival.cost >= search.arrivals[place.to_u64()].cost { return }
+priv fn reach(mut search: Search, place_number: u32, arrival: Arrival) {
+    if arrival.cost >= search.arrivals[place_number.to_u64()].cost { return }
 
-    search.arrivals[place.to_u64()] = arrival
-    search.open_places.push(std.Reverse.new(OpenPlace { cost: arrival.cost, place }))
+    search.arrivals[place_number.to_u64()] = arrival
+    search.open_places.push(std.Reverse.new(OpenPlace { cost: arrival.cost, place_number }))
 }

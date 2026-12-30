@@ -4,14 +4,14 @@ namespace engine.highlight
 
 pub struct Highlight {
     pub layers: Vec<Layer>
-    /// The layer that stands out. The others fade.
-    pub emphasis: Option<u64>
+    /// The number of the layer that stands out. The others fade.
+    pub emphasised_layer_number: Option<u64>
     /// Per station.
     pub roles: Vec<Role>
     /// The number of every station on a route once, ends and changes first.
-    pub stops: Vec<u32>
+    pub stop_station_numbers: Vec<u32>
     /// How many pairs of stops have no path along the tracks.
-    pub pairs_without_path: u32
+    pub pathless_pair_count: u32
     /// Per edge, then per gap.
     priv lanes: Vec<Lanes>
 }
@@ -35,22 +35,22 @@ pub struct Dash { pub from: engine.geometry.Point, pub to: engine.geometry.Point
 pub fn Highlight.none(map: engine.map.Map) -> Highlight {
     Highlight {
         layers: []
-        emphasis: .None
+        emphasised_layer_number: .None
         roles: Vec.filled(map.stations.len(), Role.None)
-        stops: []
-        pairs_without_path: 0
+        stop_station_numbers: []
+        pathless_pair_count: 0
         lanes: Vec.filled(map.edges.len(), NO_LANES)
     }
 }
 
 /// Makes one layer stand out, or none for -1. Returns false, and changes nothing, for an unknown layer.
-pub fn Highlight.set_emphasis(mut highlight: Highlight, layer: i32) -> bool {
-    if layer == -1 {
-        highlight.emphasis = .None
+pub fn Highlight.set_emphasis(mut highlight: Highlight, layer_number: i32) -> bool {
+    if layer_number == -1 {
+        highlight.emphasised_layer_number = .None
         return true
     }
-    if layer < 0 || layer.to_u64() >= highlight.layers.len() { return false }
+    if layer_number < 0 || layer_number.to_u64() >= highlight.layers.len() { return false }
 
-    highlight.emphasis = .Some(layer.to_u64())
+    highlight.emphasised_layer_number = .Some(layer_number.to_u64())
     true
 }

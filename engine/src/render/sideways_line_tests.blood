@@ -6,8 +6,8 @@ test "a sharp corner does not send the line far away" {
     engine.testing.set_float(mut file, engine.testing.point_at(4), 4.0)
     engine.testing.set_float(mut file, engine.testing.point_at(4) + engine.testing.LATITUDE, 50.001)
 
-    let highlight = engine.testing.layers_of([(11, [0u32, 2]), (12, [0u32, 2])])
-    let map_engine = engine.testing.engine_with_routes(file, highlight)?
+    let highlight_words = engine.testing.layers_of([(11, [0u32, 2]), (12, [0u32, 2])])
+    let map_engine = engine.testing.engine_with_routes(file, highlight_words)?
 
     for line in engine.testing.view_of_all(map_engine) {
         if line.style < 11 { continue }

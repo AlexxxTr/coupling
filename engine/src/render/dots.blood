@@ -31,15 +31,15 @@ priv fn draw_stops(
     mut written: u64,
 ) fails { BufferFull } {
     let ring_radius = dot_radius(.Change, view.zoom)
-    for stop in highlight.stops {
-        if highlight.roles[stop.to_u64()] != .Change { continue }
+    for station_number in highlight.stop_station_numbers {
+        if highlight.roles[station_number.to_u64()] != .Change { continue }
 
-        draw_circle(view, map.stations[stop.to_u64()].place, CHANGE_RING, ring_radius, mut out, mut written)?
+        draw_circle(view, map.stations[station_number.to_u64()].place, CHANGE_RING, ring_radius, mut out, mut written)?
     }
 
     let stop_radius = dot_radius(.Stop, view.zoom)
-    for stop in highlight.stops {
-        draw_circle(view, map.stations[stop.to_u64()].place, ROUTE_STOP, stop_radius, mut out, mut written)?
+    for station_number in highlight.stop_station_numbers {
+        draw_circle(view, map.stations[station_number.to_u64()].place, ROUTE_STOP, stop_radius, mut out, mut written)?
     }
 }
 

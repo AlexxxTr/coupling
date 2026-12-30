@@ -13,12 +13,12 @@ pub struct Camera { pub cx: f64, pub cy: f64, pub zoom: f64 }
 /// The closest view that keeps all these stations `padding` pixels from the sides. Zoom stays
 /// between 6.5 and 14, so in a small view they may not all fit. `.None` when there is no such view:
 /// no stations, an unknown one, or a size or padding that is not usable.
-pub fn fit_stations(map: engine.map.Map, stations: [u32], w: f64, h: f64, padding: f64) -> Option<Camera> {
+pub fn fit_stations(map: engine.map.Map, station_numbers: [u32], w: f64, h: f64, padding: f64) -> Option<Camera> {
     if !std.f64.is_finite(w) || !std.f64.is_finite(h) || !std.f64.is_finite(padding) { return .None }
-    if w <= 0.0 || h <= 0.0 || stations.is_empty() { return .None }
+    if w <= 0.0 || h <= 0.0 || station_numbers.is_empty() { return .None }
 
-    let places: Vec<engine.geometry.Point> = Vec.with_capacity(stations.len())
-    for station_number in stations {
+    let places: Vec<engine.geometry.Point> = Vec.with_capacity(station_numbers.len())
+    for station_number in station_numbers {
         if station_number.to_u64() >= map.stations.len() { return .None }
         places.push(map.stations[station_number.to_u64()].place)
     }
