@@ -8,7 +8,7 @@ priv const LANE_WIDTH: f64 = 4.0
 /// The layers side by side on one edge or gap. `forward` is the direction in which the first of
 /// them travels.
 @derive(Copy)
-pub struct Lanes { priv count: u32, priv forward: bool, priv last_layer: u64 }
+priv struct Lanes { priv count: u32, priv forward: bool, priv last_layer: u64 }
 
 /// One layer's place in `Highlight.lanes[index]`, and its own direction there.
 @derive(Copy)
