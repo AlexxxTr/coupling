@@ -1,0 +1,116 @@
+namespace eng
+
+// Turns the map and a view into a draw list. The command words and style numbers are in the
+// plan's "Shared contracts".
+
+/// What `draw_frame` returns when `out` can't hold the frame.
+pub const TOO_SMALL: u32 = 0xFFFFFFFF
+
+const LINE: f32 = 1.0
+const CIRCLE: f32 = 2.0
+
+const COUNTRY_BORDER: f32 = 0.0
+const PROVINCE_BORDER: f32 = 1.0
+const RAIL: f32 = 2.0
+const HIGH_SPEED_RAIL: f32 = 3.0
+const STATION_DOT: f32 = 4.0
+
+/// Lines just off screen are drawn too: half their thickness can still show.
+const LINE_MARGIN: f64 = 4.0
+
+@derive(Copy) pub struct BufferFull {}
+
+/// Writes the frame to `out` and returns the number of words.
+/// 0 for a dead handle or a view without a size, `TOO_SMALL` when `out` is too small.
+pub fn draw_frame(hd: u64, cx: f64, cy: f64, zoom: f64, w: f64, h: f64, mut out: [f32]) -> u32 {
+    let .Some(view) = View.from_centre(cx, cy, zoom, w, h) else { return 0 }
+    let .Some(map) = std.hot.try_box_take<Map>(hd) else { return 0 }
+    let written = try { render(map, view, mut out)? } catch { BufferFull { .. } => TOO_SMALL }
+    std.hot.box_put(hd, move map)
+    written
+}
+
+/// Paint order: what comes first ends up underneath.
+fn render(map: Map, view: View, mut out: [f32]) -> u32 fails { BufferFull } {
+    let at: u64 = 0
+    for border in map.borders {
+        if !(border.kind is .Country) { draw_line(map, view, border.line, PROVINCE_BORDER, mut out, mut at)? }
+    }
+    for border in map.borders {
+        if border.kind is .Country { draw_line(map, view, border.line, COUNTRY_BORDER, mut out, mut at)? }
+    }
+    for edge in map.edges {
+        if edge.flags & (ROUTING_ONLY | HIGH_SPEED) == 0 { draw_line(map, view, edge.line, RAIL, mut out, mut at)? }
+    }
+    for edge in map.edges {
+        if edge.flags & (ROUTING_ONLY | HIGH_SPEED) == HIGH_SPEED { draw_line(map, view, edge.line, HIGH_SPEED_RAIL, mut out, mut at)? }
+    }
+    draw_stations(map, view, mut out, mut at)?
+    at.to_u32()
+}
+
+/// Draws the whole line when any of it can be on screen. Points within 1 px of the last one drawn
+/// are skipped, but the first and last always stay, so short edges don't leave gaps.
+fn draw_line(map: Map, view: View, line: Line, style: f32, mut out: [f32], mut at: u64) fails { BufferFull } {
+    if view.x(line.max) < -LINE_MARGIN || view.x(line.min) > view.w + LINE_MARGIN { return }
+    if view.y(line.max) < -LINE_MARGIN || view.y(line.min) > view.h + LINE_MARGIN { return }
+    put(LINE, mut out, mut at)?
+    put(style, mut out, mut at)?
+    let count_at = at
+    put(0.0, mut out, mut at)?
+    let count: u64 = 0
+    let last_x = 0.0f64
+    let last_y = 0.0f64
+    for i in line.start..line.end {
+        let x = view.x(map.points[i])
+        let y = view.y(map.points[i])
+        let dx = x - last_x
+        let dy = y - last_y
+        if i == line.start || i + 1 == line.end || dx * dx + dy * dy >= 1.0 {
+            put(x.to_f32(), mut out, mut at)?
+            put(y.to_f32(), mut out, mut at)?
+            count = count + 1
+            last_x = x
+            last_y = y
+        }
+    }
+    out[count_at] = count.to_f32()
+}
+
+fn draw_stations(map: Map, view: View, mut out: [f32], mut at: u64) fails { BufferFull } {
+    let radius = station_radius(view.zoom)
+    for station in map.stations {
+        if !is_shown(station, view.zoom) { continue }
+        let x = view.x(station.at)
+        let y = view.y(station.at)
+        if x < -radius || x > view.w + radius || y < -radius || y > view.h + radius { continue }
+        put(CIRCLE, mut out, mut at)?
+        put(STATION_DOT, mut out, mut at)?
+        put(x.to_f32(), mut out, mut at)?
+        put(y.to_f32(), mut out, mut at)?
+        put(radius.to_f32(), mut out, mut at)?
+    }
+}
+
+/// From this zoom on, every station on the map has a dot.
+const ALL_STATIONS_ZOOM: f64 = 11.0
+/// The rank (average train stops per day) a station needs for a dot at zoom 7.5.
+/// It halves with every zoom level, so dots appear a few at a time.
+const COUNTRY_RANK: f64 = 120.0
+
+/// Whether a station has a dot at this zoom. Small stations would make the country view unreadable.
+pub fn is_shown(station: Station, zoom: f64) -> bool {
+    if station.flags & ON_MAP == 0 { return false }
+    zoom >= ALL_STATIONS_ZOOM || station.rank.to_f64() >= COUNTRY_RANK * std.f64.exp2(7.5 - zoom)
+}
+
+/// 2 px for the whole country, growing to 5 px at zoom 13.5.
+fn station_radius(zoom: f64) -> f64 {
+    std.f64.clamp(2.0 + (zoom - 7.5) * 0.5, 1.5, 5.0)
+}
+
+fn put(word: f32, mut out: [f32], mut at: u64) fails { BufferFull } {
+    if at >= out.len() { fail BufferFull {} }
+    out[at] = word
+    at = at + 1
+}

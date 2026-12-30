@@ -1,0 +1,116 @@
+namespace eng
+
+// A small hand-made map.bin for the tests, plus a reader for draw lists. No tests in here.
+//
+//   A ===== B ----- C     D
+//
+// A, B and C lie on one line, 0.1 degree apart, with D (off the map) 0.1 degree further.
+// `=` is two parallel tracks: nodes 0-1 and 3-4. Node 2 is C.
+
+/// Places in the file, in words. Edges are 6 words, stations 4, towns 3, borders 3.
+pub const EDGES_AT: u64 = 10
+pub const POINTS_AT: u64 = 40
+pub const STATIONS_AT: u64 = 66
+pub const LINKS_AT: u64 = 82
+pub const TOWNS_AT: u64 = 97
+pub const BORDERS_AT: u64 = 103
+pub const BORDER_POINTS_AT: u64 = 112
+pub const TINY_WORDS: u64 = 134
+/// Two towns, four stations.
+pub const TINY_LABELS: u64 = 6
+
+/// The same file as whole numbers and as floats.
+pub fn tiny_map() -> (Vec<u32>, Vec<f32>) {
+    let w: Vec<u32> = [0x434D4150, 1, 5, 5, 13, 4, 5, 2, 3, 11]
+    put_edge(mut w, 0, 1, 0, 7150.0, 0, 3)
+    put_edge(mut w, 1, 2, 0, 7150.0, 3, 2)
+    put_edge(mut w, 3, 4, 0, 7150.0, 5, 3)      // second track beside A-B
+    put_edge(mut w, 0, 2, 3, 14000.0, 8, 3)     // A-C: high-speed, restricted, shorter than via B
+    put_edge(mut w, 1, 4, 4, 33.0, 11, 2)       // crossover, routing only
+    put_floats(mut w, [4.0, 50.0, 4.05, 50.0, 4.1, 50.0])
+    put_floats(mut w, [4.1, 50.0, 4.2, 50.0])
+    put_floats(mut w, [4.0, 50.0003, 4.05, 50.0003, 4.1, 50.0003])
+    put_floats(mut w, [4.0, 50.0, 4.1, 50.002, 4.2, 50.0])
+    put_floats(mut w, [4.1, 50.0, 4.1, 50.0003])
+    put_station(mut w, 4.0, 1, 300.0)
+    put_station(mut w, 4.1, 1, 200.0)
+    put_station(mut w, 4.2, 1, 100.0)
+    put_station(mut w, 4.3, 0, 400.0)
+    put_link(mut w, 0, 0, 11.0)
+    put_link(mut w, 0, 3, 22.0)
+    put_link(mut w, 1, 1, 11.0)
+    put_link(mut w, 1, 4, 22.0)
+    put_link(mut w, 2, 2, 11.0)
+    put_floats(mut w, [4.0, 50.01, 200000.0])
+    put_floats(mut w, [4.1, 50.01, 500.0])
+    for border in [[0u32, 0, 5], [1u32, 5, 2], [2u32, 7, 4]] {
+        for word in border { w.push(word) }
+    }
+    put_floats(mut w, [3.5, 49.7, 4.6, 49.7, 4.6, 50.3, 3.5, 50.3, 3.5, 49.7])
+    put_floats(mut w, [4.15, 49.7, 4.15, 50.3])
+    put_floats(mut w, [4.04, 50.03, 4.06, 50.03, 4.05, 50.04, 4.04, 50.03])
+    let floats = floats_of(w)
+    (w, floats)
+}
+
+pub fn floats_of(words: [u32]) -> Vec<f32> {
+    let out: Vec<f32> = Vec.with_capacity(words.len())
+    for word in words { out.push(std.f32.from_bits(word)) }
+    out
+}
+
+pub fn tiny_widths() -> Vec<f32> { Vec.filled(TINY_LABELS, 40.0f32) }
+
+fn put_floats(mut w: Vec<u32>, values: [f32]) {
+    for value in values { w.push(std.f32.to_bits(value)) }
+}
+
+fn put_edge(mut w: Vec<u32>, from: u32, to: u32, flags: u32, length: f32, first: u32, count: u32) {
+    w.push(from)
+    w.push(to)
+    w.push(flags)
+    w.push(std.f32.to_bits(length))
+    w.push(first)
+    w.push(count)
+}
+
+fn put_station(mut w: Vec<u32>, lon: f32, flags: u32, rank: f32) {
+    put_floats(mut w, [lon, 50.0001])
+    w.push(flags)
+    w.push(std.f32.to_bits(rank))
+}
+
+fn put_link(mut w: Vec<u32>, station: u32, node: u32, length: f32) {
+    w.push(station)
+    w.push(node)
+    w.push(std.f32.to_bits(length))
+}
+
+/// One draw command. `rest` is what follows the style: coordinates, without the count for lines.
+pub struct Command { pub kind: u32, pub style: u32, pub rest: Vec<f32> }
+
+/// Reads a draw list. Traps when a command runs past the end.
+pub fn commands(list: [f32]) -> Vec<Command> {
+    let found: Vec<Command> = []
+    let at: u64 = 0
+    while at < list.len() {
+        let kind = list[at].to_u32()
+        let style = list[at + 1].to_u32()
+        assert kind >= 1 && kind <= 4
+        let from = at + 2
+        let size: u64 = 3
+        if kind == 1 || kind == 4 {
+            size = list[from].to_u64() * 2
+            from = from + 1
+        }
+        found.push(Command { kind, style, rest: list[from..from + size].to_vec() })
+        at = from + size
+    }
+    found
+}
+
+pub fn styles(list: [Command]) -> Vec<u32> {
+    let found: Vec<u32> = []
+    for command in list { found.push(command.style) }
+    found
+}

@@ -1,0 +1,169 @@
+namespace eng
+
+fn tiny_handle() -> u64 {
+    let (words, floats) = tiny_map()
+    open_map(words, floats, tiny_widths())
+}
+
+/// Draws the map `hd`, centred on a place, in an 800 x 600 view.
+fn drawn(hd: u64, lon: f64, lat: f64, zoom: f64) -> Vec<Command> {
+    let out: Vec<f32> = Vec.filled(1000, 0.0f32)
+    let centre = Point.from_degrees(lon, lat)
+    let n = draw_frame(hd, centre.x, centre.y, zoom, 800.0, 600.0, mut out).to_u64()
+    assert n <= 1000
+    commands(out.view_of()[0..n])
+}
+
+fn drawn_once(lon: f64, lat: f64, zoom: f64) -> Vec<Command> {
+    let hd = tiny_handle()
+    assert hd != 0
+    let list = drawn(hd, lon, lat, zoom)
+    close_map(hd)
+    list
+}
+
+fn is_near(a: f32, b: f32) -> bool { std.f32.abs(a - b) <= 0.02 }
+
+test "borders, rail, high-speed rail and station dots, in that order" {
+    let list = drawn_once(4.1, 50.0, 11.0)
+    // Province and Brussels region borders go under the country border.
+    assert styles(list) == [1u32, 1, 0, 2, 2, 2, 3, 4, 4, 4]
+    for command in list {
+        assert command.kind == (if command.style == 4 { 2u32 } else { 1u32 })
+    }
+}
+
+test "routing-only edges and off-map stations are not drawn" {
+    // All five edges and all four stations are in view.
+    let list = drawn_once(4.15, 50.0, 11.0)
+    let tracks: u64 = 0
+    let dots: u64 = 0
+    for command in list {
+        if command.style == 2 || command.style == 3 { tracks = tracks + 1 }
+        if command.style == 4 {
+            dots = dots + 1
+            // D would be 0.15 degree right of the centre: 218 px.
+            assert command.rest[0] < 500.0
+        }
+    }
+    assert tracks == 4
+    assert dots == 3
+}
+
+test "places land on the right pixel, also at the closest zoom" {
+    // 256 * 2^14 px for 360 degrees: 0.02 degree is 233.017 px.
+    let list = drawn_once(4.12, 50.0001, 14.0)
+    let dots = 0u64
+    for command in list {
+        if command.style == 4 {
+            dots = dots + 1
+            assert is_near(command.rest[0], 400.0 - 233.017)
+            assert is_near(command.rest[1], 300.0)
+        }
+    }
+    assert dots == 1
+}
+
+test "an edge outside the view writes nothing" {
+    // Between C and D: only the country border surrounds the view.
+    assert styles(drawn_once(4.25, 50.0, 14.0)) == [0u32]
+    assert drawn_once(-60.0, -10.0, 11.0).len() == 0
+}
+
+test "a line whose points are all outside the view is drawn whole when it crosses" {
+    // Between B and C, both off screen.
+    let found = false
+    for command in drawn_once(4.17, 50.0, 14.0) {
+        if command.style == 2 {
+            found = true
+            assert command.rest.len() == 4
+            assert command.rest[0] < 0.0
+            assert command.rest[2] > 0.0
+        }
+    }
+    assert found
+}
+
+test "points closer than 1 px are skipped but the last point is kept" {
+    // The whole of A-B is about half a pixel: still a line from its first to its last point.
+    let far: u64 = 0
+    for command in drawn_once(4.1, 50.0, 3.0) {
+        if command.style == 2 {
+            far = far + 1
+            assert command.rest.len() == 4
+            assert command.rest[2] > command.rest[0]
+        }
+    }
+    assert far == 3
+    let near = drawn_once(4.1, 50.0, 11.0)
+    assert near[3].rest.len() == 6
+}
+
+test "the 1 px is measured from the last point that was kept" {
+    // One line through all 13 points of the file. A to its midpoint is 0.6 px here, so
+    // each midpoint goes, and so does the second of two equal points (B, twice in a row).
+    let (words, _) = tiny_map()
+    words[EDGES_AT + 4] = 0
+    words[EDGES_AT + 5] = 13
+    let hd = eng_init(words, floats_of(words), tiny_widths())
+    let list = drawn(hd, 4.1, 50.0, 4.077)
+    eng_free(hd)
+    assert list[3].style == 2
+    assert list[3].rest.len() == 20
+}
+
+test "a too-small buffer returns 0xFFFFFFFF and the engine keeps working" {
+    let hd = tiny_handle()
+    let centre = Point.from_degrees(4.1, 50.0)
+    let out: Vec<f32> = Vec.filled(1000, 0.0f32)
+    let n = eng_frame(hd, centre.x, centre.y, 11.0, 800.0, 600.0, mut out)
+    assert n > 0 && n < 1000
+    for size in 0..n.to_u64() {
+        let small: Vec<f32> = Vec.filled(size, 0.0f32)
+        assert eng_frame(hd, centre.x, centre.y, 11.0, 800.0, 600.0, mut small) == std.u32.MAX
+    }
+    let exact: Vec<f32> = Vec.filled(n.to_u64(), 0.0f32)
+    assert eng_frame(hd, centre.x, centre.y, 11.0, 800.0, 600.0, mut exact) == n
+    assert exact.view_of() == out.view_of()[0..n.to_u64()]
+    eng_free(hd)
+}
+
+test "a dead handle draws nothing" {
+    let out: Vec<f32> = Vec.filled(1000, 0.0f32)
+    let hd = tiny_handle()
+    eng_free(hd)
+    eng_free(hd)
+    for dead in [0u64, hd, 12345, std.u64.MAX] {
+        assert eng_frame(dead, 0.5, 0.3, 11.0, 800.0, 600.0, mut out) == 0
+    }
+}
+
+test "a view without a size or with odd numbers does not trap" {
+    let hd = tiny_handle()
+    let out: Vec<f32> = Vec.filled(1000, 0.0f32)
+    let good = [0.5114f64, 0.3392, 11.0, 800.0, 600.0]
+    for at in 0u64..5 {
+        for bad in [std.f64.NAN, std.f64.INFINITY, -std.f64.INFINITY] {
+            let v = good
+            v[at] = bad
+            assert eng_frame(hd, v[0], v[1], v[2], v[3], v[4], mut out) == 0
+        }
+        for odd in [0.0f64, -1.0, 40.0, 1.0e9, -1.0e9, 1.0e300, -1.0e300] {
+            let v = good
+            v[at] = odd
+            let n = eng_frame(hd, v[0], v[1], v[2], v[3], v[4], mut out)
+            if at >= 3 && odd <= 0.0 { assert n == 0 }
+        }
+    }
+    assert eng_frame(hd, good[0], good[1], good[2], good[3], good[4], mut out) > 0
+    eng_free(hd)
+}
+
+test "quiet stations only appear when zoomed in" {
+    let count = 0u64
+    for command in drawn_once(4.1, 50.0, 7.0) {
+        if command.style == 4 { count = count + 1 }
+    }
+    // A (300) and B (200) are busy enough at this zoom, C (100) is not.
+    assert count == 2
+}

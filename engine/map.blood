@@ -1,0 +1,174 @@
+namespace eng
+
+// The map in memory, and the check of `map.bin`. The file layout is in the plan's "Shared contracts".
+
+const MAGIC: u32 = 0x434D4150
+const VERSION: u32 = 1
+const HEADER_WORDS: u64 = 10
+
+pub const HIGH_SPEED: u32 = 1
+pub const ROUTING_ONLY: u32 = 4
+pub const ON_MAP: u32 = 1
+
+/// A run of `Map.points`, `start` up to but not including `end`, and the box around it.
+@derive(Copy) pub struct Line {
+    pub start: u64
+    pub end: u64
+    pub min: Point
+    pub max: Point
+}
+
+@derive(Copy) pub struct Edge { pub from: u32, pub to: u32, pub flags: u32, pub length: f32, pub line: Line }
+@derive(Copy) pub struct Station { pub at: Point, pub flags: u32, pub rank: f32 }
+@derive(Copy) pub struct Link { pub station: u32, pub node: u32, pub length: f32 }
+@derive(Copy) pub struct Town { pub at: Point, pub population: f32 }
+@derive(Copy) pub enum BorderKind { Country, Province, BrusselsRegion }
+@derive(Copy) pub struct Border { pub kind: BorderKind, pub line: Line }
+
+pub struct Map {
+    pub node_count: u32
+    pub points: Vec<Point>          // of the edges, then of the borders
+    pub edges: Vec<Edge>
+    pub stations: Vec<Station>
+    pub links: Vec<Link>
+    pub towns: Vec<Town>
+    pub borders: Vec<Border>
+    pub label_widths: Vec<f32>      // towns, then stations
+}
+
+/// Keeps the map in memory and returns its handle, or 0 when the file is not valid.
+pub fn open_map(words: [u32], floats: [f32], label_widths: [f32]) -> u64 {
+    let .Some(map) = Map.from_file(words, floats, label_widths) else { return 0 }
+    match std.hot.try_box_new(move map) {
+        .Ok(hd) => hd,
+        .Err(_) => 0,
+    }
+}
+
+pub fn close_map(hd: u64) {
+    let _ = std.hot.try_box_drop<Map>(hd)
+}
+
+/// Checks every count, index, range and number, so that nothing after this can trap on a bad file.
+pub fn Map.from_file(words: [u32], floats: [f32], label_widths: [f32]) -> Option<Map> {
+    if words.len() < HEADER_WORDS || floats.len() != words.len() { return .None }
+    if words[0] != MAGIC || words[1] != VERSION { return .None }
+    let node_count = words[2]
+    // Counts are below 2^32, so none of these u64 sums can overflow.
+    let edge_count = words[3].to_u64()
+    let point_count = words[4].to_u64()
+    let station_count = words[5].to_u64()
+    let link_count = words[6].to_u64()
+    let town_count = words[7].to_u64()
+    let border_count = words[8].to_u64()
+    let border_point_count = words[9].to_u64()
+
+    let edges_at = HEADER_WORDS
+    let points_at = edges_at + edge_count * 6
+    let stations_at = points_at + point_count * 2
+    let links_at = stations_at + station_count * 4
+    let towns_at = links_at + link_count * 3
+    let borders_at = towns_at + town_count * 3
+    let border_points_at = borders_at + border_count * 3
+    if words.len() != border_points_at + border_point_count * 2 { return .None }
+    if label_widths.len() != town_count + station_count { return .None }
+    for width in label_widths {
+        if !is_amount(width) { return .None }
+    }
+
+    let points: Vec<Point> = Vec.with_capacity(point_count + border_point_count)
+    for i in 0..point_count {
+        let .Some(p) = point_at(floats, points_at + i * 2) else { return .None }
+        points.push(p)
+    }
+    for i in 0..border_point_count {
+        let .Some(p) = point_at(floats, border_points_at + i * 2) else { return .None }
+        points.push(p)
+    }
+
+    let edges: Vec<Edge> = Vec.with_capacity(edge_count)
+    for i in 0..edge_count {
+        let at = edges_at + i * 6
+        let from = words[at]
+        let to = words[at + 1]
+        let length = floats[at + 3]
+        if from >= node_count || to >= node_count || !is_amount(length) { return .None }
+        let .Some(line) = line_of(points.view_of()[0..point_count], words[at + 4], words[at + 5]) else { return .None }
+        edges.push(Edge { from, to, flags: words[at + 2], length, line })
+    }
+
+    let stations: Vec<Station> = Vec.with_capacity(station_count)
+    for i in 0..station_count {
+        let at = stations_at + i * 4
+        let rank = floats[at + 3]
+        let .Some(place) = point_at(floats, at) else { return .None }
+        if !is_amount(rank) { return .None }
+        stations.push(Station { at: place, flags: words[at + 2], rank })
+    }
+
+    let links: Vec<Link> = Vec.with_capacity(link_count)
+    for i in 0..link_count {
+        let at = links_at + i * 3
+        let station = words[at]
+        let node = words[at + 1]
+        let length = floats[at + 2]
+        if station.to_u64() >= station_count || node >= node_count || !is_amount(length) { return .None }
+        links.push(Link { station, node, length })
+    }
+
+    let towns: Vec<Town> = Vec.with_capacity(town_count)
+    for i in 0..town_count {
+        let at = towns_at + i * 3
+        let population = floats[at + 2]
+        let .Some(place) = point_at(floats, at) else { return .None }
+        if !is_amount(population) { return .None }
+        towns.push(Town { at: place, population })
+    }
+
+    let borders: Vec<Border> = Vec.with_capacity(border_count)
+    for i in 0..border_count {
+        let at = borders_at + i * 3
+        let .Some(kind) = border_kind(words[at]) else { return .None }
+        let .Some(line) = line_of(points.view_of()[point_count..points.len()], words[at + 1], words[at + 2]) else { return .None }
+        // The border's points come after the edges' points.
+        borders.push(Border { kind, line: Line { start: line.start + point_count, end: line.end + point_count, ..line } })
+    }
+
+    .Some(Map { node_count, points, edges, stations, links, towns, borders, label_widths: label_widths.to_vec() })
+}
+
+fn is_amount(x: f32) -> bool { std.f32.is_finite(x) && x >= 0.0 }
+
+fn point_at(floats: [f32], at: u64) -> Option<Point> {
+    let lon = floats[at].to_f64()
+    let lat = floats[at + 1].to_f64()
+    // False for NaN too.
+    if std.f64.abs(lon) <= 180.0 && std.f64.abs(lat) <= MAX_LATITUDE {
+        .Some(Point.from_degrees(lon, lat))
+    } else {
+        .None
+    }
+}
+
+fn border_kind(word: u32) -> Option<BorderKind> {
+    match word {
+        0 => .Some(.Country),
+        1 => .Some(.Province),
+        2 => .Some(.BrusselsRegion),
+        _ => .None,
+    }
+}
+
+/// `.None` when the range has fewer than two points or leaves `points`.
+fn line_of(points: [Point], first: u32, count: u32) -> Option<Line> {
+    let start = first.to_u64()
+    let end = start + count.to_u64()
+    if count < 2 || end > points.len() { return .None }
+    let min = points[start]
+    let max = min
+    for p in points[start..end] {
+        min = Point { x: std.f64.min(min.x, p.x), y: std.f64.min(min.y, p.y) }
+        max = Point { x: std.f64.max(max.x, p.x), y: std.f64.max(max.y, p.y) }
+    }
+    .Some(Line { start, end, min, max })
+}

@@ -1,0 +1,119 @@
+namespace eng
+
+fn handle_for(words: Vec<u32>) -> u64 {
+    open_map(words, floats_of(words), tiny_widths())
+}
+
+fn changed(at: u64, value: u32) -> Vec<u32> {
+    let (words, _) = tiny_map()
+    words[at] = value
+    words
+}
+
+fn is_close(a: f64, b: f64, tolerance: f64) -> bool { std.f64.abs(a - b) <= tolerance }
+
+test "a valid file gives a handle" {
+    let (words, floats) = tiny_map()
+    assert words.len() == TINY_WORDS
+    let hd = eng_init(words, floats, tiny_widths())
+    assert hd != 0
+    eng_free(hd)
+}
+
+test "wrong magic, wrong version or a truncated file gives handle 0" {
+    assert handle_for(changed(0, 0x434D4151)) == 0
+    assert handle_for(changed(1, 2)) == 0
+    let (words, floats) = tiny_map()
+    for size in 0..TINY_WORDS {
+        assert eng_init(words.view_of()[0..size], floats.view_of()[0..size], tiny_widths()) == 0
+    }
+    words.push(0)
+    assert handle_for(words) == 0
+}
+
+test "the two views and the label widths must fit the map" {
+    let (words, floats) = tiny_map()
+    let widths = tiny_widths()
+    assert eng_init(words, floats.view_of()[0..TINY_WORDS - 1], widths) == 0
+    assert eng_init(words, floats, widths.view_of()[0..TINY_LABELS - 1]) == 0
+    widths[2] = std.f32.NAN
+    assert eng_init(words, floats, widths) == 0
+    widths[2] = 40.0
+    widths.push(40.0)
+    assert eng_init(words, floats, widths) == 0
+}
+
+test "huge counts give handle 0" {
+    for at in 3u64..10 {
+        assert handle_for(changed(at, std.u32.MAX)) == 0
+    }
+    let (words, _) = tiny_map()
+    for at in 2u64..10 { words[at] = std.u32.MAX }
+    assert handle_for(words) == 0
+}
+
+test "an index or range outside the file gives handle 0" {
+    assert handle_for(changed(EDGES_AT, 5)) == 0                  // from node
+    assert handle_for(changed(EDGES_AT + 1, 5)) == 0              // to node
+    assert handle_for(changed(EDGES_AT + 4, 11)) == 0             // points 11..14 of 13
+    assert handle_for(changed(EDGES_AT + 4, std.u32.MAX)) == 0
+    assert handle_for(changed(EDGES_AT + 5, 14)) == 0
+    assert handle_for(changed(EDGES_AT + 5, 1)) == 0              // a line needs two points
+    assert handle_for(changed(EDGES_AT + 5, 0)) == 0
+    assert handle_for(changed(LINKS_AT, 4)) == 0                  // station
+    assert handle_for(changed(LINKS_AT + 1, 5)) == 0              // node
+    assert handle_for(changed(BORDERS_AT, 3)) == 0                // kind
+    assert handle_for(changed(BORDERS_AT + 1, 7)) == 0            // points 7..12 of 11
+    assert handle_for(changed(BORDERS_AT + 2, 0)) == 0
+}
+
+test "numbers that are not finite, or not on the map, give handle 0" {
+    let nan = std.f32.to_bits(std.f32.NAN)
+    let infinity: u32 = 0x7F800000
+    let float_fields = [
+        EDGES_AT + 3, POINTS_AT, POINTS_AT + 25, STATIONS_AT, STATIONS_AT + 1, STATIONS_AT + 3,
+        LINKS_AT + 2, TOWNS_AT, TOWNS_AT + 1, TOWNS_AT + 2, BORDER_POINTS_AT, TINY_WORDS - 1,
+    ]
+    for at in float_fields {
+        assert handle_for(changed(at, nan)) == 0
+        assert handle_for(changed(at, infinity)) == 0
+    }
+    assert handle_for(changed(POINTS_AT, std.f32.to_bits(181.0))) == 0
+    assert handle_for(changed(POINTS_AT + 1, std.f32.to_bits(90.0))) == 0
+    // Route finding needs lengths that are not negative.
+    assert handle_for(changed(EDGES_AT + 3, std.f32.to_bits(-1.0))) == 0
+    assert handle_for(changed(LINKS_AT + 2, std.f32.to_bits(-1.0))) == 0
+}
+
+test "no single damaged word traps, in init or in a frame" {
+    let out: Vec<f32> = Vec.filled(1000, 0.0f32)
+    for at in 0..TINY_WORDS {
+        for value in [0u32, 1, 6, 0x7FFFFFFF, 0x80000000, std.u32.MAX] {
+            let hd = handle_for(changed(at, value))
+            let n = eng_frame(hd, 0.5114, 0.3392, 11.0, 800.0, 600.0, mut out)
+            assert (hd == 0) == (n == 0)
+            eng_free(hd)
+        }
+    }
+}
+
+test "lon 0 lat 0 projects to 0.5, 0.5" {
+    let p = Point.from_degrees(0.0, 0.0)
+    assert is_close(p.x, 0.5, 1.0e-12)
+    assert is_close(p.y, 0.5, 1.0e-12)
+}
+
+test "east is right and north is up" {
+    let brussels = Point.from_degrees(4.3517, 50.8466)
+    assert is_close(brussels.x, 0.5120881, 1.0e-6)
+    assert is_close(brussels.y, 0.3354340, 1.0e-4)
+    assert Point.from_degrees(5.0, 50.8466).x > brussels.x
+    assert Point.from_degrees(4.3517, 51.0).y < brussels.y
+}
+
+test "the view centre lands at w/2, h/2" {
+    let p = Point.from_degrees(4.35, 50.85)
+    let .Some(view) = View.from_centre(p.x, p.y, 12.0, 800.0, 600.0) else { assert false; return }
+    assert is_close(view.x(p), 400.0, 1.0e-6)
+    assert is_close(view.y(p), 300.0, 1.0e-6)
+}

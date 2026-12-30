@@ -1,0 +1,16 @@
+namespace eng
+
+// What JavaScript can call. The rules for each function are in the plan's "Shared contracts".
+
+@export("eng_init")
+pub fn eng_init(words: [u32], floats: [f32], label_widths: [f32]) -> u64 {
+    open_map(words, floats, label_widths)
+}
+
+@export("eng_free")
+pub fn eng_free(hd: u64) { close_map(hd) }
+
+@export("eng_frame")
+pub fn eng_frame(hd: u64, cx: f64, cy: f64, zoom: f64, w: f64, h: f64, mut out: [f32]) -> u32 {
+    draw_frame(hd, cx, cy, zoom, w, h, mut out)
+}
