@@ -13,7 +13,7 @@ import {
 import {
   fetchRaw, parseBelgium, parseBorders, parseTowns, parseWays, USER_AGENT,
 } from '../src/fetch.ts';
-import { mockAgent } from './network.ts';
+import mockAgent from './network.ts';
 
 const directories: string[] = [];
 
@@ -25,7 +25,7 @@ async function tempDirectory(): Promise<string> {
 }
 
 afterEach(async () => {
-  for (const directory of directories.splice(0)) await rm(directory, { recursive: true });
+  await Promise.all(directories.splice(0).map((directory) => rm(directory, { recursive: true })));
 });
 
 /** A recorded answer, with most of its items left out. */
@@ -41,19 +41,13 @@ const BORDERS_QUERY = 'rel[boundary=administrative]';
 const TOWNS_QUERY = 'node(area)[place';
 
 /** Overpass has one address; the query in the form says what is asked. */
-const overpass = (query: string) => mockAgent.get('https://overpass-api.de').intercept({
+const overpass = (query: string) => mockAgent().get('https://overpass-api.de').intercept({
   path: '/api/interpreter',
   method: 'POST',
   body: (form) => new URLSearchParams(form).get('data')?.includes(query) ?? false,
 });
-const irailStations = () => mockAgent.get('https://api.irail.be').intercept({ path: '/v1/stations/?format=json&lang=en' });
-const stationsCsv = () => mockAgent.get('https://raw.githubusercontent.com').intercept({ path: '/iRail/stations/master/stations.csv' });
-
-/** Every address gives its recorded answer, once. */
-function answerEverything(): void {
-  overpass(RAIL_QUERY).reply(200, recorded('overpass-rail.json'), JSON_ANSWER);
-  answerAllButRail();
-}
+const irailStations = () => mockAgent().get('https://api.irail.be').intercept({ path: '/v1/stations/?format=json&lang=en' });
+const stationsCsv = () => mockAgent().get('https://raw.githubusercontent.com').intercept({ path: '/iRail/stations/master/stations.csv' });
 
 function answerAllButRail(): void {
   overpass(BORDERS_QUERY).reply(200, recorded('overpass-borders.json'), JSON_ANSWER);
@@ -62,7 +56,13 @@ function answerAllButRail(): void {
   stationsCsv().reply(200, recorded('stations.csv'), TEXT_ANSWER);
 }
 
-const requests = () => mockAgent.getCallHistory()!.calls();
+/** Every address gives its recorded answer, once. */
+function answerEverything(): void {
+  overpass(RAIL_QUERY).reply(200, recorded('overpass-rail.json'), JSON_ANSWER);
+  answerAllButRail();
+}
+
+const requests = () => mockAgent().getCallHistory()!.calls();
 
 describe('fetchRaw', () => {
   test('saves every file once and skips files that exist', async () => {
@@ -79,9 +79,9 @@ describe('fetchRaw', () => {
       'towns.json': 'overpass-towns.json',
     };
     expect((await readdir(directory)).sort()).toEqual(Object.keys(saved));
-    for (const [name, fixture] of Object.entries(saved)) {
+    await Promise.all(Object.entries(saved).map(async ([name, fixture]) => {
       expect(await readFile(join(directory, name), 'utf8'), name).toBe(recorded(fixture));
-    }
+    }));
 
     const agents = requests().map(({ headers }) => new Headers(headers as HeadersInit).get('user-agent'));
     expect(agents).toEqual(Array(5).fill(USER_AGENT));
@@ -95,10 +95,10 @@ describe('fetchRaw', () => {
     let mostAtOnce = 0;
     /** Takes a moment, so that a second question would overlap. */
     const slowly = (fixture: string) => async () => {
-      running++;
+      running += 1;
       mostAtOnce = Math.max(mostAtOnce, running);
       await sleep(1);
-      running--;
+      running -= 1;
 
       return recorded(fixture);
     };
@@ -165,7 +165,10 @@ describe('fetchRaw', () => {
 });
 
 const geometry = (...points: [number, number][]) => points.map(([lon, lat]) => ({ lon, lat }));
-const relation = (tags: Record<string, string>, members: Record<number, ReturnType<typeof geometry>>) => ({
+const relation = (
+  tags: Record<string, string>,
+  members: Record<number, ReturnType<typeof geometry>>,
+) => ({
   type: 'relation',
   id: 1,
   tags,

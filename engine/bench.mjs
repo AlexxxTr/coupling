@@ -23,14 +23,21 @@ const JOURNEYS = [
 
 const map = (file) => readFileSync(new URL(`../web/static/map/${file}`, import.meta.url));
 const { instance } = await WebAssembly.instantiate(map('engine.wasm'), {});
-const engine = instance.exports;
-engine.__wasm_call_ctors?.();
+const { __wasm_call_ctors: callConstructors, ...engine } = instance.exports;
+callConstructors?.();
+
+const print = (line) => process.stdout.write(`${line}\n`);
+
+/** WebAssembly gives every 32-bit number as a signed one. */
+// eslint-disable-next-line no-bitwise -- the only operator that reads the same bits as unsigned
+const toUnsigned = (number) => number >>> 0;
 
 /** Copies 32-bit words into the engine's memory and returns [pointer, length]: a slice argument. */
 function slice(words) {
-  const pointer = engine.blood_alloc(Math.max(words.byteLength, 4), 16) >>> 0;
+  const pointer = toUnsigned(engine.blood_alloc(Math.max(words.byteLength, 4), 16));
   if (!pointer) throw new Error('The engine is out of memory');
-  new words.constructor(engine.memory.buffer, pointer, words.length).set(words);
+  const Words = words.constructor;
+  new Words(engine.memory.buffer, pointer, words.length).set(words);
   return [pointer, words.length];
 }
 
@@ -41,7 +48,11 @@ function time(runs, call) {
     call();
     return performance.now() - start;
   });
-  return { first: times[0], average: times.reduce((sum, duration) => sum + duration, 0) / runs, slowest: Math.max(...times) };
+  return {
+    first: times[0],
+    average: times.reduce((sum, duration) => sum + duration, 0) / runs,
+    slowest: Math.max(...times),
+  };
 }
 
 let failed = false;
@@ -50,14 +61,17 @@ function report(name, { first, average, slowest }, limit) {
   const ok = slowest < limit;
   failed ||= !ok;
   const ms = (duration) => `${duration.toFixed(2)} ms`;
-  console.log(`${ok ? 'ok  ' : 'OVER'} ${name}: average ${ms(average)}, first ${ms(first)}, slowest ${ms(slowest)} (limit ${limit} ms)`);
+  print(`${ok ? 'ok  ' : 'OVER'} ${name}: average ${ms(average)}, first ${ms(first)}, slowest ${ms(slowest)} (limit ${limit} ms)`);
 }
 
 const meta = JSON.parse(map('map-meta.json'));
 const labels = [...meta.towns, ...meta.stations.map((station) => station.name)];
 const file = map('map.bin');
-const words = slice(new Uint32Array(file.buffer.slice(file.byteOffset, file.byteOffset + file.length)));
-const handle = engine.eng_init(...words, ...words, ...slice(Float32Array.from(labels, (label) => label.length * 6.5)));
+const words = slice(
+  new Uint32Array(file.buffer.slice(file.byteOffset, file.byteOffset + file.length)),
+);
+const labelWidths = slice(Float32Array.from(labels, (label) => label.length * 6.5));
+const handle = engine.eng_init(...words, ...words, ...labelWidths);
 if (handle === 0n) throw new Error('The engine refused map.bin');
 
 const layers = JOURNEYS.map((ids, i) => {
@@ -74,7 +88,9 @@ const out = slice(new Float32Array(400_000));
 const y = (lat) => (1 - Math.asinh(Math.tan((lat * Math.PI) / 180)) / Math.PI) / 2;
 let written = 0;
 function frame(zoom, lon, lat) {
-  written = engine.eng_frame(handle, (lon + 180) / 360, y(lat), zoom, WIDTH, HEIGHT, ...out) >>> 0;
+  written = toUnsigned(
+    engine.eng_frame(handle, (lon + 180) / 360, y(lat), zoom, WIDTH, HEIGHT, ...out),
+  );
   if (written === 0 || written === 0xffffffff) throw new Error('No frame');
 }
 
@@ -82,13 +98,13 @@ report('country, zoom 7.5', time(100, () => frame(7.5, 4.45, 50.5)), FRAME_LIMIT
 report(
   'eng_set_highlight, 6 journeys of 10 stops',
   time(50, () => {
-    const missing = engine.eng_set_highlight(handle, ...highlight) >>> 0;
+    const missing = toUnsigned(engine.eng_set_highlight(handle, ...highlight));
     if (missing !== 0) throw new Error(`${missing} stop pairs without a path`);
   }),
   HIGHLIGHT_LIMIT_MS,
 );
 report('country with 6 journeys, zoom 7.5', time(100, () => frame(7.5, 4.45, 50.5)), FRAME_LIMIT_MS);
-console.log(`     ${written} words`);
+print(`     ${written} words`);
 report('Brussels with 6 journeys, zoom 12', time(100, () => frame(12, 4.36, 50.85)), FRAME_LIMIT_MS);
-console.log(`     ${written} words`);
+print(`     ${written} words`);
 process.exitCode = failed ? 1 : 0;

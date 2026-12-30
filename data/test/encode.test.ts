@@ -90,26 +90,25 @@ describe('encodeMap and decodeMap', () => {
   });
 
   test('encodeMap refuses indexes out of range', () => {
-    const broken = (change: (map: MapInput) => void) => {
-      const map = sample();
-      change(map);
-      return () => encodeMap(map);
-    };
-    expect(broken((m) => {
-      m.edges[0]!.from = 3;
-    })).toThrow('edge 0');
-    expect(broken((m) => {
-      m.edges[1]!.to = -1;
-    })).toThrow('edge 1');
-    expect(broken((m) => {
-      m.links[1]!.node = 3;
-    })).toThrow('link 1');
-    expect(broken((m) => {
-      m.links[0]!.station = 2;
-    })).toThrow('link 0');
-    expect(broken((m) => {
-      m.links[0]!.node = 0.5;
-    })).toThrow('link 0');
+    const wrongStart = sample();
+    wrongStart.edges[0]!.from = 3;
+    expect(() => encodeMap(wrongStart)).toThrow('edge 0');
+
+    const wrongEnd = sample();
+    wrongEnd.edges[1]!.to = -1;
+    expect(() => encodeMap(wrongEnd)).toThrow('edge 1');
+
+    const wrongNode = sample();
+    wrongNode.links[1]!.node = 3;
+    expect(() => encodeMap(wrongNode)).toThrow('link 1');
+
+    const wrongStation = sample();
+    wrongStation.links[0]!.station = 2;
+    expect(() => encodeMap(wrongStation)).toThrow('link 0');
+
+    const halfNode = sample();
+    halfNode.links[0]!.node = 0.5;
+    expect(() => encodeMap(halfNode)).toThrow('link 0');
   });
 
   test('encodeMap refuses numbers that are not finite and lines without a segment', () => {

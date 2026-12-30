@@ -17,21 +17,26 @@ const at = (x: number, y: number): LonLat => [4 + x * LON_M, 50.5 + y * LAT_M];
 
 let wayId = 0;
 function way(nodes: [id: number, at: LonLat][], tags: Record<string, string> = {}): OsmWay {
+  wayId += 1;
   return {
-    id: ++wayId, nodes: nodes.map((n) => n[0]), points: nodes.map((n) => n[1]), tags: { railway: 'rail', ...tags },
+    id: wayId,
+    nodes: nodes.map((n) => n[0]),
+    points: nodes.map((n) => n[1]),
+    tags: { railway: 'rail', ...tags },
   };
 }
-const lineLength = (points: LonLat[]) => points.slice(1).reduce((sum, p, i) => sum + haversine(points[i]!, p), 0);
+const lineLength = (points: LonLat[]) => points.slice(1)
+  .reduce((sum, p, i) => sum + haversine(points[i]!, p), 0);
 /** Every edge must start and end where the other edges at that node do. */
 function expectConsistent(g: Graph) {
   const where = new Map<number, LonLat>();
-  for (const e of g.edges) {
-    for (const [node, p] of [[e.from, e.points[0]!], [e.to, e.points.at(-1)!]] as const) {
+  g.edges.forEach((e) => {
+    ([[e.from, e.points[0]!], [e.to, e.points.at(-1)!]] as const).forEach(([node, p]) => {
       expect(node).toBeLessThan(g.nodeCount);
       expect(where.get(node) ?? p).toEqual(p);
       where.set(node, p);
-    }
-  }
+    });
+  });
   expect(where.size).toBe(g.nodeCount);
 }
 const straight = (y: number, flags = 0, from = 0, to = 1): Edge => {
@@ -73,7 +78,9 @@ describe('buildGraph', () => {
   });
 
   test('a closed loop without a junction is kept', () => {
-    const g = buildGraph([way([[1, at(0, 0)], [2, at(100, 0)], [3, at(100, 100)], [1, at(0, 0)]])], belgium);
+    const g = buildGraph([
+      way([[1, at(0, 0)], [2, at(100, 0)], [3, at(100, 100)], [1, at(0, 0)]]),
+    ], belgium);
     expect(g.nodeCount).toBe(1);
     expect(g.edges).toHaveLength(1);
     expect(g.edges[0]!.points).toHaveLength(4);
@@ -89,7 +96,10 @@ describe('buildGraph', () => {
   });
 
   test('L1 is flagged 3, L2 is flagged 1, a crossover is flagged 4', () => {
-    const flags = (tags: Record<string, string>) => buildGraph([way([[1, at(0, 0)], [2, at(500, 0)]], tags)], belgium).edges[0]!.flags;
+    const flags = (tags: Record<string, string>) => {
+      const g = buildGraph([way([[1, at(0, 0)], [2, at(500, 0)]], tags)], belgium);
+      return g.edges[0]!.flags;
+    };
     expect(flags({ ref: 'L1', highspeed: 'yes' })).toBe(3);
     expect(flags({ ref: 'L3' })).toBe(3); // one way on L3 has no highspeed tag
     expect(flags({ ref: 'L2', highspeed: 'yes' })).toBe(1);
@@ -139,7 +149,8 @@ describe('snapStations', () => {
     expect(links[0]!.station).toBe(0);
     expect(links[0]!.lengthM).toBeCloseTo(50, 0);
     const [first, second] = graph.edges as [Edge, Edge];
-    expect([first.from, first.to, second.from, second.to]).toEqual([0, links[0]!.node, links[0]!.node, 1]);
+    const { node } = links[0]!;
+    expect([first.from, first.to, second.from, second.to]).toEqual([0, node, node, 1]);
     expect(first.lengthM).toBeCloseTo(300, 0);
     expect(second.lengthM).toBeCloseTo(700, 0);
     expect([first.flags, second.flags]).toEqual([1, 1]);
@@ -149,7 +160,8 @@ describe('snapStations', () => {
   });
 
   test('a station beside two parallel tracks gets two links', () => {
-    const { graph, links } = snapStations({ nodeCount: 4, edges: [straight(0), straight(20, 0, 2, 3)] }, [at(500, -30)], 150);
+    const before: Graph = { nodeCount: 4, edges: [straight(0), straight(20, 0, 2, 3)] };
+    const { graph, links } = snapStations(before, [at(500, -30)], 150);
     expect(links).toHaveLength(2);
     expect(new Set(links.map((l) => l.node)).size).toBe(2);
     expect(graph.edges).toHaveLength(4);
@@ -157,27 +169,32 @@ describe('snapStations', () => {
   });
 
   test('several stations on one edge each get their own node, in order', () => {
-    const { graph, links } = snapStations({ nodeCount: 2, edges: [straight(0)] }, [at(800, 10), at(200, 10), at(500, -10)], 150);
+    const before: Graph = { nodeCount: 2, edges: [straight(0)] };
+    const stations = [at(800, 10), at(200, 10), at(500, -10)];
+    const { graph, links } = snapStations(before, stations, 150);
     expect(graph.edges.map((e) => Math.round(e.lengthM / 10) * 10)).toEqual([200, 300, 300, 200]);
     expect(links.map((l) => l.station)).toEqual([0, 1, 2]);
-    expect(links.map((l) => l.node)).toEqual([graph.edges[2]!.to, graph.edges[0]!.to, graph.edges[1]!.to]);
+    expect(links.map((l) => l.node)).toEqual([2, 0, 1].map((i) => graph.edges[i]!.to));
     expectConsistent(graph);
   });
 
   test('two stations at the same spot share a node', () => {
-    const { graph, links } = snapStations({ nodeCount: 2, edges: [straight(0)] }, [at(500, 10), at(500, -10)], 150);
+    const before: Graph = { nodeCount: 2, edges: [straight(0)] };
+    const { graph, links } = snapStations(before, [at(500, 10), at(500, -10)], 150);
     expect(graph.edges).toHaveLength(2);
     expect(links[0]!.node).toBe(links[1]!.node);
   });
 
   test('a station at the end of a track links to the existing node', () => {
-    const { graph, links } = snapStations({ nodeCount: 2, edges: [straight(0)] }, [at(1050, 0)], 150);
+    const before: Graph = { nodeCount: 2, edges: [straight(0)] };
+    const { graph, links } = snapStations(before, [at(1050, 0)], 150);
     expect(graph.edges).toHaveLength(1);
     expect(links).toEqual([{ station: 0, node: 1, lengthM: expect.any(Number) }]);
   });
 
   test('a station further than the radius gets no link', () => {
-    expect(snapStations({ nodeCount: 2, edges: [straight(0)] }, [at(500, 160)], 150).links).toEqual([]);
+    const before: Graph = { nodeCount: 2, edges: [straight(0)] };
+    expect(snapStations(before, [at(500, 160)], 150).links).toEqual([]);
   });
 
   test('a track cut in two by a junction gets one link, at its closest point', () => {

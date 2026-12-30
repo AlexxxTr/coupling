@@ -26,14 +26,21 @@ const west: LonLat[] = [[4, 50], [3, 50], [3, 51], [4, 51]];
 const shared: LonLat[] = [[4, 50], [4, 51]];
 const east: LonLat[] = [[4, 51], [5, 51], [5, 50], [4, 50]];
 const brussels: LonLat[] = [[4.4, 50.4], [4.6, 50.4], [4.5, 50.6], [4.4, 50.4]];
-const parcel: LonLat[] = [[4.8, 50.8], [4.803, 50.8], [4.803, 50.803], [4.8, 50.8]]; // under 1 km around
-const exclave: LonLat[] = [[4.2, 50.8], [4.23, 50.8], [4.23, 50.83], [4.2, 50.8]]; // about 9 km around
+// Under 1 km around.
+const parcel: LonLat[] = [[4.8, 50.8], [4.803, 50.8], [4.803, 50.803], [4.8, 50.8]];
+// About 9 km around.
+const exclave: LonLat[] = [[4.2, 50.8], [4.23, 50.8], [4.23, 50.83], [4.2, 50.8]];
 
 const raw = (): RawFiles => ({
   rail: {
     elements: [{
-      // Station A sits beside the start; the bend of about 13 m disappears when the line is simplified.
-      type: 'way', id: 1, nodes: [1, 2, 3], tags: {}, geometry: geometry([4.1, 50.5], [4.15, 50.50012], [4.2, 50.5]),
+      // Station A sits beside the start; the bend of about 13 m disappears when the line is
+      // simplified.
+      type: 'way',
+      id: 1,
+      nodes: [1, 2, 3],
+      tags: {},
+      geometry: geometry([4.1, 50.5], [4.15, 50.50012], [4.2, 50.5]),
     }],
   },
   borders: {

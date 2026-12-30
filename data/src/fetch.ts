@@ -31,6 +31,22 @@ const ATTEMPTS = 5;
 /** Overpass itself may work on a question for 5 minutes. */
 export const TIMEOUT_MS = 6 * 60_000;
 
+/** Overpass answers 200 even when a query ran out of time or memory; only the remark tells. */
+function checkOverpass(text: string): void {
+  const answer = JSON.parse(text);
+
+  if (answer.remark) throw new Error(answer.remark);
+  if (!answer.elements?.length) throw new Error('no elements in the answer');
+}
+
+function checkStations(text: string): void {
+  if (!JSON.parse(text).station?.length) throw new Error('no stations in the answer');
+}
+
+function checkStationsCsv(text: string): void {
+  if (!text.startsWith('URI,name')) throw new Error('not the stations CSV');
+}
+
 interface Download {
   /** The name of the file, also for messages. */
   name: string;
@@ -52,74 +68,70 @@ const DOWNLOADS: Download[] = [
   { name: 'stations.csv', url: STATIONS_CSV_URL, check: checkStationsCsv },
 ];
 
+async function getText(download: Download, pauseMs: number, attempt = 1): Promise<string> {
+  const {
+    name, url, check, form,
+  } = download;
+  let problem: string;
+  let canRetry = true;
+
+  try {
+    const response = await fetch(url, {
+      headers: { 'User-Agent': USER_AGENT },
+      signal: AbortSignal.timeout(TIMEOUT_MS),
+      ...(form && { method: 'POST', body: new URLSearchParams(form) }),
+    });
+
+    if (response.ok) {
+      const text = await response.text();
+      check(text);
+
+      return text;
+    }
+
+    problem = `HTTP ${response.status}`;
+    canRetry = response.status === 429 || response.status >= 500;
+  } catch (error) {
+    problem = String(error);
+  }
+
+  if (!canRetry || attempt === ATTEMPTS) {
+    throw new Error(`Could not download ${name}: ${problem}`);
+  }
+
+  await sleep(pauseMs * 6 * 2 ** (attempt - 1));
+
+  return getText(download, pauseMs, attempt + 1);
+}
+
 interface FetchOptions {
   /** Wait between requests. Retries wait 6, 12, 24… times as long. */
   pauseMs?: number;
 }
 
-/** Downloads everything the build needs into `directory`. Files that already exist are kept; delete one to refresh it. */
-export async function fetchRaw(directory: string, { pauseMs = 5000 }: FetchOptions = {}): Promise<void> {
+/**
+ * Downloads everything the build needs into `directory`. Files that already exist are kept; delete
+ * one to refresh it.
+ */
+export async function fetchRaw(
+  directory: string,
+  { pauseMs = 5000 }: FetchOptions = {},
+): Promise<void> {
   await mkdir(directory, { recursive: true });
 
-  for (const download of DOWNLOADS) {
+  // One after the other: each download waits for the one before it.
+  await DOWNLOADS.reduce(async (previous, download) => {
+    await previous;
+
     const path = join(directory, download.name);
-    if (existsSync(path)) continue;
+    if (existsSync(path)) return;
 
     const text = await getText(download, pauseMs);
     await writeFile(`${path}.part`, text);
     await rename(`${path}.part`, path);
 
     await sleep(pauseMs);
-  }
-}
-
-/** Overpass answers 200 even when a query ran out of time or memory; only the remark tells. */
-function checkOverpass(text: string): void {
-  const answer = JSON.parse(text);
-
-  if (answer.remark) throw new Error(answer.remark);
-  if (!answer.elements?.length) throw new Error('no elements in the answer');
-}
-
-function checkStations(text: string): void {
-  if (!JSON.parse(text).station?.length) throw new Error('no stations in the answer');
-}
-
-function checkStationsCsv(text: string): void {
-  if (!text.startsWith('URI,name')) throw new Error('not the stations CSV');
-}
-
-async function getText({
-  name, url, check, form,
-}: Download, pauseMs: number): Promise<string> {
-  for (let attempt = 1; ; attempt++) {
-    let problem: string;
-    let canRetry = true;
-
-    try {
-      const response = await fetch(url, {
-        headers: { 'User-Agent': USER_AGENT },
-        signal: AbortSignal.timeout(TIMEOUT_MS),
-        ...(form && { method: 'POST', body: new URLSearchParams(form) }),
-      });
-
-      if (response.ok) {
-        const text = await response.text();
-        check(text);
-
-        return text;
-      }
-
-      problem = `HTTP ${response.status}`;
-      canRetry = response.status === 429 || response.status >= 500;
-    } catch (error) {
-      problem = String(error);
-    }
-
-    if (!canRetry || attempt === ATTEMPTS) throw new Error(`Could not download ${name}: ${problem}`);
-
-    await sleep(pauseMs * 6 * 2 ** (attempt - 1));
-  }
+  }, Promise.resolve());
 }
 
 // --- Reading the saved files ---
@@ -143,6 +155,55 @@ export interface Border { kind: 0 | 1 | 2; points: LonLat[] }
 
 const toLonLat = ({ lon, lat }: OsmPoint): LonLat => [lon, lat];
 
+/**
+ * The member ways of all relations at one admin level: way id -> its line, once per relation that
+ * has it.
+ */
+function waysOf(osm: OsmJson, adminLevel: string): Map<number, LonLat[][]> {
+  const ways = new Map<number, LonLat[][]>();
+  osm.elements.forEach((relation) => {
+    if (relation.type !== 'relation' || relation.tags?.admin_level !== adminLevel) return;
+    relation.members?.forEach(({ type, ref, geometry }) => {
+      if (type !== 'way' || !geometry) return;
+      ways.set(ref, [...(ways.get(ref) ?? []), geometry.map(toLonLat)]);
+    });
+  });
+  return ways;
+}
+
+const samePoint = (a: LonLat, b: LonLat) => a[0] === b[0] && a[1] === b[1];
+
+/** Joins lines that share an end point into lines as long as possible. */
+function joinLines(lines: LonLat[][]): LonLat[][] {
+  const byEnd = new Map<string, Set<LonLat[]>>();
+  const ends = (line: LonLat[]) => [String(line[0]), String(line.at(-1))];
+  lines.forEach((line) => {
+    ends(line).forEach((end) => byEnd.set(end, (byEnd.get(end) ?? new Set()).add(line)));
+  });
+  const take = (line: LonLat[]) => ends(line).forEach((end) => byEnd.get(end)!.delete(line));
+  const extend = (line: LonLat[]) => {
+    while (!samePoint(line[0]!, line.at(-1)!)) {
+      const [next] = byEnd.get(String(line.at(-1))) ?? [];
+      if (!next) return;
+      take(next);
+      const forward = samePoint(next[0]!, line.at(-1)!) ? next : next.toReversed();
+      line.push(...forward.slice(1));
+    }
+  };
+
+  const joined: LonLat[][] = [];
+  lines.forEach((first) => {
+    if (!byEnd.get(String(first[0]))!.has(first)) return;
+    take(first);
+    const line = [...first];
+    extend(line);
+    line.reverse();
+    extend(line);
+    joined.push(line.reverse());
+  });
+  return joined;
+}
+
 /** `rail.json` */
 export function parseWays(osm: OsmJson): OsmWay[] {
   return osm.elements.filter((e) => e.type === 'way').map(({
@@ -165,16 +226,19 @@ export function parseBelgium(osm: OsmJson): Ring[] {
 }
 
 /**
- * `borders.json`: the lines to draw, each only once. The country's outline is made of the ways that only one
- * province has, because the country relation itself runs through the sea instead of along the coast.
+ * `borders.json`: the lines to draw, each only once. The country's outline is made of the ways that
+ * only one province has, because the country relation itself runs through the sea instead of along
+ * the coast.
  */
 export function parseBorders(osm: OsmJson): Border[] {
   const brussels = waysOf(osm, '4');
   const kinds: [LonLat[][], LonLat[][], LonLat[][]] = [[], [], []];
-  for (const [id, lines] of waysOf(osm, '6')) {
-    kinds[brussels.has(id) ? 2 : lines.length > 1 ? 1 : 0].push(lines[0]!);
-  }
-  return ([0, 1, 2] as const).flatMap((kind) => joinLines(kinds[kind]).map((points) => ({ kind, points })));
+  waysOf(osm, '6').forEach((lines, id) => {
+    const outerKind = lines.length > 1 ? 1 : 0;
+    kinds[brussels.has(id) ? 2 : outerKind].push(lines[0]!);
+  });
+  return ([0, 1, 2] as const)
+    .flatMap((kind) => joinLines(kinds[kind]).map((points) => ({ kind, points })));
 }
 
 /** `towns.json` */
@@ -183,54 +247,11 @@ export function parseTowns(osm: OsmJson): Town[] {
     id, tags = {}, lon, lat,
   }) => {
     const name = tags['name:en'] ?? tags.name;
-    if (!name || lon === undefined || lat === undefined) throw new Error(`Town ${id} has no name or position`);
+    if (!name || lon === undefined || lat === undefined) {
+      throw new Error(`Town ${id} has no name or position`);
+    }
     // Some mappers write "18 337".
-    return { name, at: [lon, lat], population: Number.parseInt((tags.population ?? '').replace(/\s/g, '')) || 0 };
+    const population = Number.parseInt((tags.population ?? '').replace(/\s/g, ''), 10) || 0;
+    return { name, at: [lon, lat], population };
   });
-}
-
-/** The member ways of all relations at one admin level: way id -> its line, once per relation that has it. */
-function waysOf(osm: OsmJson, adminLevel: string): Map<number, LonLat[][]> {
-  const ways = new Map<number, LonLat[][]>();
-  for (const relation of osm.elements) {
-    if (relation.type !== 'relation' || relation.tags?.admin_level !== adminLevel) continue;
-    for (const { type, ref, geometry } of relation.members ?? []) {
-      if (type !== 'way' || !geometry) continue;
-      ways.set(ref, [...(ways.get(ref) ?? []), geometry.map(toLonLat)]);
-    }
-  }
-  return ways;
-}
-
-const samePoint = (a: LonLat, b: LonLat) => a[0] === b[0] && a[1] === b[1];
-
-/** Joins lines that share an end point into lines as long as possible. */
-function joinLines(lines: LonLat[][]): LonLat[][] {
-  const byEnd = new Map<string, Set<LonLat[]>>();
-  const ends = (line: LonLat[]) => [String(line[0]), String(line.at(-1))];
-  for (const line of lines) {
-    for (const end of ends(line)) byEnd.set(end, (byEnd.get(end) ?? new Set()).add(line));
-  }
-  const take = (line: LonLat[]) => ends(line).forEach((end) => byEnd.get(end)!.delete(line));
-  const extend = (line: LonLat[]) => {
-    while (!samePoint(line[0]!, line.at(-1)!)) {
-      const [next] = byEnd.get(String(line.at(-1))) ?? [];
-      if (!next) return;
-      take(next);
-      const forward = samePoint(next[0]!, line.at(-1)!) ? next : next.toReversed();
-      for (const p of forward.slice(1)) line.push(p);
-    }
-  };
-
-  const joined: LonLat[][] = [];
-  for (const first of lines) {
-    if (!byEnd.get(String(first[0]))!.has(first)) continue;
-    take(first);
-    const line = [...first];
-    extend(line);
-    line.reverse();
-    extend(line);
-    joined.push(line.reverse());
-  }
-  return joined;
 }
