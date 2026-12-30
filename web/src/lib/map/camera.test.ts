@@ -47,6 +47,14 @@ describe('cameraFor', () => {
 		for (const name of ['Oostende', 'Leuven', 'Eupen']) expectInside(view, size, name, 48);
 	});
 
+	it.each([DESKTOP, PHONE])('leaves room at the sides for the longest names of large stations', (size) => {
+		// 142 px wide in the font of the map.
+		const view = camera(size, 'Brussels-South/Brussels-Midi', 'Eupen');
+		const { x } = pixels(view, size, 'Brussels-South/Brussels-Midi');
+		expect(x).toBeGreaterThan(142 / 2);
+		expect(x).toBeLessThan(80);
+	});
+
 	it.each([DESKTOP, PHONE])('follows a route abroad only to the end of the map', (size) => {
 		const view = camera(size, 'Brussels-South/Brussels-Midi', 'Liège-Guillemins', 'Köln Hbf', 'Frankfurt am Main Hbf');
 		for (const name of ['Brussels-South/Brussels-Midi', 'Liège-Guillemins']) expectInside(view, size, name, 48);

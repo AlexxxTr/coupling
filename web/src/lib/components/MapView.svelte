@@ -25,10 +25,12 @@
 	interface Props {
 		/** What the page wants to see, or null when it has nothing for the map. */
 		shown: Shown | null;
+		/** When this changes, the camera goes to the page's stations again. */
+		searches: number;
 		/** The visitor clicked or tapped a station. */
 		onchoose: (station: StationRef) => void;
 	}
-	let { shown, onchoose }: Props = $props();
+	let { shown, searches, onchoose }: Props = $props();
 
 	/** 'waiting' is for the server, and for browsers without JavaScript. */
 	let status = $state<'waiting' | 'loading' | 'ready' | 'failed'>('waiting');
@@ -48,10 +50,11 @@
 
 	/** Each station's index in the engine, by its id. */
 	let positions = new Map<string, number>();
-	/** What the engine draws now. */
-	let drawn = { layers: '[]', emphasis: null as number | null };
-	/** The page that the camera was last asked to go to. */
+	/** What the engine draws now: the page's own layers, their stations and the same as text. */
+	let drawn = { from: null as Shown['layers'] | null, stations: [] as number[], text: '[]', emphasis: null as number | null };
+	/** The page that the camera was last asked to go to, and after how many searches. */
 	let place: string | null = null;
+	let searched = 0;
 	/** The camera still has to go to that page. It has to wait when the page has no stations yet. */
 	let due = false;
 	/** The stations the camera shows; all of Belgium when there are none. */
@@ -152,17 +155,24 @@
 
 	$effect(() => {
 		void shown;
+		void searches;
 		redraw();
 	});
 
 	/** Gives the engine what the page wants to see, and sends the camera there if it is another page. */
 	function follow(engine: MapEngine) {
-		const layers = toEngineLayers(shown?.layers ?? [], positions);
-		const text = JSON.stringify(layers);
-		// After a refresh, it is nearly always the same.
-		if (text !== drawn.layers) {
-			engine.setHighlight(layers);
-			drawn = { layers: text, emphasis: null };
+		const from = shown?.layers ?? null;
+		if (from !== drawn.from) {
+			const layers = toEngineLayers(from ?? [], positions);
+			const text = JSON.stringify(layers);
+			drawn.from = from;
+			drawn.stations = layers.flatMap(({ legs }) => legs.flatMap((leg) => leg.stations));
+			// After a refresh, it is nearly always the same.
+			if (text !== drawn.text) {
+				engine.setHighlight(layers);
+				drawn.text = text;
+				drawn.emphasis = null;
+			}
 		}
 		const emphasis = shown?.emphasis ?? null;
 		if (emphasis !== drawn.emphasis) {
@@ -170,16 +180,16 @@
 			drawn.emphasis = emphasis;
 		}
 
-		if ((shown?.place ?? null) !== place) {
+		if ((shown?.place ?? null) !== place || searches !== searched) {
 			place = shown?.place ?? null;
+			searched = searches;
 			due = true;
 		}
-		const stations = layers.flatMap(({ legs }) => legs.flatMap((leg) => leg.stations));
-		if (due && (shown?.country || stations.length > 0)) {
+		if (due && (shown?.country || drawn.stations.length > 0)) {
 			due = false;
 			// Someone who looks around on the map keeps their place when they only go home.
 			if (shown?.country && touched) return;
-			target = stations;
+			target = drawn.stations;
 			touched = false;
 			goTo(cameraFor(target, engine, size));
 		}

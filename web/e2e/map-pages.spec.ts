@@ -9,8 +9,8 @@ const EUPEN = '008844628';
 const LIEGE = '008841004';
 const JOURNEYS = `/journey?from=${GHENT}&to=${LIEGE}&date=2026-12-31&time=09%3A00&by=departure`;
 const TRAIN = '/train/IC508?date=2026-12-30';
-/** Between a route and the sides of the map. */
-const PADDING = 48;
+/** Between a route and the left and right side of the map. */
+const SIDES = 76;
 
 const heading = (page: Page) => page.getByRole('heading', { level: 1 });
 const red = (page: Page) => amountOf(page, TRAIN_RED);
@@ -36,7 +36,7 @@ function problemsOf(page: Page) {
 async function trainView(page: Page) {
 	const [west, east] = [placeOf(OOSTENDE), placeOf(EUPEN)];
 	const { width } = (await map(page).boundingBox())!;
-	const across = (width - 2 * PADDING) / (east.x - west.x);
+	const across = (width - 2 * SIDES) / (east.x - west.x);
 	const south = placeOf('008844008').y; // Verviers-Central
 	return { cx: (west.x + east.x) / 2, cy: (west.y + south) / 2, zoom: Math.log2(across / 256) };
 }
@@ -94,8 +94,8 @@ test('the train page zooms to fit its route', async ({ page }) => {
 	await open(page, TRAIN);
 	const { left, right } = await reach(page, TRAIN_RED);
 	const { width } = (await map(page).boundingBox())!;
-	expect(Math.abs(left - PADDING)).toBeLessThan(10);
-	expect(Math.abs(right - (width - PADDING))).toBeLessThan(10);
+	expect(Math.abs(left - SIDES)).toBeLessThan(10);
+	expect(Math.abs(right - (width - SIDES))).toBeLessThan(10);
 });
 
 test('the stops on the map are the ones in the panel', async ({ page }) => {
@@ -117,12 +117,12 @@ test('a train abroad is red up to the end of the tracks, and dashed after that',
 	const problems = problemsOf(page);
 	await open(page, '/train/ICE15?date=2026-12-31');
 	const { left, columns } = await reach(page, TRAIN_RED);
-	expect(Math.abs(left - PADDING)).toBeLessThan(10); // Brussels
+	expect(Math.abs(left - SIDES)).toBeLessThan(10); // Brussels
 	const liege = Math.round((await pointOf(page, await iceView(page), LIEGE)).x);
 	const gaps = (from: number, to?: number) => columns.slice(from, to).filter((count) => count === 0).length;
 	expect(gaps(left + 20, liege - 20)).toBe(0);
-	expect(gaps(columns.length - PADDING)).toBeGreaterThan(5);
-	expect(columns.slice(-PADDING).some(Boolean)).toBe(true);
+	expect(gaps(columns.length - SIDES)).toBeGreaterThan(5);
+	expect(columns.slice(-SIDES).some(Boolean)).toBe(true);
 	expect(problems).toEqual([]);
 
 	/** From Brussels-South to the side of the map's data. */
@@ -130,7 +130,7 @@ test('a train abroad is red up to the end of the tracks, and dashed after that',
 		const west = placeOf('008814001');
 		const east = (6.618 + 180) / 360;
 		const { width } = (await map(page).boundingBox())!;
-		return { cx: (west.x + east) / 2, cy: west.y, zoom: Math.log2((width - 2 * PADDING) / (east - west.x) / 256) };
+		return { cx: (west.x + east) / 2, cy: west.y, zoom: Math.log2((width - 2 * SIDES) / (east - west.x) / 256) };
 	}
 });
 
@@ -138,6 +138,18 @@ test('a train with cancelled stops is drawn as far as it runs', async ({ page })
 	const problems = problemsOf(page);
 	await open(page, '/train/IC509?date=2026-12-30');
 	expect(await red(page)).toBeGreaterThan(500);
+	// It should end in Brussels-South. Brussels-Central, where it no longer goes, is only 2 km further,
+	// so zoom in on the end of the line to tell them apart.
+	const [west, end] = [placeOf(OOSTENDE), placeOf('008814001')];
+	const { width } = (await map(page).boundingBox())!;
+	const across = (width - 2 * SIDES) / (end.x - west.x);
+	const { x, y } = await pointOf(page, { cx: (west.x + end.x) / 2, cy: (west.y + end.y) / 2, zoom: Math.log2(across / 256) }, '008814001');
+	await page.mouse.move(x, y);
+	for (let i = 0; i < 4; i++) await page.mouse.wheel(0, -400);
+	await settled(page);
+	expect((await reach(page, TRAIN_RED)).right).toBeLessThan(x + 10);
+	await page.mouse.click(x, y);
+	await expect(heading(page)).toHaveText('Brussels-South/Brussels-Midi');
 	expect(problems).toEqual([]);
 });
 
@@ -237,7 +249,7 @@ test('the map shows the last page when it was still loading during a few', async
 	answer();
 	await expect(map(page)).toBeVisible();
 	await expect.poll(() => red(page)).toBeGreaterThan(500);
-	expect(Math.abs((await reach(page, TRAIN_RED)).left - PADDING)).toBeLessThan(10);
+	expect(Math.abs((await reach(page, TRAIN_RED)).left - SIDES)).toBeLessThan(10);
 });
 
 test.describe('the camera', () => {
@@ -289,29 +301,33 @@ test.describe('the camera', () => {
 		expect(await settled(page)).toBe(moved);
 	});
 
-	test('a key during a move stops it at once', async ({ page }) => {
+	for (const input of ['key', 'wheel']) test(`a ${input} during a move stops it at once`, async ({ page }) => {
 		await open(page, TRAIN);
-		// Presses a key in the second frame of the move, and keeps every picture after that.
-		await map(page).evaluate((canvas: HTMLCanvasElement) => {
+		// Comes in the second frame of the move, and keeps every picture after that.
+		await map(page).evaluate((canvas: HTMLCanvasElement, input) => {
 			const start = canvas.toDataURL();
 			const seen = new Set<string>();
 			const look = () => {
 				const now = canvas.toDataURL();
 				if (seen.size > 0) seen.add(now);
 				else if (now !== start) {
-					canvas.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true }));
+					canvas.dispatchEvent(
+						input === 'key'
+							? new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true })
+							: new WheelEvent('wheel', { deltaY: -1, bubbles: true, cancelable: true }) // so little that it takes one frame
+					);
 					seen.add(now);
 					Object.assign(window, { seen });
 				}
 				requestAnimationFrame(look);
 			};
 			look();
-		});
+		}, input);
 		await toGhent(page);
 		await expect(heading(page)).toHaveText('Ghent-Sint-Pieters');
 		await page.waitForFunction(() => 'seen' in window);
 		await page.waitForTimeout(500);
-		// Only the step of the key itself.
+		// Only the step of the key or the wheel itself.
 		expect(await seen(page)).toBeLessThanOrEqual(2);
 	});
 
@@ -370,6 +386,27 @@ test.describe('the camera', () => {
 		expect(await settled(page)).toBe(before);
 	});
 
+	test('goes back to a station that is searched for again', async ({ page }) => {
+		await open(page, `/station/${GHENT}`);
+		const start = await settled(page);
+		await page.getByRole('button', { name: 'Zoom out' }).click();
+		expect(await settled(page)).not.toBe(start);
+		await page.getByRole('combobox', { name: 'Find a station' }).fill('Ghent-Sint-Pieters');
+		await page.getByRole('option', { name: 'Ghent-Sint-Pieters', exact: true }).click();
+		await expect.poll(() => picture(page)).toBe(start);
+	});
+
+	test('goes back to journeys that are searched for again', async ({ page }) => {
+		await open(page, JOURNEYS);
+		const start = await settled(page);
+		await page.getByRole('button', { name: 'Zoom in' }).click();
+		expect(await settled(page)).not.toBe(start);
+		await page.getByText('Change this search').click();
+		await page.getByRole('button', { name: 'Find journeys' }).click();
+		await page.mouse.move(100, 100);
+		await expect.poll(() => picture(page)).toBe(start);
+	});
+
 	test('fits again for later journeys', async ({ page }) => {
 		await open(page, JOURNEYS);
 		const start = await reach(page, FIRST);
@@ -396,8 +433,8 @@ test.describe('on a phone', () => {
 	test('the route fits above the sheet and a tap opens a station', async ({ page }) => {
 		await open(page, TRAIN);
 		const { left, right } = await reach(page, TRAIN_RED);
-		expect(Math.abs(left - PADDING)).toBeLessThan(10);
-		expect(Math.abs(right - (390 - PADDING))).toBeLessThan(10);
+		expect(Math.abs(left - SIDES)).toBeLessThan(10);
+		expect(Math.abs(right - (390 - SIDES))).toBeLessThan(10);
 		const { x, y } = await pointOf(page, await trainView(page), OOSTENDE);
 		await page.touchscreen.tap(x, y);
 		await expect(heading(page)).toHaveText('Oostende');

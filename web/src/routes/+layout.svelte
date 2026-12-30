@@ -22,6 +22,8 @@
 	afterNavigate(({ type }) => {
 		// On 'enter' the visitor may already have typed something.
 		if (type !== 'enter') text = query();
+		// The station search and the forms. A refresh is no navigation, and the tabs are links.
+		if (type === 'goto' || type === 'form') map.searches++;
 	});
 </script>
 
@@ -48,7 +50,7 @@
 </div>
 
 <!-- Last, so that the keyboard reaches the panel first: that has all the information. -->
-<div id="map-slot"><MapView shown={map.shown} onchoose={openFromMap} /></div>
+<div id="map-slot"><MapView shown={map.shown} searches={map.searches} onchoose={openFromMap} /></div>
 
 <style>
 	/*

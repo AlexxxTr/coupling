@@ -16,8 +16,8 @@ export interface Theme {
 export const TOWN_LABEL = 5;
 export const STATION_LABEL = 6;
 
-const TRAIN = 10;
-const FIRST_JOURNEY = 11;
+export const TRAIN = 10;
+export const FIRST_JOURNEY = 11;
 /** Added to a route's style when another route is emphasised. */
 const FADED = 20;
 

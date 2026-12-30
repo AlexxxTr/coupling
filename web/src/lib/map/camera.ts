@@ -2,8 +2,10 @@
 import type { MapEngine } from './engine.ts';
 import { BELGIUM, fitBelgium, fitBox, limit, SURROUNDINGS, worldAt, type Point, type Size, type View } from './view.ts';
 
-/** Between the stations and the sides: room for their names and for the buttons. */
+/** Between the stations and the top and bottom. */
 const PADDING = 48;
+/** On the left and right: room for half a name as long as Brussels-South/Brussels-Midi, and for the zoom buttons. */
+const SIDES = 76;
 
 /**
  * The closest view of these stations, or of Belgium when there are none. Far abroad the map is empty,
@@ -13,6 +15,9 @@ export function cameraFor(stations: number[], engine: Pick<MapEngine, 'stations'
 	if (stations.length === 0) return fitBelgium(size);
 	// In a very low window, the padding may not take all the room.
 	const padding = Math.min(PADDING, size.w / 5, size.h / 5);
+	const sides = Math.min(SIDES, size.w / 5);
+	// Leaving out the extra room at the sides gives the same centre and zoom.
+	const inner = { w: size.w - 2 * (sides - padding), h: size.h };
 
 	const places: Point[] = [];
 	for (const station of stations) {
@@ -22,12 +27,12 @@ export function cameraFor(stations: number[], engine: Pick<MapEngine, 'stations'
 	}
 	const near = places.filter((place) => isSame(place, nearest(place)));
 	if (near.length === places.length) {
-		const view = engine.fit(stations, size.w, size.h, padding);
+		const view = engine.fit(stations, inner.w, inner.h, padding);
 		return view && limit(view);
 	}
-	if (near.length > 0) return fitBox(places.map(nearest), size, padding);
+	if (near.length > 0) return fitBox(places.map(nearest), inner, padding);
 
-	const together = fitBox([...BELGIUM, ...places], size, padding);
+	const together = fitBox([...BELGIUM, ...places], inner, padding);
 	return places.every((place) => isVisible(place, together, size)) ? together : fitBelgium(size);
 }
 

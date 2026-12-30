@@ -16,6 +16,8 @@ export interface Shown {
 
 class Channel {
 	shown = $state.raw<Shown | null>(null);
+	/** Goes up with every search: then the camera goes to the page's place again, even if it is the same. */
+	searches = $state(0);
 }
 
 const KEY = Symbol('map');

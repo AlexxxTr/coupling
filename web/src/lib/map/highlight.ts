@@ -3,12 +3,10 @@ import { JOURNEY_COLOURS } from '#lib/palette.ts';
 import { ends } from '#lib/stops.ts';
 import type { Journey, Train } from '#lib/types.ts';
 import type { HighlightLayer } from './engine.ts';
+import { FIRST_JOURNEY, TRAIN } from './theme.ts';
 
 /** A HighlightLayer with station ids. */
 export interface RouteLayer { style: number; legs: { allowRestricted: boolean; stations: string[] }[] }
-
-const TRAIN = 10;
-const FIRST_JOURNEY = 11;
 
 /** The trains that may use the high-speed lines L1 and L3. The others go around them. */
 const HIGH_SPEED_TYPES = new Set(['ICE', 'EUR', 'EUS', 'TGV', 'THA', 'EST', 'OUI', 'NJ']);
