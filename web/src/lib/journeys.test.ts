@@ -50,11 +50,11 @@ describe('pickJourneys', () => {
 
   test.each(['departure', 'arrival'] as const)('by %s: leaves the cached list as it was', (by) => {
     const journeys = hourlyJourneys(4, 8).toReversed();
-    const before = structuredClone(journeys);
+    const journeysBefore = structuredClone(journeys);
 
     pickJourneys(journeys, { date: '2026-12-31', time: '13:00', by });
 
-    expect(journeys).toEqual(before);
+    expect(journeys).toEqual(journeysBefore);
   });
 });
 
@@ -127,14 +127,14 @@ describe('changesBefore', () => {
   });
 
   test('there is no waiting time for or after a cancelled train', () => {
-    const firstIsCancelled = [firstTrain({ cancelled: true }), secondTrain()];
+    const legsWithFirstCancelled = [firstTrain({ cancelled: true }), secondTrain()];
 
-    const secondIsCancelled = [
+    const legsWithSecondCancelled = [
       firstTrain({ arrivalDelayMin: 30 }),
       secondTrain({ cancelled: true }),
     ];
 
-    [firstIsCancelled, secondIsCancelled].forEach((legs) => {
+    [legsWithFirstCancelled, legsWithSecondCancelled].forEach((legs) => {
       expect(changesBefore(legs)[1]).toMatchObject({ waitMin: null, atRisk: false });
     });
   });

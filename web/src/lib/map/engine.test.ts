@@ -10,6 +10,9 @@ const WIDTH = 1280;
 const HEIGHT = 800;
 const COUNTRY_VIEW = fitBelgium({ w: WIDTH, h: HEIGHT });
 
+/** In the real map-meta.json. The labels of the towns come before those of the stations. */
+const TOWN_COUNT = 373;
+
 /** The real file, as fetch would give it. */
 const readRealFile = (fileName: string): ArrayBuffer => {
   const bytes = readFileSync(new URL(`../../../static/map/${fileName}`, import.meta.url));
@@ -64,15 +67,31 @@ const readMemorySize = () => {
   return memory.buffer.byteLength;
 };
 
+// How the draw list is laid out, as in the plan's "Shared contracts".
+const LINE_COMMAND = 1;
+const DASHED_LINE_COMMAND = 4;
+
+/** The command, the style and the number of points; after that, two words per point. */
+const LINE_HEADER_WORDS = 3;
+
+/** The length of a circle and of a label. */
+const OTHER_COMMAND_WORDS = 5;
+
 /** The styles of all commands in a draw list. */
 function stylesIn(drawList: Float32Array): Set<number> {
   const styles = new Set<number>();
 
   for (let startIndex = 0; startIndex < drawList.length;) {
     const command = drawList[startIndex]!;
-    const isLine = command === 1 || command === 4;
+    const isLine = command === LINE_COMMAND || command === DASHED_LINE_COMMAND;
     styles.add(drawList[startIndex + 1]!);
-    startIndex += isLine ? 3 + 2 * drawList[startIndex + 2]! : 5;
+
+    if (isLine) {
+      const pointCount = drawList[startIndex + 2]!;
+      startIndex += LINE_HEADER_WORDS + 2 * pointCount;
+    } else {
+      startIndex += OTHER_COMMAND_WORDS;
+    }
   }
 
   return styles;
@@ -99,8 +118,8 @@ describe('MapEngine', () => {
 
     expect(drawList.length).toBeGreaterThan(10_000);
     expect([...stylesIn(drawList)].sort()).toEqual([0, 1, 2, 3, 4, 5]);
-    expect(engine.labels).toHaveLength(engine.stations.length + 373);
-    expect(engine.labels[373]).toBe(engine.stations[0]!.name);
+    expect(engine.labels).toHaveLength(engine.stations.length + TOWN_COUNT);
+    expect(engine.labels[TOWN_COUNT]).toBe(engine.stations[0]!.name);
   });
 
   it('a too-small buffer is doubled and retried', async () => {

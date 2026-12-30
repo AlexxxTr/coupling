@@ -10,8 +10,8 @@ type RawJson = any;
 const recordedJson = (fixtureName: string): RawJson => JSON.parse(recorded(fixtureName));
 
 const GHENT = { id: '008892007', name: 'Ghent-Sint-Pieters' };
-const SOUTH = { id: '008814001', name: 'Brussels-South/Brussels-Midi' };
-const NORTH = { id: '008812005', name: 'Brussels-North' };
+const BRUSSELS_SOUTH = { id: '008814001', name: 'Brussels-South/Brussels-Midi' };
+const BRUSSELS_NORTH = { id: '008812005', name: 'Brussels-North' };
 const LIEGE = { id: '008841004', name: 'Liège-Guillemins' };
 
 describe('parseBoard', () => {
@@ -221,7 +221,7 @@ describe('parseJourneys', () => {
         type: 'IC',
         direction: 'Liège-Guillemins',
         from: GHENT,
-        to: SOUTH,
+        to: BRUSSELS_SOUTH,
         departure: 1798706460,
         arrival: 1798708080,
         departureDelayMin: 0,
@@ -229,14 +229,14 @@ describe('parseJourneys', () => {
         departurePlatform: '10',
         arrivalPlatform: '8',
         cancelled: false,
-        stops: [GHENT, SOUTH],
+        stops: [GHENT, BRUSSELS_SOUTH],
       },
       {
         trainId: 'ICE15',
         trainName: 'ICE 15',
         type: 'ICE',
         direction: 'Frankfurt am Main Hbf',
-        from: SOUTH,
+        from: BRUSSELS_SOUTH,
         to: LIEGE,
         departure: 1798709100,
         arrival: 1798711860,
@@ -245,7 +245,7 @@ describe('parseJourneys', () => {
         departurePlatform: '3',
         arrivalPlatform: '1',
         cancelled: false,
-        stops: [SOUTH, NORTH, LIEGE],
+        stops: [BRUSSELS_SOUTH, BRUSSELS_NORTH, LIEGE],
       },
     ]);
   });
@@ -288,7 +288,7 @@ describe('parseJourneys', () => {
     [vias.via.departure.stops.stop] = vias.via.departure.stops.stop;
     [, body.connection] = body.connection;
 
-    expect(parseJourneys(body)[0]?.legs[1]?.stops).toEqual([SOUTH, NORTH, LIEGE]);
+    expect(parseJourneys(body)[0]?.legs[1]?.stops).toEqual([BRUSSELS_SOUTH, BRUSSELS_NORTH, LIEGE]);
   });
 
   it('vias and stops as bare arrays are the lists themselves', () => {
@@ -302,16 +302,16 @@ describe('parseJourneys', () => {
   });
 
   it('a leg is cancelled when its departure or its arrival is', () => {
-    const cancelledLegs = (body: RawJson) => (
+    const readCancelledByLeg = (body: RawJson) => (
       parseJourneys(body)[0]?.legs.map((leg) => leg.cancelled)
     );
 
-    expect(cancelledLegs(recordedJson('edited-connections-cancelled-leg'))).toEqual([true, false]);
+    expect(readCancelledByLeg(recordedJson('edited-connections-cancelled-leg'))).toEqual([true, false]);
 
     const body = recordedJson('edited-connections-cancelled-leg');
     body.connection[0].vias.via[0].arrival.canceled = '0';
     body.connection[0].vias.via[0].departure.canceled = '1';
-    expect(cancelledLegs(body)).toEqual([false, true]);
+    expect(readCancelledByLeg(body)).toEqual([false, true]);
   });
 
   it('a walking leg is a leg of type WALK without a train, and is not a change', () => {
@@ -324,7 +324,7 @@ describe('parseJourneys', () => {
       trainName: 'Walk',
       type: 'WALK',
       direction: '',
-      from: SOUTH,
+      from: BRUSSELS_SOUTH,
       to: LIEGE,
       departurePlatform: null,
     });

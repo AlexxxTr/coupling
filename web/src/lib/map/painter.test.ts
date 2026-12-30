@@ -9,15 +9,19 @@ const theme = createTheme((name) => css.match(new RegExp(`${name}: ([^;]+);`))?.
 
 // Commands of the draw list. Their numbers and the styles are in the plan's "Shared contracts".
 
-type Position = [x: number, y: number];
+type Coordinates = [x: number, y: number];
 
-const line = (style: number, ...points: Position[]) => [1, style, points.length, ...points.flat()];
+const line = (style: number, ...points: Coordinates[]) => (
+  [1, style, points.length, ...points.flat()]
+);
 
-const circle = (style: number, [x, y]: Position, radius: number) => [2, style, x, y, radius];
+const circle = (style: number, [x, y]: Coordinates, radius: number) => [2, style, x, y, radius];
 
-const label = (style: number, labelIndex: number, [x, y]: Position) => [3, style, labelIndex, x, y];
+const label = (style: number, labelIndex: number, [x, y]: Coordinates) => (
+  [3, style, labelIndex, x, y]
+);
 
-const dashedLine = (style: number, ...points: Position[]) => (
+const dashedLine = (style: number, ...points: Coordinates[]) => (
   [4, style, points.length, ...points.flat()]
 );
 
@@ -81,9 +85,9 @@ it('paints an outline before all lines of its journey, however many there are', 
 
 it('only dashed lines are dashed', () => {
   const calls = recordCalls([dashedLine(10, [0, 0], [9, 9]), line(10, [0, 0], [9, 9])]);
-  const dashes = calls.filter((call) => /^(setLineDash|stroke)/.test(call));
+  const dashAndStrokeCalls = calls.filter((call) => /^(setLineDash|stroke)/.test(call));
 
-  expect(dashes).toEqual(['setLineDash 8 6', `stroke ${TRAIN_RED} 4`, 'setLineDash', `stroke ${TRAIN_RED} 4`]);
+  expect(dashAndStrokeCalls).toEqual(['setLineDash 8 6', `stroke ${TRAIN_RED} 4`, 'setLineDash', `stroke ${TRAIN_RED} 4`]);
 });
 
 it('fills the country only when its outline is closed', () => {

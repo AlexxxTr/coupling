@@ -200,7 +200,7 @@ describe('around midnight', () => {
 
 describe('a link from a station at night', () => {
   /** The stops of the train that starts on this day of December. */
-  const nightTrainOf = (startDay: number) => [
+  const createNightStops = (startDay: number) => [
     stop('A', null, unixAt(startDay, 23, 9)),
     stop('B', unixAt(startDay + 1, 0, 21), unixAt(startDay + 1, 0, 25)),
     stop('C', unixAt(startDay + 1, 0, 58), null),
@@ -220,7 +220,7 @@ describe('a link from a station at night', () => {
   const redirectToDayBefore = { status: 307, location: '/train/IC522?date=2026-12-30' };
 
   test('goes to the train that started before midnight', async () => {
-    prepareAnswers({ '2026-12-31': nightTrainOf(31), '2026-12-30': nightTrainOf(30) });
+    prepareAnswers({ '2026-12-31': createNightStops(31), '2026-12-30': createNightStops(30) });
 
     await expect(openPage(linkAt(unixAt(31, 0, 25)))).rejects.toMatchObject(redirectToDayBefore);
     await expect(openPage(linkAt(unixAt(31, 0, 58)))).rejects.toMatchObject(redirectToDayBefore);
@@ -228,7 +228,7 @@ describe('a link from a station at night', () => {
   });
 
   test('also when iRail has none that starts on the new date', async () => {
-    prepareAnswers({ '2026-12-31': new NotFoundError(''), '2026-12-30': nightTrainOf(30) });
+    prepareAnswers({ '2026-12-31': new NotFoundError(''), '2026-12-30': createNightStops(30) });
 
     await expect(openPage(linkAt(unixAt(31, 0, 25)))).rejects.toMatchObject(redirectToDayBefore);
   });
@@ -260,7 +260,7 @@ describe('a link from a station at night', () => {
     ['is not found', new NotFoundError('')],
     ['was not running then', [stop('A', null, unixAt(30, 9, 0)), stop('B', unixAt(30, 10, 0), null)]],
   ])('keeps the date if the train of the day before %s', async (_, answerForDayBefore) => {
-    prepareAnswers({ '2026-12-31': nightTrainOf(31), '2026-12-30': answerForDayBefore });
+    prepareAnswers({ '2026-12-31': createNightStops(31), '2026-12-30': answerForDayBefore });
     const { body, text } = await openPage(linkAt(unixAt(31, 0, 25)));
 
     expect(text).toContain('Starts on Thursday 31 December 2026');
@@ -279,7 +279,7 @@ describe('a link from a station at night', () => {
   });
 
   test.each([
-    ['the train that starts too late', nightTrainOf(31)],
+    ['the train that starts too late', createNightStops(31)],
     ['no train', new NotFoundError('')],
   ])('an outage during the check does not end in %s', async (_, answerForDate) => {
     prepareAnswers({ '2026-12-31': answerForDate, '2026-12-30': new UnavailableError('') });
@@ -294,7 +294,7 @@ describe('a link from a station at night', () => {
   });
 
   test('a moment that is not valid is ignored', async () => {
-    prepareAnswers({ '2026-12-31': nightTrainOf(31) });
+    prepareAnswers({ '2026-12-31': createNightStops(31) });
 
     const invalidMoments = ['banana', '', String(unixAt(30, 0, 25)), String(unixAt(31, 12, 0))];
 
@@ -313,8 +313,8 @@ describe('a link from a station at night', () => {
 });
 
 describe('the title', () => {
-  const withCancelled = (stops: TrainStop[], cancelledIndexes: number[]) => (
-    stops.map((trainStop, i) => ({ ...trainStop, cancelled: cancelledIndexes.includes(i) }))
+  const withCancelled = (stops: TrainStop[], cancelledStopIndexes: number[]) => (
+    stops.map((trainStop, i) => ({ ...trainStop, cancelled: cancelledStopIndexes.includes(i) }))
   );
 
   const fourStops = [
@@ -330,8 +330,8 @@ describe('the title', () => {
     ['the last stop that is not cancelled', [2, 3], 'A to B'],
     ['the planned ends of a fully cancelled train', [0, 1, 2, 3], 'A to D'],
     ['the planned ends when only one stop is left', [0, 1, 2], 'A to D'],
-  ])('names %s', async (_, cancelledIndexes, expectedEnds) => {
-    getTrain.mockResolvedValue(fetched(withCancelled(fourStops, cancelledIndexes)));
+  ])('names %s', async (_, cancelledStopIndexes, expectedEnds) => {
+    getTrain.mockResolvedValue(fetched(withCancelled(fourStops, cancelledStopIndexes)));
 
     expect((await openPage('/train/IC508?date=2026-12-30')).text).toContain(`IC 508 — ${expectedEnds} `);
   });

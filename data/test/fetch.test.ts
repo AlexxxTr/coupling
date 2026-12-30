@@ -18,7 +18,7 @@ import mockAgent from './network.ts';
 
 const directories: string[] = [];
 
-async function tempDirectory(): Promise<string> {
+async function createTempDirectory(): Promise<string> {
   const directory = await mkdtemp(join(tmpdir(), 'coupling-'));
   directories.push(directory);
 
@@ -34,9 +34,9 @@ const recorded = (fixtureName: string) => (
   readFileSync(new URL(`./fixtures/${fixtureName}`, import.meta.url), 'utf8')
 );
 
-const JSON_ANSWER = { headers: { 'content-type': 'application/json' } };
-const HTML_ANSWER = { headers: { 'content-type': 'text/html; charset=utf-8' } };
-const TEXT_ANSWER = { headers: { 'content-type': 'text/plain; charset=utf-8' } };
+const JSON_REPLY_OPTIONS = { headers: { 'content-type': 'application/json' } };
+const HTML_REPLY_OPTIONS = { headers: { 'content-type': 'text/html; charset=utf-8' } };
+const TEXT_REPLY_OPTIONS = { headers: { 'content-type': 'text/plain; charset=utf-8' } };
 
 /** A part of each query that the other ones don't have. */
 const RAIL_QUERY_PART = 'way[railway=rail]';
@@ -59,15 +59,15 @@ const askedForStationsCsv = () => mockAgent().get('https://raw.githubusercontent
 });
 
 function answerAllButRail(): void {
-  askedOverpassFor(BORDERS_QUERY_PART).reply(200, recorded('overpass-borders.json'), JSON_ANSWER);
-  askedOverpassFor(TOWNS_QUERY_PART).reply(200, recorded('overpass-towns.json'), JSON_ANSWER);
-  askedForIrailStations().reply(200, recorded('irail-stations.json'), JSON_ANSWER);
-  askedForStationsCsv().reply(200, recorded('stations.csv'), TEXT_ANSWER);
+  askedOverpassFor(BORDERS_QUERY_PART).reply(200, recorded('overpass-borders.json'), JSON_REPLY_OPTIONS);
+  askedOverpassFor(TOWNS_QUERY_PART).reply(200, recorded('overpass-towns.json'), JSON_REPLY_OPTIONS);
+  askedForIrailStations().reply(200, recorded('irail-stations.json'), JSON_REPLY_OPTIONS);
+  askedForStationsCsv().reply(200, recorded('stations.csv'), TEXT_REPLY_OPTIONS);
 }
 
 /** Every address gives its recorded answer, once. */
 function answerEverything(): void {
-  askedOverpassFor(RAIL_QUERY_PART).reply(200, recorded('overpass-rail.json'), JSON_ANSWER);
+  askedOverpassFor(RAIL_QUERY_PART).reply(200, recorded('overpass-rail.json'), JSON_REPLY_OPTIONS);
   answerAllButRail();
 }
 
@@ -75,7 +75,7 @@ const readRequests = () => mockAgent().getCallHistory()!.calls();
 
 describe('fetchRaw', () => {
   test('saves every file once and skips files that exist', async () => {
-    const directory = await tempDirectory();
+    const directory = await createTempDirectory();
     answerEverything();
 
     await fetchRaw(directory, { pauseMs: 0 });
@@ -119,19 +119,19 @@ describe('fetchRaw', () => {
       return recorded(fixtureName);
     };
 
-    askedOverpassFor(RAIL_QUERY_PART).reply(200, slowly('overpass-rail.json'), JSON_ANSWER);
-    askedOverpassFor(BORDERS_QUERY_PART).reply(200, slowly('overpass-borders.json'), JSON_ANSWER);
-    askedOverpassFor(TOWNS_QUERY_PART).reply(200, slowly('overpass-towns.json'), JSON_ANSWER);
-    askedForIrailStations().reply(200, slowly('irail-stations.json'), JSON_ANSWER);
-    askedForStationsCsv().reply(200, slowly('stations.csv'), TEXT_ANSWER);
+    askedOverpassFor(RAIL_QUERY_PART).reply(200, slowly('overpass-rail.json'), JSON_REPLY_OPTIONS);
+    askedOverpassFor(BORDERS_QUERY_PART).reply(200, slowly('overpass-borders.json'), JSON_REPLY_OPTIONS);
+    askedOverpassFor(TOWNS_QUERY_PART).reply(200, slowly('overpass-towns.json'), JSON_REPLY_OPTIONS);
+    askedForIrailStations().reply(200, slowly('irail-stations.json'), JSON_REPLY_OPTIONS);
+    askedForStationsCsv().reply(200, slowly('stations.csv'), TEXT_REPLY_OPTIONS);
 
-    await fetchRaw(await tempDirectory(), { pauseMs: 0 });
+    await fetchRaw(await createTempDirectory(), { pauseMs: 0 });
 
     expect(mostAtOnce).toBe(1);
   });
 
   test('tries again after 429, 504, a broken connection and an answer cut short by an error remark', async () => {
-    const directory = await tempDirectory();
+    const directory = await createTempDirectory();
 
     const answerCutShort = {
       ...JSON.parse(recorded('overpass-rail.json')),
@@ -140,10 +140,10 @@ describe('fetchRaw', () => {
 
     answerCutShort.elements[0].id = 9;
 
-    askedOverpassFor(RAIL_QUERY_PART).reply(429, '<html>Too Many Requests</html>', HTML_ANSWER);
-    askedOverpassFor(RAIL_QUERY_PART).reply(504, '<html>Gateway Timeout</html>', HTML_ANSWER);
+    askedOverpassFor(RAIL_QUERY_PART).reply(429, '<html>Too Many Requests</html>', HTML_REPLY_OPTIONS);
+    askedOverpassFor(RAIL_QUERY_PART).reply(504, '<html>Gateway Timeout</html>', HTML_REPLY_OPTIONS);
     askedOverpassFor(RAIL_QUERY_PART).replyWithError(new errors.SocketError('other side closed'));
-    askedOverpassFor(RAIL_QUERY_PART).reply(200, answerCutShort, JSON_ANSWER);
+    askedOverpassFor(RAIL_QUERY_PART).reply(200, answerCutShort, JSON_REPLY_OPTIONS);
     answerEverything();
 
     await fetchRaw(directory, { pauseMs: 0 });
@@ -181,10 +181,10 @@ describe('fetchRaw', () => {
     });
 
     test('gives up on an answer after 6 minutes, and tries again', async () => {
-      const directory = await tempDirectory();
+      const directory = await createTempDirectory();
 
       askedOverpassFor(RAIL_QUERY_PART)
-        .reply(200, 'too late', JSON_ANSWER)
+        .reply(200, 'too late', JSON_REPLY_OPTIONS)
         .delay(2 * SIX_MINUTES_MS);
 
       answerEverything();
@@ -213,8 +213,8 @@ describe('fetchRaw', () => {
     ['HTML', '<html>'],
     ['half an answer', '{"elements":[{'],
   ])('an answer that stays bad is never saved: %s', async (_, body) => {
-    const directory = await tempDirectory();
-    askedOverpassFor(RAIL_QUERY_PART).reply(200, body, JSON_ANSWER).times(5);
+    const directory = await createTempDirectory();
+    askedOverpassFor(RAIL_QUERY_PART).reply(200, body, JSON_REPLY_OPTIONS).times(5);
 
     await expect(fetchRaw(directory, { pauseMs: 0 })).rejects.toThrow('rail.json');
 
@@ -222,18 +222,18 @@ describe('fetchRaw', () => {
   });
 
   test('a refused request is not repeated', async () => {
-    askedOverpassFor(RAIL_QUERY_PART).reply(403, '<html>Forbidden</html>', HTML_ANSWER);
+    askedOverpassFor(RAIL_QUERY_PART).reply(403, '<html>Forbidden</html>', HTML_REPLY_OPTIONS);
 
-    await expect(fetchRaw(await tempDirectory(), { pauseMs: 0 })).rejects.toThrow('403');
+    await expect(fetchRaw(await createTempDirectory(), { pauseMs: 0 })).rejects.toThrow('403');
 
     expect(readRequests()).toHaveLength(1);
   });
 
   test('reads a compressed answer', async () => {
-    const directory = await tempDirectory();
+    const directory = await createTempDirectory();
 
     askedOverpassFor(RAIL_QUERY_PART).reply(200, gzipSync(recorded('overpass-rail.json')), {
-      headers: { ...JSON_ANSWER.headers, 'content-encoding': 'gzip' },
+      headers: { ...JSON_REPLY_OPTIONS.headers, 'content-encoding': 'gzip' },
     });
 
     answerAllButRail();

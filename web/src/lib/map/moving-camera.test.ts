@@ -21,7 +21,7 @@ const engine = {
   fit: ([stationNumber]: number[]) => STATION_VIEWS[stationNumber!]!,
 };
 
-const HOME = { subject: 'home', layers: [], showsCountry: true };
+const HOME_PAGE = { subject: 'home', layers: [], showsCountry: true };
 const PAGE_A = { subject: 'station a', layers: [] };
 const PAGE_B = { subject: 'station b', layers: [] };
 
@@ -97,28 +97,28 @@ describe('following the page', () => {
   });
 
   it('goes home only when the visitor did not move the map', () => {
-    const untouched = createCameraAtStation();
-    const movedByVisitor = createCameraAtStation();
-    movedByVisitor.moveBy({ from: { x: 0, y: 0 }, to: { x: 80, y: 0 }, zoomChange: 0 });
+    const untouchedCamera = createCameraAtStation();
+    const movedCamera = createCameraAtStation();
+    movedCamera.moveBy({ from: { x: 0, y: 0 }, to: { x: 80, y: 0 }, zoomChange: 0 });
 
-    untouched.followPage(HOME, 0, [], engine);
-    movedByVisitor.followPage(HOME, 0, [], engine);
+    untouchedCamera.followPage(HOME_PAGE, 0, [], engine);
+    movedCamera.followPage(HOME_PAGE, 0, [], engine);
 
-    expect(untouched.isMoving).toBe(true);
-    expect(movedByVisitor.isMoving).toBe(false);
+    expect(untouchedCamera.isMoving).toBe(true);
+    expect(movedCamera.isMoving).toBe(false);
   });
 });
 
 describe('a change of size', () => {
-  const SMALL = { w: 400, h: 300 };
+  const SMALL_SIZE = { w: 400, h: 300 };
 
   it('fits the view again', () => {
     const camera = createCamera();
     camera.advance(0, engine);
 
-    camera.resize(SMALL);
+    camera.resize(SMALL_SIZE);
 
-    expect(camera.advance(16, engine)).toEqual(fitBelgium(SMALL));
+    expect(camera.advance(16, engine)).toEqual(fitBelgium(SMALL_SIZE));
   });
 
   it('keeps the view of a visitor who moved the map', () => {
@@ -126,7 +126,7 @@ describe('a change of size', () => {
     camera.moveBy({ from: { x: 0, y: 0 }, to: { x: 80, y: 0 }, zoomChange: 0 });
     const viewBefore = camera.view;
 
-    camera.resize(SMALL);
+    camera.resize(SMALL_SIZE);
 
     expect(camera.advance(16, engine)).toEqual(viewBefore);
   });
@@ -163,7 +163,7 @@ describe('the visitor', () => {
     const { zoom } = camera.advance(1100, engine);
 
     camera.stop();
-    camera.followPage(HOME, 0, [], engine);
+    camera.followPage(HOME_PAGE, 0, [], engine);
 
     expect(camera.isMoving).toBe(false);
     expect(camera.advance(1200, engine).zoom).toBe(zoom);
@@ -173,7 +173,7 @@ describe('the visitor', () => {
     const camera = createCameraAtStation();
 
     camera.stop();
-    camera.followPage(HOME, 0, [], engine);
+    camera.followPage(HOME_PAGE, 0, [], engine);
 
     expect(camera.isMoving).toBe(true);
   });

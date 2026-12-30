@@ -1,9 +1,10 @@
 import type { Page } from '@playwright/test';
 
 /**
- * What runs into the panel's right padding. The page itself doesn't scroll sideways for that yet.
+ * Names what runs into the panel's right padding, by tag and by name or text. The page itself
+ * doesn't scroll sideways for that yet.
  */
-const overrunningElements = (page: Page) => page.evaluate(() => {
+const describeOverrunningElements = (page: Page) => page.evaluate(() => {
   const panel = document.querySelector('.panel')!;
   const paddingRight = parseFloat(getComputedStyle(panel).paddingRight);
   const contentEnd = panel.getBoundingClientRect().right - paddingRight;
@@ -13,4 +14,4 @@ const overrunningElements = (page: Page) => page.evaluate(() => {
     .map((element) => `${element.tagName} ${element.getAttribute('name') ?? element.textContent}`);
 });
 
-export default overrunningElements;
+export default describeOverrunningElements;

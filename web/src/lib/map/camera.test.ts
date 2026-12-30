@@ -8,8 +8,8 @@ import {
   fitBelgium, worldAt, type Size, type View,
 } from './view.ts';
 
-const DESKTOP = { w: 880, h: 720 };
-const PHONE = { w: 390, h: 354 };
+const DESKTOP_SIZE = { w: 880, h: 720 };
+const PHONE_SIZE = { w: 390, h: 354 };
 let engine: MapEngine;
 
 beforeAll(async () => {
@@ -49,19 +49,19 @@ function expectInside(view: View, size: Size, name: string, marginPx: number) {
 
 describe('viewOfLegs', () => {
   it.each(['Ghent-Sint-Pieters', 'Aachen Hbf', 'Eupen', 'Oostende'])('goes close to one station: %s', (name) => {
-    const view = viewOf(DESKTOP, name);
+    const view = viewOf(DESKTOP_SIZE, name);
 
     expect(view.zoom).toBe(12);
-    expect(pointOf(view, DESKTOP, name).x).toBeCloseTo(440, 0);
-    expect(pointOf(view, DESKTOP, name).y).toBeCloseTo(360, 0);
+    expect(pointOf(view, DESKTOP_SIZE, name).x).toBeCloseTo(440, 0);
+    expect(pointOf(view, DESKTOP_SIZE, name).y).toBeCloseTo(360, 0);
   });
 
-  it.each([DESKTOP, PHONE])('shows every stop of a route', (size) => {
+  it.each([DESKTOP_SIZE, PHONE_SIZE])('shows every stop of a route', (size) => {
     const view = viewOf(size, 'Oostende', 'Leuven', 'Eupen');
     ['Oostende', 'Leuven', 'Eupen'].forEach((name) => expectInside(view, size, name, 48));
   });
 
-  it.each([DESKTOP, PHONE])('leaves room at the sides for the longest names of large stations', (size) => {
+  it.each([DESKTOP_SIZE, PHONE_SIZE])('leaves room at the sides for the longest names of large stations', (size) => {
     // 142 px wide in the font of the map.
     const view = viewOf(size, 'Brussels-South/Brussels-Midi', 'Eupen');
     const { x } = pointOf(view, size, 'Brussels-South/Brussels-Midi');
@@ -70,7 +70,7 @@ describe('viewOfLegs', () => {
     expect(x).toBeLessThan(80);
   });
 
-  it.each([DESKTOP, PHONE])('follows a route abroad only to the end of the map', (size) => {
+  it.each([DESKTOP_SIZE, PHONE_SIZE])('follows a route abroad only to the end of the map', (size) => {
     const view = viewOf(size, 'Brussels-South/Brussels-Midi', 'Liège-Guillemins', 'Köln Hbf', 'Frankfurt am Main Hbf');
 
     ['Brussels-South/Brussels-Midi', 'Liège-Guillemins']
@@ -83,38 +83,38 @@ describe('viewOfLegs', () => {
   it('keeps the end of a route abroad away from the zoom buttons on a phone', () => {
     const stationNumbersOfIce = ['Brussels-South/Brussels-Midi', 'Liège-Guillemins', 'Aachen Hbf', 'Köln Hbf', 'Frankfurt am Main Hbf'].map(stationNumberOf);
     // Two journeys: the end of the first has nothing to do with the start of the second.
-    const view = viewOfLegs([stationNumbersOfIce, stationNumbersOfIce], engine, PHONE)!;
+    const view = viewOfLegs([stationNumbersOfIce, stationNumbersOfIce], engine, PHONE_SIZE)!;
 
     // The buttons end 108 px from the top. The line to Köln leaves the map below them.
     ['Aachen Hbf', 'Köln Hbf'].forEach((name) => {
-      expect(pointOf(view, PHONE, name).y).toBeGreaterThan(120);
+      expect(pointOf(view, PHONE_SIZE, name).y).toBeGreaterThan(120);
     });
   });
 
   it('shows Belgium and a station far away together, when that is possible', () => {
-    const view = viewOf(DESKTOP, 'Frankfurt am Main Hbf');
+    const view = viewOf(DESKTOP_SIZE, 'Frankfurt am Main Hbf');
 
     ['Frankfurt am Main Hbf', 'Oostende', 'Arlon']
-      .forEach((name) => expectInside(view, DESKTOP, name, 40));
+      .forEach((name) => expectInside(view, DESKTOP_SIZE, name, 40));
   });
 
   it('shows Belgium for a station that is too far away', () => {
-    expect(viewOf(DESKTOP, 'Agde')).toEqual(fitBelgium(DESKTOP));
-    expect(viewOf(PHONE, 'Agde')).toEqual(fitBelgium(PHONE));
+    expect(viewOf(DESKTOP_SIZE, 'Agde')).toEqual(fitBelgium(DESKTOP_SIZE));
+    expect(viewOf(PHONE_SIZE, 'Agde')).toEqual(fitBelgium(PHONE_SIZE));
   });
 
   it('shows Belgium when there are no stations', () => {
-    expect(viewOf(DESKTOP)).toEqual(fitBelgium(DESKTOP));
+    expect(viewOf(DESKTOP_SIZE)).toEqual(fitBelgium(DESKTOP_SIZE));
   });
 
   it('is null when a station does not exist', () => {
-    expect(viewOfLegs([[99_999]], engine, DESKTOP)).toBeNull();
+    expect(viewOfLegs([[99_999]], engine, DESKTOP_SIZE)).toBeNull();
   });
 
   it('leaves room for the route in a very low window', () => {
-    const lowWindow = { w: 667, h: 166 };
-    const view = viewOf(lowWindow, 'Oostende', 'Eupen');
-    expectInside(view, lowWindow, 'Oostende', 20);
+    const lowWindowSize = { w: 667, h: 166 };
+    const view = viewOf(lowWindowSize, 'Oostende', 'Eupen');
+    expectInside(view, lowWindowSize, 'Oostende', 20);
 
     expect(view.zoom).toBeGreaterThan(6.5);
   });
@@ -134,8 +134,8 @@ describe('viewBetween', () => {
     const distanceToCentre = (view: View, x: number) => (x - view.cx) * 2 ** view.zoom;
     const fixedX = (to.cx * 2 ** 12 - from.cx * 2 ** 7) / (2 ** 12 - 2 ** 7);
 
-    const partOfTheWay = viewBetween(from, to, 0.4);
+    const viewOnTheWay = viewBetween(from, to, 0.4);
 
-    expect(distanceToCentre(partOfTheWay, fixedX)).toBeCloseTo(distanceToCentre(from, fixedX), 8);
+    expect(distanceToCentre(viewOnTheWay, fixedX)).toBeCloseTo(distanceToCentre(from, fixedX), 8);
   });
 });

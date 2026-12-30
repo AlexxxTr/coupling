@@ -38,9 +38,9 @@ const rememberPicture = (page: Page) => map(page).evaluate((canvas: HTMLCanvasEl
  */
 const measureShareMovedBy = (page: Page, movedX: number, movedY: number) => map(page).evaluate(
   (canvas: HTMLCanvasElement, [deltaX, deltaY]) => {
-    const before = (window as unknown as { remembered: Uint8ClampedArray }).remembered;
+    const pixelsBefore = (window as unknown as { remembered: Uint8ClampedArray }).remembered;
     const { width, height } = canvas;
-    const { data: after } = canvas.getContext('2d')!.getImageData(0, 0, width, height);
+    const { data: pixelsAfter } = canvas.getContext('2d')!.getImageData(0, 0, width, height);
     let sameCount = 0;
     let comparedCount = 0;
 
@@ -50,7 +50,7 @@ const measureShareMovedBy = (page: Page, movedX: number, movedY: number) => map(
         const indexBefore = ((y - deltaY!) * width + x - deltaX!) * 4;
 
         const isSame = [0, 1, 2].every((channel) => (
-          Math.abs(after[indexAfter + channel]! - before[indexBefore + channel]!) < 24
+          Math.abs(pixelsAfter[indexAfter + channel]! - pixelsBefore[indexBefore + channel]!) < 24
         ));
 
         comparedCount += 1;
@@ -250,13 +250,13 @@ test('a drag ends when the browser takes the pointer away', async ({ page }) => 
   await page.mouse.move(x, y);
   await page.mouse.down();
   await page.mouse.move(x + 60, y, { steps: 3 });
-  const pictureAfterDrop = await waitForSettledPicture(page);
+  const pictureBeforeRelease = await waitForSettledPicture(page);
 
   // Without a pointerup, as when a dialog opens in between.
   await map(page).evaluate((canvas: HTMLCanvasElement) => canvas.releasePointerCapture(1));
   await page.mouse.move(x + 120, y + 50, { steps: 3 });
 
-  expect(await waitForSettledPicture(page)).toBe(pictureAfterDrop);
+  expect(await waitForSettledPicture(page)).toBe(pictureBeforeRelease);
 });
 
 test('another window size keeps the centre and a sharp picture', async ({ page }) => {

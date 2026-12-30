@@ -278,7 +278,7 @@ test.describe('emphasis', () => {
 
   test('focusing a journey emphasises it', async ({ page }) => {
     await openWithMap(page, JOURNEYS_PATH);
-    const withoutEmphasis = await takePicture(page);
+    const pictureWithoutEmphasis = await takePicture(page);
 
     await linkInJourney(page, 1).focus();
     await expect.poll(() => readStandingOut(page)).toEqual([false, true]);
@@ -292,7 +292,7 @@ test.describe('emphasis', () => {
     await expect.poll(() => readStandingOut(page)).toEqual([true, false]);
 
     await page.getByRole('combobox', { name: 'Find a station' }).focus();
-    await expect.poll(() => takePicture(page)).toBe(withoutEmphasis);
+    await expect.poll(() => takePicture(page)).toBe(pictureWithoutEmphasis);
   });
 
   test('so does the mouse, and after it the focus counts again', async ({ page }) => {

@@ -85,10 +85,11 @@ describe('buildGraph', () => {
     expect(graph.nodeCount).toBe(4);
     expect(graph.edges).toHaveLength(3);
 
-    const edgeEnds = graph.edges.flatMap((edge) => [edge.fromNodeNumber, edge.toNodeNumber]);
+    const endNodeNumbers = graph.edges.flatMap((edge) => [edge.fromNodeNumber, edge.toNodeNumber]);
 
-    const edgeCounts = [0, 1, 2, 3]
-      .map((nodeNumber) => edgeEnds.filter((edgeEnd) => edgeEnd === nodeNumber).length);
+    const edgeCounts = [0, 1, 2, 3].map((nodeNumber) => (
+      endNodeNumbers.filter((endNodeNumber) => endNodeNumber === nodeNumber).length
+    ));
 
     expect(edgeCounts.sort()).toEqual([1, 1, 1, 3]);
 

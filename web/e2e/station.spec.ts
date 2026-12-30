@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import overrunningElements from './overrunning.ts';
+import describeOverrunningElements from './overrunning.ts';
 import {
   countDataRequests, createGate, openWhenReady, setVisibility,
 } from './page-helpers.ts';
@@ -131,7 +131,7 @@ test.describe('without JavaScript', () => {
         await page.goto(url);
 
         expect(await page.evaluate(() => document.documentElement.scrollWidth), url).toBe(width);
-        expect(await overrunningElements(page), url).toEqual([]);
+        expect(await describeOverrunningElements(page), url).toEqual([]);
       });
     });
   });

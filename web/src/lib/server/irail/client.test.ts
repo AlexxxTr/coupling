@@ -319,7 +319,7 @@ describe('shared requests', () => {
 
 describe('rate limit', () => {
   /** The most requests that started within any 1-second window. */
-  const busiestSecond = (startsMs: number[]) => {
+  const countInBusiestSecond = (startsMs: number[]) => {
     const countFrom = (fromMs: number) => (
       startsMs.filter((startMs) => startMs >= fromMs && startMs < fromMs + 1000).length
     );
@@ -336,7 +336,7 @@ describe('rate limit', () => {
     await boards;
 
     expect(startsMs).toHaveLength(10);
-    expect(busiestSecond(startsMs)).toBe(3);
+    expect(countInBusiestSecond(startsMs)).toBe(3);
     expect(askedStationIds).toEqual(stationIds);
   });
 
@@ -399,17 +399,17 @@ describe('rate limit', () => {
     const getBoards = (someStationIds: string[]) => settleBoards(getBoard, someStationIds);
 
     await getBoards(stationIds.slice(0, 3));
-    const askedBefore = getBoards(stationIds.slice(3, 5));
+    const boardsAskedBefore = getBoards(stationIds.slice(3, 5));
     vi.setSystemTime(START_MS + changeMs);
-    const askedAfter = getBoards(stationIds.slice(5));
+    const boardsAskedAfter = getBoards(stationIds.slice(5));
     await vi.advanceTimersByTimeAsync(3000);
 
-    expect([...(await askedBefore), ...(await askedAfter)]).toEqual(
+    expect([...(await boardsAskedBefore), ...(await boardsAskedAfter)]).toEqual(
       stationIds.slice(3).map((stationId) => expect.objectContaining({ data: stationId })),
     );
 
     expect(startsMs).toHaveLength(7);
-    expect(busiestSecond(startsMs)).toBe(3);
+    expect(countInBusiestSecond(startsMs)).toBe(3);
   });
 });
 

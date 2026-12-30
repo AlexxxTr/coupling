@@ -36,15 +36,16 @@ describe('searchStations', () => {
   });
 
   test('names starting with the query come first', () => {
-    const startsWithQuery = searchStations('saint', 50).map(({ name, altNames }) => (
+    const startsWithQueryByResult = searchStations('saint', 50).map(({ name, altNames }) => (
       [name, ...altNames].some((anyName) => anyName.startsWith('Saint'))
     ));
 
-    const trueFirst = startsWithQuery.toSorted((first, second) => Number(second) - Number(first));
+    const trueFirst = startsWithQueryByResult
+      .toSorted((first, second) => Number(second) - Number(first));
 
-    expect(startsWithQuery).toContain(true);
-    expect(startsWithQuery).toContain(false);
-    expect(startsWithQuery).toEqual(trueFirst);
+    expect(startsWithQueryByResult).toContain(true);
+    expect(startsWithQueryByResult).toContain(false);
+    expect(startsWithQueryByResult).toEqual(trueFirst);
   });
 
   test('names in other languages count as much as the name we show', () => {

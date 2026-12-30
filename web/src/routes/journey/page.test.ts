@@ -54,7 +54,10 @@ const journey = (legs: Leg[]): Journey => {
   };
 };
 
-const twoTrains = (firstLeg: Partial<Leg> = {}, secondLeg: Partial<Leg> = {}) => journey([
+const journeyWithTwoTrains = (
+  firstLeg: Partial<Leg> = {},
+  secondLeg: Partial<Leg> = {},
+) => journey([
   leg({ to: BRUSSELS, arrival: unixAt(31, 10, 0), ...firstLeg }),
   leg({
     trainId: 'IC2', trainName: 'IC 2', from: BRUSSELS, departure: unixAt(31, 10, 12), arrival: unixAt(31, 11, 31), ...secondLeg,
@@ -202,8 +205,8 @@ describe('the journeys', () => {
   });
 
   test('shows times, delays, duration and changes', async () => {
-    const delayed = twoTrains({ departureDelayMin: 3 }, { arrivalDelayMin: 7 });
-    getJourneys.mockResolvedValue(fetched([delayed]));
+    const delayedJourney = journeyWithTwoTrains({ departureDelayMin: 3 }, { arrivalDelayMin: 7 });
+    getJourneys.mockResolvedValue(fetched([delayedJourney]));
     const { text } = await openPage(SEARCH_PATH);
 
     expect(text).toMatch(/Journey 1 09:26 \+3 min.* 11:31 \+7 min/);
@@ -214,23 +217,24 @@ describe('the journeys', () => {
   });
 
   test('a change shows its station and waiting time', async () => {
-    getJourneys.mockResolvedValue(fetched([twoTrains()]));
+    getJourneys.mockResolvedValue(fetched([journeyWithTwoTrains()]));
     expect((await openPage(SEARCH_PATH)).text).toMatch(/Change at Brussels-Central\s*, 12 min/);
 
-    getJourneys.mockResolvedValue(fetched([twoTrains({ arrivalDelayMin: 8 })]));
+    getJourneys.mockResolvedValue(fetched([journeyWithTwoTrains({ arrivalDelayMin: 8 })]));
     expect((await openPage(SEARCH_PATH)).text).toMatch(/Change at Brussels-Central\s*, 4 min \(planned 12 min\)/);
   });
 
   test('a change that is lost through delay is marked', async () => {
-    getJourneys.mockResolvedValue(fetched([twoTrains({ arrivalDelayMin: 12 })]));
+    getJourneys.mockResolvedValue(fetched([journeyWithTwoTrains({ arrivalDelayMin: 12 })]));
     expect((await openPage(SEARCH_PATH)).text).toMatch(/Connection at risk : no time left/);
 
-    getJourneys.mockResolvedValue(fetched([twoTrains({ arrivalDelayMin: 15 })]));
+    getJourneys.mockResolvedValue(fetched([journeyWithTwoTrains({ arrivalDelayMin: 15 })]));
     expect((await openPage(SEARCH_PATH)).text).toMatch(/Connection at risk : 3 min too late/);
   });
 
   test('a cancelled train is marked at the top and in its part', async () => {
-    getJourneys.mockResolvedValue(fetched([twoTrains({ cancelled: true, departureDelayMin: 5 })]));
+    const cancelledJourney = journeyWithTwoTrains({ cancelled: true, departureDelayMin: 5 });
+    getJourneys.mockResolvedValue(fetched([cancelledJourney]));
     const { text, body } = await openPage(SEARCH_PATH);
 
     expect(text).toContain('A train in this journey is cancelled');

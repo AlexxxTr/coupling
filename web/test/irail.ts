@@ -17,11 +17,11 @@ export const recorded = (fixtureName: string): string => (
 );
 
 const EMPTY_LIVEBOARD = recorded('liveboard-empty');
-const EMPTY_LIVEBOARD_STATION = '008778127';
+const EMPTY_LIVEBOARD_STATION_ID = '008778127';
 
 /** The recorded board of a station without trains, for any station. */
 export const emptyLiveboard = (stationId: string): string => (
-  EMPTY_LIVEBOARD.replaceAll(EMPTY_LIVEBOARD_STATION, stationId)
+  EMPTY_LIVEBOARD.replaceAll(EMPTY_LIVEBOARD_STATION_ID, stationId)
 );
 
 /** Bodies of errors that iRail itself reports. */

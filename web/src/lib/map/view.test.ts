@@ -86,30 +86,30 @@ describe('moveView', () => {
     };
 
     [10.2, 11.4, 13].forEach((zoom) => {
-      const zoomed = moveView(BRUSSELS_VIEW, SIZE, mouse, mouse, zoom);
+      const zoomedView = moveView(BRUSSELS_VIEW, SIZE, mouse, mouse, zoom);
 
-      expect(zoomed.zoom).toBe(zoom);
-      expect(pointOf(zoomed, place).x).toBeCloseTo(mouse.x, 6);
-      expect(pointOf(zoomed, place).y).toBeCloseTo(mouse.y, 6);
+      expect(zoomedView.zoom).toBe(zoom);
+      expect(pointOf(zoomedView, place).x).toBeCloseTo(mouse.x, 6);
+      expect(pointOf(zoomedView, place).y).toBeCloseTo(mouse.y, 6);
     });
   });
 
   it('dragging takes the place under the finger along', () => {
-    const moved = moveView(BRUSSELS_VIEW, SIZE, { x: 100, y: 100 }, { x: 160, y: 75 });
-    const centre = pointOf(moved, { x: BRUSSELS_VIEW.cx, y: BRUSSELS_VIEW.cy });
+    const movedView = moveView(BRUSSELS_VIEW, SIZE, { x: 100, y: 100 }, { x: 160, y: 75 });
+    const centre = pointOf(movedView, { x: BRUSSELS_VIEW.cx, y: BRUSSELS_VIEW.cy });
 
     expect(centre.x).toBeCloseTo(440 + 60, 6);
     expect(centre.y).toBeCloseTo(400 - 25, 6);
-    expect(moved.zoom).toBe(11);
+    expect(movedView.zoom).toBe(11);
   });
 
   it('zooming further than allowed does not shift the map', () => {
-    const closest = { ...BRUSSELS_VIEW, zoom: 14 };
-    const zoomed = moveView(closest, SIZE, { x: 10, y: 10 }, { x: 10, y: 10 }, 15);
+    const closestView = { ...BRUSSELS_VIEW, zoom: 14 };
+    const zoomedView = moveView(closestView, SIZE, { x: 10, y: 10 }, { x: 10, y: 10 }, 15);
 
-    expect(zoomed.zoom).toBe(14);
-    expect(zoomed.cx).toBeCloseTo(closest.cx, 12);
-    expect(zoomed.cy).toBeCloseTo(closest.cy, 12);
+    expect(zoomedView.zoom).toBe(14);
+    expect(zoomedView.cx).toBeCloseTo(closestView.cx, 12);
+    expect(zoomedView.cy).toBeCloseTo(closestView.cy, 12);
   });
 });
 
@@ -122,15 +122,15 @@ describe('limitView', () => {
     const northWestCorner = worldAt(west, north);
     const southEastCorner = worldAt(east, south);
 
-    const northWest = limitView({ cx: 0, cy: 0, zoom: 3 });
-    const southEast = limitView({ cx: 1, cy: 1, zoom: 20 });
+    const northWestView = limitView({ cx: 0, cy: 0, zoom: 3 });
+    const southEastView = limitView({ cx: 1, cy: 1, zoom: 20 });
 
     // Three decimals of a degree in the constants: about 100 metres.
-    expect(northWest.cx).toBeCloseTo(northWestCorner.x, 5);
-    expect(northWest.cy).toBeCloseTo(northWestCorner.y, 5);
-    expect(southEast.cx).toBeCloseTo(southEastCorner.x, 5);
-    expect(southEast.cy).toBeCloseTo(southEastCorner.y, 5);
-    expect([northWest.zoom, southEast.zoom]).toEqual([6.5, 14]);
+    expect(northWestView.cx).toBeCloseTo(northWestCorner.x, 5);
+    expect(northWestView.cy).toBeCloseTo(northWestCorner.y, 5);
+    expect(southEastView.cx).toBeCloseTo(southEastCorner.x, 5);
+    expect(southEastView.cy).toBeCloseTo(southEastCorner.y, 5);
+    expect([northWestView.zoom, southEastView.zoom]).toEqual([6.5, 14]);
   });
 
   it('leaves a view inside alone', () => {
@@ -138,9 +138,9 @@ describe('limitView', () => {
   });
 
   it('holds for every way to move', () => {
-    const far = moveView(BRUSSELS_VIEW, SIZE, { x: 0, y: 0 }, { x: 1e6, y: 1e6 });
+    const farView = moveView(BRUSSELS_VIEW, SIZE, { x: 0, y: 0 }, { x: 1e6, y: 1e6 });
 
-    expect(far).toEqual(limitView(far));
+    expect(farView).toEqual(limitView(farView));
   });
 });
 
