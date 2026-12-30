@@ -1,0 +1,6 @@
+.chunkhound/
+.superpowers/
+node_modules/
+data/raw/
+web/build/
+web/.svelte-kit/
