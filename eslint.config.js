@@ -60,6 +60,9 @@ export default defineConfig(
       '@typescript-eslint/no-loop-func': 'off',
       'no-loop-func': 'error',
 
+      // The package leaves this one to TypeScript, but there it is only a hint in the editor.
+      'no-unreachable': 'error',
+
       // Airbnb leaves extensions out, but Node and the "imports" in package.json need them.
       'import-x/extensions': ['error', 'always', { ignorePackages: true }],
     },
@@ -79,6 +82,9 @@ export default defineConfig(
       'svelte/indent': ['error', { indent: 2 }],
       'prefer-const': 'off',
       'svelte/prefer-const': ['error', { destructuring: 'any', ignoreReadBeforeAssign: true }],
+
+      // Svelte's rules switch this off for `list = list`, which runes have made useless.
+      'no-self-assign': ['error', { props: true }],
 
       // Our links come from functions in links.ts, where this rule can't look. The site has no
       // base path, which is what resolve() is for.
