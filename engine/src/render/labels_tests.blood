@@ -1,185 +1,105 @@
-namespace eng
+namespace engine.render
 
 // In the tiny map, labels 0 and 1 are the towns and 2 to 5 are stations A to D. All are 40 px wide.
 // At zoom 11, 0.01 degree of longitude is 14.56 px, and 0.01 degree of latitude 22.66 px.
 
-const TOWN_0: u64 = TOWNS_AT
-const TOWN_1: u64 = TOWNS_AT + 3
-const STATION_B: u64 = STATIONS_AT + 4
-
-fn put_town(mut words: Vec<u32>, at: u64, lon: f32, lat: f32, population: f32) {
-    words[at] = std.f32.to_bits(lon)
-    words[at + 1] = std.f32.to_bits(lat)
-    words[at + 2] = std.f32.to_bits(population)
+/// The tiny map with other towns: longitude, latitude and population.
+priv fn file_with_towns(first: (f32, f32, f32), second: (f32, f32, f32)) -> Vec<u32> {
+    let file = engine.testing.tiny_file()
+    set_town(mut file, 0, first)
+    set_town(mut file, 1, second)
+    file
 }
 
-fn labels_with(words: [u32], widths: [f32], lon: f64, lat: f64, zoom: f64) -> Vec<Command> {
-    let hd = open_map(words, floats_of(words), widths)
-    assert hd != 0
-    let found: Vec<Command> = []
-    for command in move drawn(hd, lon, lat, zoom) {
-        if command.kind == 3 { found.push(move command) }
-    }
-    close_map(hd)
-    found
+priv fn set_town(mut file: Vec<u32>, town: u64, fields: (f32, f32, f32)) {
+    let (longitude, latitude, population) = fields
+    engine.testing.set_float(mut file, engine.testing.town_at(town), longitude)
+    engine.testing.set_float(mut file, engine.testing.town_at(town) + engine.testing.LATITUDE, latitude)
+    engine.testing.set_float(mut file, engine.testing.town_at(town) + engine.testing.TOWN_POPULATION, population)
 }
 
 /// The labels drawn in an 800 x 600 view, in the order of the draw list.
-fn names(words: [u32], lon: f64, lat: f64, zoom: f64) -> Vec<u32> {
-    let found: Vec<u32> = []
-    for command in labels_with(words, tiny_widths(), lon, lat, zoom) { found.push(command.rest[0].to_u32()) }
-    found
+priv fn names(file: [u32], longitude: f64, latitude: f64, zoom: f64) -> Vec<u32> fails { engine.map.InvalidFile } {
+    engine.testing.labels_of(engine.testing.drawn(engine.testing.engine_of(file)?, longitude, latitude, zoom))
 }
 
-test "two overlapping labels: only the higher population is drawn" {
-    let (words, _) = tiny_map()
-    put_town(mut words, TOWN_0, 4.0, 50.01, 200000.0)
-    put_town(mut words, TOWN_1, 4.01, 50.01, 100000.0)
-    assert names(words, 4.1, 50.0, 9.0) == [0u32]
-    put_town(mut words, TOWN_1, 4.01, 50.01, 300000.0)
-    assert names(words, 4.1, 50.0, 9.0) == [1u32]
-}
-
-test "with equal populations the first town is drawn" {
-    let (words, _) = tiny_map()
-    put_town(mut words, TOWN_0, 4.0, 50.01, 70000.0)
-    put_town(mut words, TOWN_1, 4.01, 50.01, 70000.0)
-    assert names(words, 4.1, 50.0, 9.0) == [0u32]
+/// The same as `names`, with a route that stops only at station A.
+priv fn names_with_stop(
+    file: [u32],
+    longitude: f64,
+    latitude: f64,
+    zoom: f64,
+) -> Vec<u32> fails { engine.map.InvalidFile, engine.highlight.MalformedWords } {
+    let opened = engine.testing.routed(file, engine.testing.one_leg(10, [0u32]))?
+    engine.testing.labels_of(engine.testing.drawn(opened, longitude, latitude, zoom))
 }
 
 test "below zoom 9 only towns of 50 000 or more are named" {
-    let (words, _) = tiny_map()
-    put_town(mut words, TOWN_0, 4.0, 50.01, 49999.0)
-    put_town(mut words, TOWN_1, 4.4, 50.01, 50000.0)
-    assert names(words, 4.1, 50.0, 6.5) == [1u32]
-    assert names(words, 4.1, 50.0, 8.99) == [1u32]
-    assert names(words, 4.1, 50.0, 9.0) == [1u32, 0]
+    let file = file_with_towns((4.0, 50.01, 49999.0), (4.4, 50.01, 50000.0))
+    assert names(file, 4.1, 50.0, 6.5)? == [1u32]
+    assert names(file, 4.1, 50.0, 8.99)? == [1u32]
+    assert names(file, 4.1, 50.0, 9.0)? == [1u32, 0]
 }
 
 test "below zoom 10 only towns of 15 000 or more are named" {
-    let (words, _) = tiny_map()
-    put_town(mut words, TOWN_0, 4.0, 50.01, 14999.0)
-    put_town(mut words, TOWN_1, 4.2, 50.01, 15000.0)
-    assert names(words, 4.1, 50.0, 9.0) == [1u32]
-    assert names(words, 4.1, 50.0, 9.99) == [1u32]
-    assert names(words, 4.1, 50.0, 10.0) == [1u32, 0]
+    let file = file_with_towns((4.0, 50.01, 14999.0), (4.2, 50.01, 15000.0))
+    assert names(file, 4.1, 50.0, 9.0)? == [1u32]
+    assert names(file, 4.1, 50.0, 9.99)? == [1u32]
+    assert names(file, 4.1, 50.0, 10.0)? == [1u32, 0]
 }
 
 test "station labels appear from zoom 11, highest rank first" {
-    let (words, _) = tiny_map()
-    put_town(mut words, TOWN_0, 4.0, 50.1, 200000.0)
-    put_town(mut words, TOWN_1, 4.1, 50.1, 500.0)
-    assert names(words, 4.1, 50.0, 10.99) == [0u32, 1]
+    let file = file_with_towns((4.0, 50.1, 200000.0), (4.1, 50.1, 500.0))
+    assert names(file, 4.1, 50.0, 10.99)? == [0u32, 1]
+
     // D is in view too, but it's not on the map.
-    assert names(words, 4.15, 50.0, 11.0) == [0u32, 1, 2, 3, 4]
+    assert names(file, 4.15, 50.0, 11.0)? == [0u32, 1, 2, 3, 4]
+
     // B right beside A: only the busier of the two is named.
-    words[STATION_B] = std.f32.to_bits(4.01)
-    assert names(words, 4.1, 50.0, 11.0) == [0u32, 1, 2, 4]
-    words[STATION_B + 3] = std.f32.to_bits(500.0)
-    assert names(words, 4.1, 50.0, 11.0) == [0u32, 1, 3, 4]
+    engine.testing.set_float(mut file, engine.testing.station_at(1), 4.01)
+    assert names(file, 4.1, 50.0, 11.0)? == [0u32, 1, 2, 4]
+
+    engine.testing.set_float(mut file, engine.testing.station_at(1) + engine.testing.STATION_RANK, 500.0)
+    assert names(file, 4.1, 50.0, 11.0)? == [0u32, 1, 3, 4]
 }
 
-test "a town name goes before the name of a busier station" {
-    // Both towns are 22 px above a station, so A and B have no room for their names.
-    let (words, _) = tiny_map()
-    assert names(words, 4.1, 50.0, 11.0) == [0u32, 1, 4]
-}
+test "a stop without a width for its name is still named once" {
+    let file = engine.testing.tiny_file()
+    let no_widths = Vec.filled(engine.testing.TINY_LABELS, 0.0f32)
+    let opened = engine.Engine.from_file(file, engine.testing.floats_of(file), no_widths)?
+    let _ = opened.show_routes(engine.testing.one_leg(10, [0u32, 1]))?
 
-test "a label's box is its own width by 14 px" {
-    let widths = tiny_widths()
-    widths[1] = 60.0
-    let (words, _) = tiny_map()
-    // (lon, lat) of town 1, and whether its name fits beside that of town 0 at 4.0, 50.1.
-    // Beside it: 49.5 and 50.5 px apart. Above it: 13.8 and 14.3 px.
-    let cases = [(4.034f32, 50.1f32, false), (4.0347, 50.1, true), (4.0, 50.1061, false), (4.0, 50.1063, true)]
-    for (lon, lat, fits) in cases {
-        put_town(mut words, TOWN_0, 4.0, 50.1, 200000.0)
-        put_town(mut words, TOWN_1, lon, lat, 500.0)
-        let towns: u64 = 0
-        for command in labels_with(words, widths, 4.1, 50.0, 11.0) {
-            if command.style == 5 { towns = towns + 1 }
-        }
-        assert towns == (if fits { 2u64 } else { 1u64 })
-    }
+    let labels = engine.testing.labels_of(engine.testing.view_of_all(opened))
+    let names_of_a = [label for label in labels if label == 2]
+    assert names_of_a.len() == 1
 }
 
 test "a station's name does not cover its dot" {
+    let file = file_with_towns((4.0, 51.0, 200000.0), (4.1, 51.0, 500.0))
+    let opened = engine.testing.engine_of(file)?
+
     for zoom in [11.0f64, 12.5, 14.0] {
-        let (words, _) = tiny_map()
-        put_town(mut words, TOWN_0, 4.0, 51.0, 200000.0)
-        put_town(mut words, TOWN_1, 4.1, 51.0, 500.0)
-        let hd = open_map(words, floats_of(words), tiny_widths())
-        let list = drawn(hd, 4.1, 50.0, zoom)
-        close_map(hd)
-        let compared = false
-        for dot in list {
-            for label in list {
-                if dot.style == 4 && label.style == 6 && std.f32.abs(dot.rest[0] - label.rest[1]) < 0.01 {
-                    compared = true
-                    // Letters like "g" hang 3 px below the baseline.
-                    assert label.rest[2] + 3.0 < dot.rest[1] - dot.rest[2]
-                }
+        let commands = engine.testing.drawn(opened, 4.1, 50.0, zoom)
+        let is_compared = false
+
+        for dot in engine.testing.with_style(commands, engine.testing.STATION_DOT) {
+            for label in engine.testing.with_style(commands, engine.testing.STATION_LABEL) {
+                let is_same_station = std.f32.abs(dot.rest[0] - label.rest[1]) < 0.01
+                if !is_same_station { continue }
+
+                is_compared = true
+                // Letters like "g" hang 3 px below the baseline.
+                assert label.rest[2] + 3.0 < dot.rest[1] - dot.rest[2]
             }
         }
-        assert compared
+        assert is_compared
     }
 }
 
 test "a label slides out of view instead of vanishing at the edge" {
-    let (words, _) = tiny_map()
-    put_town(mut words, TOWN_0, 4.0, 50.1, 200000.0)
+    let file = engine.testing.tiny_file()
+    set_town(mut file, 0, (4.0, 50.1, 200000.0))
     // Town 0 is 419 px, then 421 px left of the centre: 1 px of its name shows, then nothing.
-    assert names(words, 4.0 + 419.0 / 1456.36, 50.1, 11.0).contains(0)
-    assert !names(words, 4.0 + 421.0 / 1456.36, 50.1, 11.0).contains(0)
-}
-
-test "a name just out of view still keeps its place" {
-    // Otherwise town 1 would appear, and vanish again when town 0 comes back into view.
-    let (words, _) = tiny_map()
-    put_town(mut words, TOWN_0, 4.0, 50.1, 200000.0)
-    put_town(mut words, TOWN_1, 4.02, 50.1, 500.0)
-    // Town 0 is at -24 px and town 1 at 5 px.
-    let list = names(words, 4.0 + 424.0 / 1456.36, 50.1, 11.0)
-    assert !list.contains(0) && !list.contains(1)
-}
-
-/// The same as `names`, with a route that stops only at station A.
-fn names_with_stop(words: [u32], lon: f64, lat: f64, zoom: f64) -> Vec<u32> {
-    let hd = open_map(words, floats_of(words), tiny_widths())
-    let _ = set_highlight(hd, [1u32, 10, 1, 0, 1, 0])
-    let found: Vec<u32> = []
-    for command in move drawn(hd, lon, lat, zoom) {
-        if command.kind == 3 { found.push(command.rest[0].to_u32()) }
-    }
-    close_map(hd)
-    found
-}
-
-test "a town that gives way to a stop is not replaced by a smaller neighbour" {
-    // Upwards from A: its own name, that of town 0 half over it, and that of town 1 half over town 0's.
-    let (words, _) = tiny_map()
-    put_town(mut words, TOWN_0, 4.0, 50.0353, 200000.0)
-    put_town(mut words, TOWN_1, 4.0, 50.053, 60000.0)
-    assert names(words, 4.1, 50.0, 9.0) == [0u32]
-    assert names_with_stop(words, 4.1, 50.0, 9.0) == [2u32]
-    // Also when town 1 is 10 px above the name that is missing, but not at 15 px.
-    put_town(mut words, TOWN_1, 4.0, 50.0777, 60000.0)
-    assert names(words, 4.1, 50.0, 9.0) == [0u32, 1]
-    assert names_with_stop(words, 4.1, 50.0, 9.0) == [2u32]
-    put_town(mut words, TOWN_1, 4.0, 50.0865, 60000.0)
-    assert names_with_stop(words, 4.1, 50.0, 9.0) == [2u32, 1]
-    put_town(mut words, TOWN_1, 4.0, 50.053, 60000.0)
-    // On its own, town 1 does have room beside the stop.
-    put_town(mut words, TOWN_0, 4.4, 50.0353, 200000.0)
-    assert names_with_stop(words, 4.1, 50.0, 9.0) == [2u32, 0, 1]
-}
-
-test "a town that gives way to a stop leaves its room to stations" {
-    // The same with station B instead of town 1.
-    let (words, _) = tiny_map()
-    put_town(mut words, TOWN_0, 4.0, 50.0089, 200000.0)
-    put_town(mut words, TOWN_1, 4.0, 51.0, 500.0)
-    words[STATION_B] = std.f32.to_bits(4.0)
-    words[STATION_B + 1] = std.f32.to_bits(50.0076)
-    assert names_with_stop(words, 4.1, 50.0, 11.0) == [2u32, 3, 4]
+    assert names(file, 4.0 + 419.0 / 1456.36, 50.1, 11.0)?.contains(0)
+    assert !names(file, 4.0 + 421.0 / 1456.36, 50.1, 11.0)?.contains(0)
 }

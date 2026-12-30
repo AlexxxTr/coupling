@@ -1,0 +1,112 @@
+namespace engine.render
+
+// Draws a line beside the track it follows, so that routes over the same track stay apart.
+
+/// Closer corners than this are left out: tiny pieces point in all directions, which shows when
+/// the line is drawn beside them.
+priv const CORNER_GAP: f64 = 3.0
+
+/// A point of a line on screen, and how far to the right of it the piece that ends here is drawn.
+@derive(Copy)
+priv struct Corner { x: f64, y: f64, offset: f64 }
+
+/// With length 1, or 0 when there is no direction.
+@derive(Copy)
+priv struct Direction { x: f64, y: f64 }
+
+/// Adds a corner. The last one stays for now, however near, because the line may end there.
+priv fn add_corner(mut line: Vec<Corner>, corner: Corner) {
+    let count = line.len()
+
+    if count >= 2 && are_close(line[count - 2], line[count - 1]) {
+        line[count - 1] = corner
+    } else {
+        line.push(corner)
+    }
+}
+
+/// Draws the line, moved sideways by its offsets, and empties `line`.
+priv fn draw_sideways(
+    mut line: Vec<Corner>,
+    command: f32,
+    style: u32,
+    mut out: [f32],
+    mut written: u64,
+) fails { BufferFull } {
+    drop_short_end(mut line)
+    if line.len() < 2 {
+        line.clear()
+        return
+    }
+
+    let last = line.len() - 1
+    let count_at = start_line(command, style.to_f32(), mut out, mut written)?
+
+    put_beside(line[0], direction(line[0], line[1]), line[1].offset, mut out, mut written)?
+    for i in 1..last {
+        put_turn(line[i - 1], line[i], line[i + 1], mut out, mut written)?
+    }
+    put_beside(line[last], direction(line[last - 1], line[last]), line[last].offset, mut out, mut written)?
+
+    finish_line(count_at, mut out, written)
+    line.clear()
+}
+
+/// Leaves out the last corner but one when the line ends too close to it.
+priv fn drop_short_end(mut line: Vec<Corner>) {
+    let count = line.len()
+
+    if count > 2 && are_close(line[count - 2], line[count - 1]) {
+        line[count - 2] = line[count - 1]
+        line.truncate(count - 1)
+    }
+}
+
+priv fn put_turn(
+    previous: Corner,
+    corner: Corner,
+    next: Corner,
+    mut out: [f32],
+    mut written: u64,
+) fails { BufferFull } {
+    let arriving = direction(previous, corner)
+    let leaving = direction(corner, next)
+    let cosine = arriving.x * leaving.x + arriving.y * leaving.y
+
+    let stays_in_lane = corner.offset == next.offset
+    if stays_in_lane && (cosine > 0.0 || corner.offset == 0.0) {
+        // One corner where the two moved lines meet.
+        let halfway = Direction { x: arriving.x + leaving.x, y: arriving.y + leaving.y }
+        let reach = corner.offset / (1.0 + std.f64.max(cosine, 0.0))
+        put_beside(corner, halfway, reach, mut out, mut written)?
+    } else {
+        // A step to another lane, or a sharp turn whose moved lines meet far away.
+        put_beside(corner, arriving, corner.offset, mut out, mut written)?
+        put_beside(corner, leaving, next.offset, mut out, mut written)?
+    }
+}
+
+/// Writes the corner, moved `offset` times the direction turned to the right.
+priv fn put_beside(
+    corner: Corner,
+    along: Direction,
+    offset: f64,
+    mut out: [f32],
+    mut written: u64,
+) fails { BufferFull } {
+    put_point(corner.x - along.y * offset, corner.y + along.x * offset, mut out, mut written)?
+}
+
+priv fn direction(from: Corner, to: Corner) -> Direction {
+    let length = std.f64.hypot(to.x - from.x, to.y - from.y)
+    if length <= 0.0 { return Direction { x: 0.0, y: 0.0 } }
+
+    Direction { x: (to.x - from.x) / length, y: (to.y - from.y) / length }
+}
+
+priv fn are_close(a: Corner, b: Corner) -> bool {
+    let across = b.x - a.x
+    let down = b.y - a.y
+
+    across * across + down * down < CORNER_GAP * CORNER_GAP
+}

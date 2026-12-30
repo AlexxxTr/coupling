@@ -1,0 +1,25 @@
+namespace engine
+
+/// Everything behind one handle: a map, and the routes drawn on it.
+pub struct Engine {
+    pub map: engine.map.Map
+    pub graph: engine.routing.Graph
+    pub highlight: engine.highlight.Highlight
+}
+
+pub fn Engine.from_file(words: [u32], floats: [f32], label_widths: [f32]) -> Engine fails { engine.map.InvalidFile } {
+    let map = engine.map.Map.from_file(words, floats, label_widths)?
+    let graph = engine.routing.Graph.from_map(map)
+    let highlight = engine.highlight.Highlight.none(map)
+
+    Engine { map, graph, highlight }
+}
+
+/// Replaces the routes, and returns the number of stop pairs without a path along the tracks.
+/// Malformed words leave no routes.
+pub fn Engine.show_routes(mut opened: Engine, words: [u32]) -> u32 fails { engine.highlight.MalformedWords } {
+    opened.highlight = engine.highlight.Highlight.none(opened.map)
+    opened.highlight = engine.highlight.Highlight.from_words(opened.map, opened.graph, words)?
+
+    opened.highlight.pairs_without_path
+}

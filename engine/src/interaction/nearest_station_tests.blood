@@ -1,0 +1,69 @@
+namespace engine.interaction
+
+/// Clicks on a pixel in an 800 x 600 view centred on a place. Returns the station, or -1.
+priv fn click(opened: engine.Engine, centre: engine.geometry.Point, zoom: f64, x: f64, y: f64) -> i32 {
+    let shown = engine.geometry.View.from_centre(centre.x, centre.y, zoom, 800.0, 600.0)
+    let .Some(view) = shown else { assert false; return -1 }
+    let found = find_station(opened.map, opened.highlight, view, x, y)
+
+    if found is .Some(station) { station.to_i32() } else { -1 }
+}
+
+/// Clicks this many pixels right of station A.
+priv fn click_right_of_a(file: [u32], zoom: f64, right: f64) -> i32 fails { engine.map.InvalidFile } {
+    click(engine.testing.engine_of(file)?, engine.testing.station_a(), zoom, 400.0 + right, 300.0)
+}
+
+test "a click within 22 px finds a station" {
+    let file = engine.testing.tiny_file()
+    assert click_right_of_a(file, 11.0, 21.99)? == 0
+    assert click_right_of_a(file, 11.0, 22.01)? == -1
+}
+
+test "a click at exactly 22 px counts" {
+    // At lon 0, lat 0 every number is exact.
+    let file = engine.testing.tiny_file()
+    engine.testing.set_float(mut file, engine.testing.station_at(0), 0.0)
+    engine.testing.set_float(mut file, engine.testing.station_at(0) + engine.testing.LATITUDE, 0.0)
+
+    let opened = engine.testing.engine_of(file)?
+    let centre = engine.geometry.Point { x: 0.5, y: 0.5 }
+    assert click(opened, centre, 11.0, 422.0, 300.0) == 0
+    assert click(opened, centre, 11.0, 400.0, 278.0) == 0
+    assert click(opened, centre, 11.0, 422.0001, 300.0) == -1
+}
+
+test "the nearest of two stations wins" {
+    // B is 14.56 px right of A.
+    assert click_right_of_a(engine.testing.tiny_file_with_b_beside_a(0.01), 11.0, 7.0)? == 0
+    assert click_right_of_a(engine.testing.tiny_file_with_b_beside_a(0.01), 11.0, 8.0)? == 1
+}
+
+test "of two stations at the same place the first wins" {
+    assert click_right_of_a(engine.testing.tiny_file_with_b_beside_a(0.0), 11.0, 3.0)? == 0
+}
+
+test "a station without a dot can't be clicked" {
+    let file = engine.testing.tiny_file()
+    // At zoom 7, C is 18.2 px right of A and has no dot. B, 9.1 px right of A, does.
+    assert click_right_of_a(file, 7.0, 18.2)? == 1
+    assert click_right_of_a(file, 7.0, 35.0)? == -1
+    // C has one at zoom 11, 291.3 px right of A. D, 436.9 px right of A, is not on the map.
+    assert click_right_of_a(file, 11.0, 291.3)? == 2
+    assert click_right_of_a(file, 11.0, 436.9)? == -1
+}
+
+test "route stops can be clicked at every zoom" {
+    // At zoom 7 C is too quiet for a dot, and D never has one. They are 9.1 px apart, and so is B,
+    // whose dot is 28 px left of the click.
+    let opened = engine.testing.tiny_engine()?
+    let centre = engine.geometry.Point.from_degrees(4.3, 50.0001)
+    assert click(opened, centre, 7.0, 410.0, 300.0) == -1
+
+    let _ = opened.show_routes(engine.testing.one_leg(10, [2u32, 3]))?
+    assert click(opened, centre, 7.0, 410.0, 300.0) == 3
+    assert click(opened, centre, 7.0, 391.0, 300.0) == 2
+
+    let _ = opened.show_routes([])?
+    assert click(opened, centre, 7.0, 410.0, 300.0) == -1
+}

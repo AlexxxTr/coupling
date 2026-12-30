@@ -1,0 +1,42 @@
+namespace engine.geometry
+
+/// The part of the world on screen.
+@derive(Copy)
+pub struct View {
+    pub zoom: f64
+    pub w: f64
+    pub h: f64
+    /// Pixels across the whole world.
+    priv scale: f64
+    /// The view's corner, in pixels from the world's corner.
+    priv left: f64
+    priv top: f64
+}
+
+/// `.None` when the numbers don't describe a view: not finite, no size, or a zoom beyond what f64 holds.
+pub fn View.from_centre(cx: f64, cy: f64, zoom: f64, w: f64, h: f64) -> Option<View> {
+    let scale = 256.0 * std.f64.exp2(zoom)
+    let left = cx * scale - w / 2.0
+    let top = cy * scale - h / 2.0
+
+    for number in [zoom, scale, left, top, w, h] {
+        if !std.f64.is_finite(number) { return .None }
+    }
+    if scale <= 0.0 || w <= 0.0 || h <= 0.0 { return .None }
+
+    .Some(View { zoom, w, h, scale, left, top })
+}
+
+/// Where a place is on screen, in pixels from the left.
+pub fn View.x(view: View, place: Point) -> f64 { place.x * view.scale - view.left }
+
+/// Where a place is on screen, in pixels from the top.
+pub fn View.y(view: View, place: Point) -> f64 { place.y * view.scale - view.top }
+
+/// Whether the box comes within `margin` pixels of the view.
+pub fn View.is_near(view: View, box: Bounds, margin: f64) -> bool {
+    let across = view.x(box.max) >= -margin && view.x(box.min) <= view.w + margin
+    let down = view.y(box.max) >= -margin && view.y(box.min) <= view.h + margin
+
+    across && down
+}

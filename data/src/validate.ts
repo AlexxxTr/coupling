@@ -31,7 +31,7 @@ export const BELGIUM: Rules = {
 };
 
 const MAX_DETOUR = 1.6;
-/** Trains prefer a high-speed line over a slightly shorter ordinary one. The map engine uses the same factor. */
+/** Trains prefer a high-speed line over a slightly shorter ordinary one. The map engine uses the same factor: engine/src/routing/track_cost.blood. */
 const HIGH_SPEED_COST = 0.9;
 const BELGIAN_ID = "0088";
 const BORDER_KINDS = ["country", "province", "Brussels region"];

@@ -1,0 +1,18 @@
+namespace engine.geometry
+
+/// The smallest box around some places.
+@derive(Copy)
+pub struct Bounds { pub min: Point, pub max: Point }
+
+/// Needs at least one place.
+pub fn Bounds.around(places: [Point]) -> Bounds {
+    let min = places[0]
+    let max = places[0]
+
+    for place in places {
+        min = Point { x: std.f64.min(min.x, place.x), y: std.f64.min(min.y, place.y) }
+        max = Point { x: std.f64.max(max.x, place.x), y: std.f64.max(max.y, place.y) }
+    }
+
+    Bounds { min, max }
+}

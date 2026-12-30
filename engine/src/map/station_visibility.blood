@@ -1,0 +1,19 @@
+namespace engine.map
+
+/// At this zoom the whole country is in view.
+pub const COUNTRY_ZOOM: f64 = 7.5
+
+/// From this zoom on, every station on the map has a dot.
+priv const ALL_STATIONS_ZOOM: f64 = 11.0
+
+/// The rank (average train stops per day) a station needs for a dot at `COUNTRY_ZOOM`.
+/// It halves with every zoom level, so dots appear a few at a time.
+priv const COUNTRY_RANK: f64 = 120.0
+
+/// Whether a station has a dot at this zoom. Small stations would make the country view unreadable.
+pub fn Station.is_shown(station: Station, zoom: f64) -> bool {
+    if !station.is_on_map() { return false }
+    if zoom >= ALL_STATIONS_ZOOM { return true }
+
+    station.rank.to_f64() >= COUNTRY_RANK * std.f64.exp2(COUNTRY_ZOOM - zoom)
+}

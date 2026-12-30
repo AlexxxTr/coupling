@@ -1,0 +1,57 @@
+namespace engine.testing
+
+// Routes on the tiny map, seen at zoom 11 with all four stations in view. A, B, C and D are then
+// 145.6 px apart, from left to right, and the tracks lie 0.2 px below the stations.
+
+pub const A_X: f32 = 181.54
+pub const B_X: f32 = 327.18
+pub const C_X: f32 = 472.82
+pub const D_X: f32 = 618.46
+pub const TRACK_Y: f32 = 300.0
+pub const STATION_Y: f32 = 299.77
+
+/// The highlight words for one layer of one leg.
+pub fn one_leg(style: u32, stops: [u32]) -> Vec<u32> { layers_of([(style, stops.to_vec())]) }
+
+/// The highlight words for layers of one leg each, without restricted track.
+pub fn layers_of(layers: [(u32, Vec<u32>)]) -> Vec<u32> {
+    let words: Vec<u32> = [layers.len().to_u32()]
+
+    for (style, stops) in layers {
+        words.append_copy([style, 1, 0, stops.len().to_u32()])
+        words.append_copy(stops)
+    }
+    words
+}
+
+/// The map in this file, with a highlight.
+pub fn routed(
+    file: [u32],
+    highlight: [u32],
+) -> engine.Engine fails { engine.map.InvalidFile, engine.highlight.MalformedWords } {
+    let opened = engine_of(file)?
+    let _ = opened.show_routes(highlight)?
+    opened
+}
+
+/// Everything in view.
+pub fn view_of_all(opened: engine.Engine) -> Vec<Command> { drawn(opened, 4.15, 50.0, 11.0) }
+
+/// Everything in view on the tiny map with this highlight.
+pub fn tiny_view(highlight: [u32]) -> Vec<Command> fails { engine.map.InvalidFile, engine.highlight.MalformedWords } {
+    view_of_all(routed(tiny_file(), highlight)?)
+}
+
+/// Whether the line goes from x to x.
+pub fn spans(line: Command, from: f32, to: f32) -> bool {
+    let last = line.rest.len() - 2
+    std.f32.abs(line.rest[0] - from) < 0.1 && std.f32.abs(line.rest[last] - to) < 0.1
+}
+
+/// Whether the line is level, at this height, from x to x.
+pub fn runs_level(line: Command, y: f32, from: f32, to: f32) -> bool {
+    for i in 0..line.rest.len() / 2 {
+        if std.f32.abs(line.rest[i * 2 + 1] - y) > 0.1 { return false }
+    }
+    spans(line, from, to)
+}

@@ -1,0 +1,68 @@
+namespace engine.render
+
+// Writes draw commands to the caller's buffer. `written` counts the words so far. The commands and
+// style numbers are in the plan's "Shared contracts".
+
+priv const LINE: f32 = 1.0
+priv const CIRCLE: f32 = 2.0
+priv const LABEL: f32 = 3.0
+priv const DASHED_LINE: f32 = 4.0
+
+priv const COUNTRY_BORDER: f32 = 0.0
+priv const PROVINCE_BORDER: f32 = 1.0
+priv const RAIL: f32 = 2.0
+priv const HIGH_SPEED_RAIL: f32 = 3.0
+priv const STATION_DOT: f32 = 4.0
+priv const TOWN_LABEL: f32 = 5.0
+priv const STATION_LABEL: f32 = 6.0
+priv const CHANGE_RING: f32 = 7.0
+priv const ROUTE_STOP: f32 = 8.0
+
+/// Added to a route's style when another route is emphasised.
+priv const FADED: u32 = 20
+
+/// The buffer can't hold the whole frame.
+@derive(Copy)
+pub struct BufferFull {}
+
+priv fn put(word: f32, mut out: [f32], mut written: u64) fails { BufferFull } {
+    if written >= out.len() { fail BufferFull {} }
+
+    out[written] = word
+    written += 1
+}
+
+/// Starts a line. Returns where its number of points belongs: `finish_line` fills that in.
+priv fn start_line(command: f32, style: f32, mut out: [f32], mut written: u64) -> u64 fails { BufferFull } {
+    put(command, mut out, mut written)?
+    put(style, mut out, mut written)?
+
+    let count_at = written
+    put(0.0, mut out, mut written)?
+    count_at
+}
+
+priv fn put_point(x: f64, y: f64, mut out: [f32], mut written: u64) fails { BufferFull } {
+    put(x.to_f32(), mut out, mut written)?
+    put(y.to_f32(), mut out, mut written)?
+}
+
+priv fn finish_line(count_at: u64, mut out: [f32], written: u64) {
+    let coordinates = written - count_at - 1
+    out[count_at] = (coordinates / 2).to_f32()
+}
+
+priv fn put_circle(style: f32, x: f64, y: f64, radius: f64, mut out: [f32], mut written: u64) fails { BufferFull } {
+    put(CIRCLE, mut out, mut written)?
+    put(style, mut out, mut written)?
+    put_point(x, y, mut out, mut written)?
+    put(radius.to_f32(), mut out, mut written)?
+}
+
+/// The text is centred on `x`, with its baseline at `y`.
+priv fn put_label(style: f32, label: u32, x: f64, y: f64, mut out: [f32], mut written: u64) fails { BufferFull } {
+    put(LABEL, mut out, mut written)?
+    put(style, mut out, mut written)?
+    put(label.to_f32(), mut out, mut written)?
+    put_point(x, y, mut out, mut written)?
+}

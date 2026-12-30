@@ -1,0 +1,79 @@
+namespace engine
+
+// Clicks and fits by handle.
+
+test "a click 20 px from a station finds it, 30 px finds none" {
+    let handle = tiny_handle()?
+    let centre = engine.testing.station_a()
+
+    assert eng_hit_test(handle, centre.x, centre.y, 11.0, 800.0, 600.0, 400.0, 320.0) == 0
+    assert eng_hit_test(handle, centre.x, centre.y, 11.0, 800.0, 600.0, 400.0, 330.0) == -1
+    eng_free(handle)
+}
+
+test "a click with odd numbers or a dead handle finds none" {
+    let handle = tiny_handle()?
+    let centre = engine.testing.station_a()
+
+    // cx, cy, zoom, w, h, x and y.
+    let good = [centre.x, centre.y, 11.0, 800.0, 600.0, 400.0, 300.0]
+    assert eng_hit_test(handle, good[0], good[1], good[2], good[3], good[4], good[5], good[6]) == 0
+    for at in 0u64..7 {
+        for bad in [std.f64.NAN, std.f64.INFINITY, -std.f64.INFINITY, 1.0e300, -1.0e300] {
+            let click = good
+            click[at] = bad
+            assert eng_hit_test(handle, click[0], click[1], click[2], click[3], click[4], click[5], click[6]) == -1
+        }
+    }
+
+    eng_free(handle)
+    for dead in [0u64, handle, std.u64.MAX] {
+        assert eng_hit_test(dead, good[0], good[1], good[2], good[3], good[4], good[5], good[6]) == -1
+    }
+}
+
+test "a fit writes cx, cy and zoom" {
+    let handle = tiny_handle()?
+    let out: Vec<f64> = Vec.filled(3, 0.0f64)
+    assert eng_fit(handle, [0u32], 800.0, 600.0, 50.0, mut out) == 1
+    eng_free(handle)
+
+    let place = engine.testing.station_a()
+    assert out == [place.x, place.y, 12.0]
+}
+
+test "a fit that makes no sense returns 0 and writes nothing" {
+    let handle = tiny_handle()?
+    let out: Vec<f64> = Vec.filled(3, 7.0f64)
+
+    // No stations, or unknown ones.
+    let none: Vec<u32> = []
+    assert eng_fit(handle, none, 800.0, 600.0, 50.0, mut out) == 0
+    assert eng_fit(handle, [0u32, 4], 800.0, 600.0, 50.0, mut out) == 0
+    assert eng_fit(handle, [std.u32.MAX], 800.0, 600.0, 50.0, mut out) == 0
+
+    for bad in [std.f64.NAN, std.f64.INFINITY, -std.f64.INFINITY] {
+        assert eng_fit(handle, [0u32, 1], bad, 600.0, 50.0, mut out) == 0
+        assert eng_fit(handle, [0u32, 1], 800.0, bad, 50.0, mut out) == 0
+        assert eng_fit(handle, [0u32, 1], 800.0, 600.0, bad, mut out) == 0
+    }
+    for size in [0.0f64, -800.0] {
+        assert eng_fit(handle, [0u32, 1], size, 600.0, 50.0, mut out) == 0
+        assert eng_fit(handle, [0u32, 1], 800.0, size, 50.0, mut out) == 0
+    }
+
+    let too_short: Vec<f64> = Vec.filled(2, 7.0f64)
+    assert eng_fit(handle, [0u32, 1], 800.0, 600.0, 50.0, mut too_short) == 0
+    assert too_short == [7.0f64, 7.0]
+
+    // Extreme but usable sizes.
+    let too_long: Vec<f64> = Vec.filled(4, 7.0f64)
+    assert eng_fit(handle, [0u32, 1], 1.0e-300, 1.0e308, 0.0, mut too_long) == 1
+    assert too_long[2] == 6.5 && too_long[3] == 7.0
+
+    eng_free(handle)
+    for dead in [0u64, handle, std.u64.MAX] {
+        assert eng_fit(dead, [0u32, 1], 800.0, 600.0, 50.0, mut out) == 0
+    }
+    assert out == [7.0f64, 7.0, 7.0]
+}

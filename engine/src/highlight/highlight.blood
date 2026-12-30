@@ -1,255 +1,61 @@
-namespace eng
+namespace engine.highlight
 
-// The routes drawn on top of the map. `set_highlight` works out everything that doesn't depend on
-// the view; frame.blood draws it.
-
-/// What `set_highlight` returns for words that make no sense.
-pub const MALFORMED: u32 = 0xFFFFFFFF
-
-/// The line styles for routes: a single train, and six journeys.
-const FIRST_ROUTE_STYLE: u32 = 10
-const LAST_ROUTE_STYLE: u32 = 16
-
-/// Between two routes on the same track, in pixels.
-const LANE_WIDTH: f64 = 4.0
+// The routes drawn on top of the map, with everything about them that doesn't depend on the view.
 
 pub struct Highlight {
     pub layers: Vec<Layer>
-    pub emphasis: Option<u64>       // a layer
-    pub lanes: Vec<Lanes>           // per edge, then per dashed line
-    pub roles: Vec<Role>            // per station
-    pub stops: Vec<u32>             // every station on a route once, ends and changes first
+    /// The layer that stands out. The others fade.
+    pub emphasis: Option<u64>
+    /// Per station.
+    pub roles: Vec<Role>
+    /// Every station on a route once, ends and changes first.
+    pub stops: Vec<u32>
+    /// How many pairs of stops have no path along the tracks.
+    pub pairs_without_path: u32
+    /// Per edge, then per gap.
+    priv lanes: Vec<Lanes>
 }
 
 /// What a station is on the routes. A change is a stop too.
-@derive(Copy, Eq) pub enum Role { None, Stop, Change }
+@derive(Copy, Eq)
+pub enum Role { None, Stop, Change }
 
+/// One route.
 pub struct Layer { pub style: u32, pub tracks: Vec<Track>, pub dashes: Vec<Dash> }
 
-/// An edge on a route. `joined` when it starts where the track before it ends.
-@derive(Copy) pub struct Track { pub edge: u32, pub joined: bool, pub lane: Lane }
+/// An edge on a route. `is_joined` when it starts where the track before it ends.
+@derive(Copy)
+pub struct Track { pub edge: u32, pub is_joined: bool, pub lane: Lane }
 
 /// A straight line where the map has no tracks.
-@derive(Copy) pub struct Dash { pub from: Point, pub to: Point, pub lane: Lane }
+@derive(Copy)
+pub struct Dash { pub from: engine.geometry.Point, pub to: engine.geometry.Point, pub lane: Lane }
 
-/// The layers side by side on one edge or dashed line. `forward` is the direction in which the
-/// first of them travels; `last` is the layer that joined last.
-@derive(Copy) pub struct Lanes { count: u32, forward: bool, last: u32 }
-
-/// One layer's place in `Highlight.lanes[index]`, and its own direction there.
-@derive(Copy) pub struct Lane { index: u64, rank: u32, pub forward: bool }
-
-pub fn Highlight.none(map: Map) -> Highlight {
+/// No routes at all.
+pub fn Highlight.none(map: engine.map.Map) -> Highlight {
     Highlight {
         layers: []
         emphasis: .None
-        lanes: Vec.filled(map.edges.len(), Lanes { count: 0, forward: true, last: 0 })
         roles: Vec.filled(map.stations.len(), Role.None)
         stops: []
+        pairs_without_path: 0
+        lanes: Vec.filled(map.edges.len(), NO_LANES)
     }
 }
 
-/// How far to the right of its travel direction a line lies, in pixels. Layers are placed as seen
-/// by the first one, so two trains in opposite directions don't swap sides. Three or more can: where
-/// the first one leaves, the next one becomes the first, and it may travel the other way.
-pub fn Highlight.offset(h: Highlight, lane: Lane) -> f64 {
-    let lanes = h.lanes[lane.index]
-    let offset = (lane.rank.to_f64() - (lanes.count.to_f64() - 1.0) / 2.0) * LANE_WIDTH
-    if lane.forward == lanes.forward { offset } else { -offset }
-}
-
-/// Replaces the routes, without emphasis. Returns the number of stop pairs without a path along
-/// the tracks. No words, or no layers, just clear the routes; malformed words do too, and return
-/// `MALFORMED`. 0 for a dead handle.
-pub fn set_highlight(hd: u64, words: [u32]) -> u32 {
-    let .Some(engine) = std.hot.try_box_take<Engine>(hd) else { return 0 }
-    let (highlight, result) = try {
-        lay_out(engine.map, read_layers(words, engine.map.stations.len())?)
-    } catch {
-        BadWords { .. } => (Highlight.none(engine.map), MALFORMED)
+/// Makes one layer stand out, or none for -1. Returns false, and changes nothing, for an unknown layer.
+pub fn Highlight.set_emphasis(mut highlight: Highlight, layer: i32) -> bool {
+    if layer == -1 {
+        highlight.emphasis = .None
+        return true
     }
-    engine.highlight = highlight
-    std.hot.box_put(hd, move engine)
-    result
+    if layer < 0 || layer.to_u64() >= highlight.layers.len() { return false }
+
+    highlight.emphasis = .Some(layer.to_u64())
+    true
 }
 
-/// Draws one layer on top and fades the others, or none for -1. Returns 0, and changes nothing,
-/// for an unknown layer and for a dead handle.
-pub fn set_emphasis(hd: u64, layer: i32) -> u32 {
-    let .Some(engine) = std.hot.try_box_take<Engine>(hd) else { return 0 }
-    let known = layer == -1 || (layer >= 0 && layer.to_u64() < engine.highlight.layers.len())
-    if known { engine.highlight.emphasis = if layer == -1 { .None } else { .Some(layer.to_u64()) } }
-    std.hot.box_put(hd, move engine)
-    if known { 1 } else { 0 }
-}
-
-struct WantedLayer { style: u32, legs: Vec<WantedLeg> }
-struct WantedLeg { restricted: bool, stops: Vec<u32> }
-
-@derive(Copy) struct BadWords {}
-
-/// Reads the highlight words. A count is never used to reserve memory: every item takes a word, so
-/// a count that is too large runs out of words.
-fn read_layers(words: [u32], station_count: u64) -> Vec<WantedLayer> fails { BadWords } {
-    let layers: Vec<WantedLayer> = []
-    if words.len() == 0 { return layers }
-    let at: u64 = 0
-    for _ in 0..next_word(words, mut at)? {
-        let style = next_word(words, mut at)?
-        if style < FIRST_ROUTE_STYLE || style > LAST_ROUTE_STYLE { fail BadWords {} }
-        let legs: Vec<WantedLeg> = []
-        for _ in 0..next_word(words, mut at)? {
-            let restricted = next_word(words, mut at)?
-            if restricted > 1 { fail BadWords {} }
-            let stops: Vec<u32> = []
-            for _ in 0..next_word(words, mut at)? {
-                let station = next_word(words, mut at)?
-                if station.to_u64() >= station_count { fail BadWords {} }
-                stops.push(station)
-            }
-            legs.push(WantedLeg { restricted: restricted == 1, stops })
-        }
-        layers.push(WantedLayer { style, legs })
-    }
-    if at != words.len() { fail BadWords {} }
-    layers
-}
-
-fn next_word(words: [u32], mut at: u64) -> u32 fails { BadWords } {
-    if at >= words.len() { fail BadWords {} }
-    at = at + 1
-    words[at - 1]
-}
-
-/// Finds the way for every layer. Also returns the number of stop pairs without a path.
-fn lay_out(map: Map, wanted: [WantedLayer]) -> (Highlight, u32) {
-    let h = Highlight.none(map)
-    if wanted.len() == 0 { return (h, 0) }
-    mark_stops(wanted, mut h)
-    let search = Search.new(map)
-    let shared: Vec<bool> = Vec.filled(map.edges.len(), false)
-    let dash_ends: Vec<(u32, u32)> = []     // places, for the lanes after those of the edges
-    let missing: u32 = 0
-    for number in 0..wanted.len() {
-        let layer = Layer { style: wanted[number].style, tracks: [], dashes: [] }
-        for leg in wanted[number].legs {
-            for i in 1..leg.stops.len() {
-                let (from, to) = (leg.stops[i - 1], leg.stops[i])
-                if from == to { continue }
-                let way = find_way(map, mut search, shared, leg.restricted, from, to)
-                if !way.on_track { missing = missing + 1 }
-                // At most one end is off the map, so the dash comes either first or last.
-                if way.dash_first { add_dash(map, mut h, mut layer, mut dash_ends, number.to_u32(), way.dash) }
-                for hop in way.hops { add_track(map, mut h, mut layer, number.to_u32(), hop) }
-                if !way.on_track && !way.dash_first { add_dash(map, mut h, mut layer, mut dash_ends, number.to_u32(), way.dash) }
-            }
-        }
-        for track in layer.tracks { shared[track.edge.to_u64()] = true }
-        h.layers.push(layer)
-    }
-    (h, missing)
-}
-
-/// Fills `roles` and `stops`.
-fn mark_stops(wanted: [WantedLayer], mut h: Highlight) {
-    let main: Vec<u32> = []
-    let others: Vec<u32> = []
-    for layer in wanted {
-        let before: Option<u32> = .None     // the last stop of the leg before
-        for leg in layer.legs {
-            let count = leg.stops.len()
-            if count == 0 { continue }
-            main.push(leg.stops[0])
-            if before is .Some(last) {
-                main.push(last)
-                h.roles[last.to_u64()] = .Change
-                h.roles[leg.stops[0].to_u64()] = .Change
-            }
-            before = .Some(leg.stops[count - 1])
-            others.append_copy(leg.stops)
-        }
-        if before is .Some(last) { main.push(last) }
-    }
-    let listed: Vec<bool> = Vec.filled(h.roles.len(), false)
-    main.append_copy(others)
-    for station in main {
-        let i = station.to_u64()
-        if listed[i] { continue }
-        listed[i] = true
-        h.stops.push(station)
-        if h.roles[i] == .None { h.roles[i] = .Stop }
-    }
-}
-
-/// The way between two stops: edges, and a dashed line between two places when `on_track` is false.
-struct Way { hops: Vec<Hop>, on_track: bool, dash: (u32, u32), dash_first: bool }
-
-/// A stop off the map is reached over the tracks up to where they stop leading closer to it.
-fn find_way(map: Map, mut search: Search, shared: [bool], restricted: bool, from: u32, to: u32) -> Way {
-    let from_on_map = map.stations[from.to_u64()].flags & ON_MAP != 0
-    let to_on_map = map.stations[to.to_u64()].flags & ON_MAP != 0
-    let start = map.node_count + from
-    let end = map.node_count + to
-    if from_on_map && to_on_map {
-        match search.path(map, shared, restricted, from, to) {
-            .Some(hops) => return Way { hops, on_track: true, dash: (start, end), dash_first: false },
-            .None => {}
-        }
-    } else if from_on_map {
-        match search.way_out(map, shared, restricted, from, map.stations[to.to_u64()].at) {
-            .Some((exit, hops)) => return Way { hops, on_track: false, dash: (exit, end), dash_first: false },
-            .None => {}
-        }
-    } else if to_on_map {
-        // The way from the station on the map, turned round.
-        match search.way_out(map, shared, restricted, to, map.stations[from.to_u64()].at) {
-            .Some((exit, hops)) => {
-                for hop in mut hops { hop.forward = !hop.forward }
-                hops.reverse()
-                return Way { hops, on_track: false, dash: (start, exit), dash_first: true }
-            }
-            .None => {}
-        }
-    }
-    Way { hops: [], on_track: false, dash: (start, end), dash_first: false }
-}
-
-/// A track the layer already has is left out: once is enough to see it.
-fn add_track(map: Map, mut h: Highlight, mut layer: Layer, number: u32, hop: Hop) {
-    let .Some(lane) = take_lane(mut h, hop.edge.to_u64(), number, hop.forward) else { return }
-    let joined = false
-    if layer.tracks.len() > 0 {
-        let before = layer.tracks[layer.tracks.len() - 1]
-        joined = map.ends_of(before.edge, before.lane.forward).1 == map.ends_of(hop.edge, hop.forward).0
-    }
-    layer.tracks.push(Track { edge: hop.edge, joined, lane })
-}
-
-/// The nodes where an edge starts and ends for a train in this direction.
-fn Map.ends_of(map: Map, edge: u32, forward: bool) -> (u32, u32) {
-    let e = map.edges[edge.to_u64()]
-    if forward { (e.from, e.to) } else { (e.to, e.from) }
-}
-
-fn add_dash(map: Map, mut h: Highlight, mut layer: Layer, mut known: Vec<(u32, u32)>, number: u32, ends: (u32, u32)) {
-    let (from, to) = ends
-    let i = known.find_index({ (other: (u32, u32)) -> bool => other == (from, to) || other == (to, from) }) ?? known.len()
-    if i == known.len() {
-        known.push(ends)
-        h.lanes.push(Lanes { count: 0, forward: true, last: 0 })
-    }
-    let .Some(lane) = take_lane(mut h, map.edges.len() + i, number, known[i] == ends) else { return }
-    layer.dashes.push(Dash { from: map.point_of(from), to: map.point_of(to), lane })
-}
-
-fn Map.point_of(map: Map, place: u32) -> Point {
-    if place < map.node_count { map.graph.node_at[place.to_u64()] } else { map.stations[(place - map.node_count).to_u64()].at }
-}
-
-/// The next free lane, or `.None` when this layer already has one.
-fn take_lane(mut h: Highlight, index: u64, layer: u32, forward: bool) -> Option<Lane> {
-    let lanes = h.lanes[index]
-    if lanes.count > 0 && lanes.last == layer { return .None }
-    h.lanes[index] = Lanes { count: lanes.count + 1, forward: if lanes.count == 0 { forward } else { lanes.forward }, last: layer }
-    .Some(Lane { index, rank: lanes.count, forward })
+/// Whether a station has a dot: the busy ones, and every stop of a route.
+pub fn Highlight.shows_station(highlight: Highlight, map: engine.map.Map, station: u64, zoom: f64) -> bool {
+    highlight.roles[station] != .None || map.stations[station].is_shown(zoom)
 }

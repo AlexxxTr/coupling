@@ -1,0 +1,89 @@
+namespace engine.render
+
+/// The emphasised route goes last, on top of the others.
+priv fn draw_routes(
+    map: engine.map.Map,
+    highlight: engine.highlight.Highlight,
+    view: engine.geometry.View,
+    mut out: [f32],
+    mut written: u64,
+) fails { BufferFull } {
+    let fading = if highlight.emphasis.is_some() { FADED } else { 0 }
+    for i in 0..highlight.layers.len() {
+        if highlight.emphasis == .Some(i) { continue }
+
+        let layer = highlight.layers[i]
+        draw_route(map, highlight, view, layer, layer.style + fading, mut out, mut written)?
+    }
+
+    if highlight.emphasis is .Some(i) {
+        let layer = highlight.layers[i]
+        draw_route(map, highlight, view, layer, layer.style, mut out, mut written)?
+    }
+}
+
+priv fn draw_route(
+    map: engine.map.Map,
+    highlight: engine.highlight.Highlight,
+    view: engine.geometry.View,
+    layer: engine.highlight.Layer,
+    style: u32,
+    mut out: [f32],
+    mut written: u64,
+) fails { BufferFull } {
+    draw_route_tracks(map, highlight, view, layer.tracks, style, mut out, mut written)?
+    draw_route_dashes(highlight, view, layer.dashes, style, mut out, mut written)?
+}
+
+/// Tracks that follow each other become one line, as far as they are in view.
+priv fn draw_route_tracks(
+    map: engine.map.Map,
+    highlight: engine.highlight.Highlight,
+    view: engine.geometry.View,
+    tracks: [engine.highlight.Track],
+    style: u32,
+    mut out: [f32],
+    mut written: u64,
+) fails { BufferFull } {
+    let line: Vec<Corner> = []
+
+    for track in tracks {
+        let edge = map.edges[track.edge.to_u64()].line
+        let offset = highlight.lane_offset(track.lane)
+        let is_in_view = view.is_near(edge.bounds, LINE_MARGIN + std.f64.abs(offset))
+
+        if !track.is_joined || !is_in_view {
+            draw_sideways(mut line, LINE, style, mut out, mut written)?
+        }
+        if !is_in_view { continue }
+
+        for i in 0..edge.end - edge.start {
+            let point = if track.lane.forward { edge.start + i } else { edge.end - 1 - i }
+            add_corner(mut line, corner_at(view, map.points[point], offset))
+        }
+    }
+
+    draw_sideways(mut line, LINE, style, mut out, mut written)?
+}
+
+priv fn draw_route_dashes(
+    highlight: engine.highlight.Highlight,
+    view: engine.geometry.View,
+    dashes: [engine.highlight.Dash],
+    style: u32,
+    mut out: [f32],
+    mut written: u64,
+) fails { BufferFull } {
+    for dash in dashes {
+        let offset = highlight.lane_offset(dash.lane)
+        let bounds = engine.geometry.Bounds.around([dash.from, dash.to])
+        if !view.is_near(bounds, LINE_MARGIN + std.f64.abs(offset)) { continue }
+
+        let line: Vec<Corner> = [corner_at(view, dash.from, offset), corner_at(view, dash.to, offset)]
+        draw_sideways(mut line, DASHED_LINE, style, mut out, mut written)?
+    }
+}
+
+priv fn corner_at(view: engine.geometry.View, place: engine.geometry.Point, offset: f64) -> Corner {
+    Corner { x: view.x(place), y: view.y(place), offset }
+}

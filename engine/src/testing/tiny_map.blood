@@ -1,116 +1,142 @@
-namespace eng
+namespace engine.testing
 
-// A small hand-made map.bin for the tests, plus a reader for draw lists. No tests in here.
+// A small hand-made map.bin.
 //
 //   A ===== B ----- C     D
 //
 // A, B and C lie on one line, 0.1 degree apart, with D (off the map) 0.1 degree further.
-// `=` is two parallel tracks: nodes 0-1 and 3-4. Node 2 is C.
+// They are stations 0 to 3. `=` is two parallel tracks.
+//
+// Nodes: 0 and 3 at A, 1 and 4 at B, 2 at C.
+// Edges: 0 = A-B, 1 = B-C, 2 = the second track A-B, 3 = A-C directly (high-speed, restricted),
+// 4 = the crossover at B.
+// Links: 0 and 1 from A to its nodes, 2 and 3 from B, 4 from C.
 
-/// Places in the file, in words. Edges are 6 words, stations 4, towns 3, borders 3.
-pub const EDGES_AT: u64 = 10
-pub const POINTS_AT: u64 = 40
-pub const STATIONS_AT: u64 = 66
-pub const LINKS_AT: u64 = 82
-pub const TOWNS_AT: u64 = 97
-pub const BORDERS_AT: u64 = 103
-pub const BORDER_POINTS_AT: u64 = 112
 pub const TINY_WORDS: u64 = 134
-/// Two towns, four stations.
+
+/// Two towns, then four stations.
 pub const TINY_LABELS: u64 = 6
 
-/// The same file as whole numbers and as floats.
-pub fn tiny_map() -> (Vec<u32>, Vec<f32>) {
-    let w: Vec<u32> = [0x434D4150, 1, 5, 5, 13, 4, 5, 2, 3, 11]
-    put_edge(mut w, 0, 1, 0, 7150.0, 0, 3)
-    put_edge(mut w, 1, 2, 0, 7150.0, 3, 2)
-    put_edge(mut w, 3, 4, 0, 7150.0, 5, 3)      // second track beside A-B
-    put_edge(mut w, 0, 2, 3, 14000.0, 8, 3)     // A-C: high-speed, restricted, shorter than via B
-    put_edge(mut w, 1, 4, 4, 33.0, 11, 2)       // crossover, routing only
-    put_floats(mut w, [4.0, 50.0, 4.05, 50.0, 4.1, 50.0])
-    put_floats(mut w, [4.1, 50.0, 4.2, 50.0])
-    put_floats(mut w, [4.0, 50.0003, 4.05, 50.0003, 4.1, 50.0003])
-    put_floats(mut w, [4.0, 50.0, 4.1, 50.002, 4.2, 50.0])
-    put_floats(mut w, [4.1, 50.0, 4.1, 50.0003])
-    put_station(mut w, 4.0, 1, 300.0)
-    put_station(mut w, 4.1, 1, 200.0)
-    put_station(mut w, 4.2, 1, 100.0)
-    put_station(mut w, 4.3, 0, 400.0)
-    put_link(mut w, 0, 0, 11.0)
-    put_link(mut w, 0, 3, 22.0)
-    put_link(mut w, 1, 1, 11.0)
-    put_link(mut w, 1, 4, 22.0)
-    put_link(mut w, 2, 2, 11.0)
-    put_floats(mut w, [4.0, 50.01, 200000.0])
-    put_floats(mut w, [4.1, 50.01, 500.0])
-    for border in [[0u32, 0, 5], [1u32, 5, 2], [2u32, 7, 4]] {
-        for word in border { w.push(word) }
-    }
-    put_floats(mut w, [3.5, 49.7, 4.6, 49.7, 4.6, 50.3, 3.5, 50.3, 3.5, 49.7])
-    put_floats(mut w, [4.15, 49.7, 4.15, 50.3])
-    put_floats(mut w, [4.04, 50.03, 4.06, 50.03, 4.05, 50.04, 4.04, 50.03])
-    let floats = floats_of(w)
-    (w, floats)
+/// Where the parts of the file start, in words.
+priv const EDGES_AT: u64 = 10
+pub const POINTS_AT: u64 = 40
+priv const STATIONS_AT: u64 = 66
+priv const LINKS_AT: u64 = 82
+priv const TOWNS_AT: u64 = 97
+pub const BORDERS_AT: u64 = 103
+pub const BORDER_POINTS_AT: u64 = 112
+
+/// The first word of an item.
+pub fn edge_at(edge: u64) -> u64 { EDGES_AT + edge * 6 }
+pub fn point_at(point: u64) -> u64 { POINTS_AT + point * 2 }
+pub fn station_at(station: u64) -> u64 { STATIONS_AT + station * 4 }
+pub fn link_at(link: u64) -> u64 { LINKS_AT + link * 3 }
+pub fn town_at(town: u64) -> u64 { TOWNS_AT + town * 3 }
+
+/// What to add to the first word of an item for one of its fields. Places start with the longitude.
+pub const LATITUDE: u64 = 1
+pub const EDGE_FROM: u64 = 0
+pub const EDGE_TO: u64 = 1
+pub const EDGE_FLAGS: u64 = 2
+pub const EDGE_LENGTH: u64 = 3
+pub const EDGE_FIRST_POINT: u64 = 4
+pub const EDGE_POINT_COUNT: u64 = 5
+pub const STATION_FLAGS: u64 = 2
+pub const STATION_RANK: u64 = 3
+pub const LINK_STATION: u64 = 0
+pub const LINK_NODE: u64 = 1
+pub const LINK_LENGTH: u64 = 2
+pub const TOWN_POPULATION: u64 = 2
+pub const BORDER_FIRST_POINT: u64 = 1
+pub const BORDER_POINT_COUNT: u64 = 2
+
+/// Edge flags.
+pub const HIGH_SPEED: u32 = 1
+pub const RESTRICTED: u32 = 2
+pub const ROUTING_ONLY: u32 = 4
+
+pub fn tiny_file() -> Vec<u32> {
+    let words: Vec<u32> = [0x434D4150, 1, 5, 5, 13, 4, 5, 2, 3, 11]
+
+    put_edge(mut words, 0, 1, 0, 7150.0, 0, 3)
+    put_edge(mut words, 1, 2, 0, 7150.0, 3, 2)
+    put_edge(mut words, 3, 4, 0, 7150.0, 5, 3)
+    // Shorter than via B.
+    put_edge(mut words, 0, 2, HIGH_SPEED | RESTRICTED, 14000.0, 8, 3)
+    put_edge(mut words, 1, 4, ROUTING_ONLY, 33.0, 11, 2)
+
+    put_floats(mut words, [4.0, 50.0, 4.05, 50.0, 4.1, 50.0])
+    put_floats(mut words, [4.1, 50.0, 4.2, 50.0])
+    put_floats(mut words, [4.0, 50.0003, 4.05, 50.0003, 4.1, 50.0003])
+    put_floats(mut words, [4.0, 50.0, 4.1, 50.002, 4.2, 50.0])
+    put_floats(mut words, [4.1, 50.0, 4.1, 50.0003])
+
+    put_station(mut words, 4.0, 1, 300.0)
+    put_station(mut words, 4.1, 1, 200.0)
+    put_station(mut words, 4.2, 1, 100.0)
+    put_station(mut words, 4.3, 0, 400.0)
+
+    put_link(mut words, 0, 0, 11.0)
+    put_link(mut words, 0, 3, 22.0)
+    put_link(mut words, 1, 1, 11.0)
+    put_link(mut words, 1, 4, 22.0)
+    put_link(mut words, 2, 2, 11.0)
+
+    put_floats(mut words, [4.0, 50.01, 200000.0])
+    put_floats(mut words, [4.1, 50.01, 500.0])
+
+    // The country, a province and Brussels.
+    words.append_copy([0u32, 0, 5])
+    words.append_copy([1u32, 5, 2])
+    words.append_copy([2u32, 7, 4])
+    put_floats(mut words, [3.5, 49.7, 4.6, 49.7, 4.6, 50.3, 3.5, 50.3, 3.5, 49.7])
+    put_floats(mut words, [4.15, 49.7, 4.15, 50.3])
+    put_floats(mut words, [4.04, 50.03, 4.06, 50.03, 4.05, 50.04, 4.04, 50.03])
+    words
 }
 
+/// The tiny map with one other word.
+pub fn tiny_file_with(at: u64, word: u32) -> Vec<u32> {
+    let words = tiny_file()
+    words[at] = word
+    words
+}
+
+/// The tiny map with station B this many degrees east of A.
+pub fn tiny_file_with_b_beside_a(east: f32) -> Vec<u32> {
+    let words = tiny_file()
+    set_float(mut words, station_at(1), 4.0 + east)
+    words
+}
+
+/// The same file as floats.
 pub fn floats_of(words: [u32]) -> Vec<f32> {
-    let out: Vec<f32> = Vec.with_capacity(words.len())
-    for word in words { out.push(std.f32.from_bits(word)) }
-    out
+    [std.f32.from_bits(word) for word in words]
 }
 
-pub fn tiny_widths() -> Vec<f32> { Vec.filled(TINY_LABELS, 40.0f32) }
+/// Every name is 40 px wide.
+pub fn tiny_label_widths() -> Vec<f32> { Vec.filled(TINY_LABELS, 40.0f32) }
 
-fn put_floats(mut w: Vec<u32>, values: [f32]) {
-    for value in values { w.push(std.f32.to_bits(value)) }
+/// Changes a number in the file that is not a whole one.
+pub fn set_float(mut words: Vec<u32>, at: u64, number: f32) {
+    words[at] = std.f32.to_bits(number)
 }
 
-fn put_edge(mut w: Vec<u32>, from: u32, to: u32, flags: u32, length: f32, first: u32, count: u32) {
-    w.push(from)
-    w.push(to)
-    w.push(flags)
-    w.push(std.f32.to_bits(length))
-    w.push(first)
-    w.push(count)
-}
-
-fn put_station(mut w: Vec<u32>, lon: f32, flags: u32, rank: f32) {
-    put_floats(mut w, [lon, 50.0001])
-    w.push(flags)
-    w.push(std.f32.to_bits(rank))
-}
-
-fn put_link(mut w: Vec<u32>, station: u32, node: u32, length: f32) {
-    w.push(station)
-    w.push(node)
-    w.push(std.f32.to_bits(length))
-}
-
-/// One draw command. `rest` is what follows the style: coordinates, without the count for lines.
-pub struct Command { pub kind: u32, pub style: u32, pub rest: Vec<f32> }
-
-/// Reads a draw list. Traps when a command runs past the end.
-pub fn commands(list: [f32]) -> Vec<Command> {
-    let found: Vec<Command> = []
-    let at: u64 = 0
-    while at < list.len() {
-        let kind = list[at].to_u32()
-        let style = list[at + 1].to_u32()
-        assert kind >= 1 && kind <= 4
-        let from = at + 2
-        let size: u64 = 3
-        if kind == 1 || kind == 4 {
-            size = list[from].to_u64() * 2
-            from = from + 1
-        }
-        found.push(Command { kind, style, rest: list[from..from + size].to_vec() })
-        at = from + size
+priv fn put_floats(mut words: Vec<u32>, numbers: [f32]) {
+    for number in numbers {
+        words.push(std.f32.to_bits(number))
     }
-    found
 }
 
-pub fn styles(list: [Command]) -> Vec<u32> {
-    let found: Vec<u32> = []
-    for command in list { found.push(command.style) }
-    found
+priv fn put_edge(mut words: Vec<u32>, from: u32, to: u32, flags: u32, length: f32, first_point: u32, point_count: u32) {
+    words.append_copy([from, to, flags, std.f32.to_bits(length), first_point, point_count])
+}
+
+priv fn put_station(mut words: Vec<u32>, longitude: f32, flags: u32, rank: f32) {
+    put_floats(mut words, [longitude, 50.0001])
+    words.append_copy([flags, std.f32.to_bits(rank)])
+}
+
+priv fn put_link(mut words: Vec<u32>, station: u32, node: u32, length: f32) {
+    words.append_copy([station, node, std.f32.to_bits(length)])
 }

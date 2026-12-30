@@ -1,50 +1,28 @@
-namespace eng
-
-/// A place on the Web Mercator square: 0..1 over the whole world, y pointing south.
-/// f64, because f32 is off by up to a quarter of a pixel at zoom 14.
-@derive(Copy) pub struct Point { pub x: f64, pub y: f64 }
-
-/// Needs a latitude the square covers: see `MAX_LATITUDE`.
-pub fn Point.from_degrees(lon: f64, lat: f64) -> Point {
-    let angle = lat * std.f64.PI / 180.0
-    let north = std.f64.ln(std.f64.tan(angle) + 1.0 / std.f64.cos(angle)) / std.f64.PI
-    Point { x: (lon + 180.0) / 360.0, y: (1.0 - north) / 2.0 }
-}
+namespace engine.geometry
 
 /// Where Web Mercator stops: the latitude that makes the world a square.
 pub const MAX_LATITUDE: f64 = 85.0512
 
 /// The equator in metres.
-const WORLD_WIDTH: f64 = 40075016.7
+priv const WORLD_WIDTH: f64 = 40075016.7
+
+/// A place on the Web Mercator square: 0..1 over the whole world, y pointing south.
+/// f64, because f32 is off by up to a quarter of a pixel at zoom 14.
+@derive(Copy)
+pub struct Point { pub x: f64, pub y: f64 }
+
+/// Needs a latitude the square covers: see `MAX_LATITUDE`.
+pub fn Point.from_degrees(longitude: f64, latitude: f64) -> Point {
+    let angle = latitude * std.f64.PI / 180.0
+    let north = std.f64.ln(std.f64.tan(angle) + 1.0 / std.f64.cos(angle)) / std.f64.PI
+
+    Point { x: (longitude + 180.0) / 360.0, y: (1.0 - north) / 2.0 }
+}
 
 /// The distance to a place nearby: within 0.1% for a few hundred kilometres.
-pub fn Point.metres_to(a: Point, b: Point) -> f64 {
+pub fn Point.metres_to(from: Point, to: Point) -> f64 {
     // The projection stretches the world by cosh at this height.
-    let stretch = std.f64.cosh(std.f64.PI * (1.0 - a.y - b.y))
-    std.f64.hypot(a.x - b.x, a.y - b.y) * WORLD_WIDTH / stretch
-}
+    let stretch = std.f64.cosh(std.f64.PI * (1.0 - from.y - to.y))
 
-/// The part of the world on screen. `left` and `top` are its corner in pixels from the world's corner.
-@derive(Copy) pub struct View {
-    pub zoom: f64
-    pub scale: f64      // pixels across the whole world
-    pub left: f64
-    pub top: f64
-    pub w: f64
-    pub h: f64
+    std.f64.hypot(from.x - to.x, from.y - to.y) * WORLD_WIDTH / stretch
 }
-
-/// `.None` when the numbers don't describe a view: not finite, no size, or a zoom beyond what f64 holds.
-pub fn View.from_centre(cx: f64, cy: f64, zoom: f64, w: f64, h: f64) -> Option<View> {
-    let scale = 256.0 * std.f64.exp2(zoom)
-    let left = cx * scale - w / 2.0
-    let top = cy * scale - h / 2.0
-    for number in [zoom, scale, left, top, w, h] {
-        if !std.f64.is_finite(number) { return .None }
-    }
-    if scale <= 0.0 || w <= 0.0 || h <= 0.0 { return .None }
-    .Some(View { zoom, scale, left, top, w, h })
-}
-
-pub fn View.x(v: View, p: Point) -> f64 { p.x * v.scale - v.left }
-pub fn View.y(v: View, p: Point) -> f64 { p.y * v.scale - v.top }

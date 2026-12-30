@@ -1,0 +1,67 @@
+namespace engine.render
+
+// The room that names take on screen.
+
+/// A label's box is 14 px high. Letters like "g" hang below the baseline.
+priv const ABOVE_BASELINE: f64 = 11.0
+priv const BELOW_BASELINE: f64 = 3.0
+
+@derive(Copy)
+priv struct LabelBox { left: f64, right: f64, top: f64, bottom: f64 }
+
+/// The room that is no longer free.
+priv struct TakenRoom {
+    names: Vec<LabelBox>
+    /// How many of `names` are of stops. They come first.
+    stop_count: u64
+    /// Around where towns would be named if there was no stop. Only other towns stay out of it.
+    lost_towns: Vec<LabelBox>
+}
+
+/// The box of a name this wide, centred on `x`.
+priv fn label_box(x: f64, baseline: f64, width: f64) -> LabelBox {
+    LabelBox {
+        left: x - width / 2.0
+        right: x + width / 2.0
+        top: baseline - ABOVE_BASELINE
+        bottom: baseline + BELOW_BASELINE
+    }
+}
+
+/// Takes the room for a name, or returns false when it isn't free.
+priv fn take_room(mut taken: TakenRoom, box: LabelBox, is_town: bool) -> bool {
+    for i in 0..taken.names.len() {
+        if !overlaps(box, taken.names[i]) { continue }
+
+        let is_stop_in_the_way = i < taken.stop_count
+        if is_town && is_stop_in_the_way { taken.lost_towns.push(widened(box)) }
+        return false
+    }
+
+    if is_town {
+        for lost_town in taken.lost_towns {
+            if overlaps(box, lost_town) { return false }
+        }
+    }
+
+    taken.names.push(box)
+    true
+}
+
+/// With room for one more name on every side: a small town right beside the missing name also
+/// looks as if it replaces it.
+priv fn widened(box: LabelBox) -> LabelBox {
+    let margin = ABOVE_BASELINE + BELOW_BASELINE
+
+    LabelBox {
+        left: box.left - margin
+        right: box.right + margin
+        top: box.top - margin
+        bottom: box.bottom + margin
+    }
+}
+
+priv fn overlaps(a: LabelBox, b: LabelBox) -> bool {
+    // In one go: this runs for every pair of names, and most are already apart sideways.
+    a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom
+}

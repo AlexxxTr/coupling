@@ -1,0 +1,32 @@
+namespace engine.map
+
+/// Label indexes, the most important first: towns by population, then the stations on the map by rank.
+/// Equal ones stay in file order.
+priv fn order_labels(towns: [Town], stations: [Station]) -> Vec<u32> {
+    let order: Vec<u32> = Vec.with_capacity(towns.len() + stations.len())
+    for i in 0..towns.len() {
+        order.push(i.to_u32())
+    }
+    order.sort_by { (a: u32, b: u32) -> Ordering =>
+        largest_first(towns[a.to_u64()].population, towns[b.to_u64()].population)
+    }
+
+    let on_map: Vec<u32> = []
+    for i in 0..stations.len() {
+        if stations[i].is_on_map() { on_map.push(i.to_u32()) }
+    }
+    on_map.sort_by { (a: u32, b: u32) -> Ordering =>
+        largest_first(stations[a.to_u64()].rank, stations[b.to_u64()].rank)
+    }
+
+    for station in on_map {
+        order.push(towns.len().to_u32() + station)
+    }
+    order
+}
+
+priv fn largest_first(a: f32, b: f32) -> Ordering {
+    if a > b { return .Less }
+    if a < b { return .Greater }
+    .Equal
+}

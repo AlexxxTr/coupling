@@ -1,0 +1,28 @@
+namespace engine.routing
+
+// What makes one way better than another. data/src/validate.ts uses the same rules for ordinary
+// trains (`findRoute`).
+
+/// Trains prefer a high-speed line over a slightly shorter ordinary one.
+priv const HIGH_SPEED_COST: f64 = 0.9
+
+/// Trains that may use restricted track are high-speed trains, which stay on high-speed lines where
+/// they can. On the real map Brussels - Paris leaves over L1 up to 0.62; above that, via Mons.
+priv const HIGH_SPEED_TRAIN_COST: f64 = 0.6
+
+/// Track that an earlier route uses is a little cheaper, so routes stay together where they can.
+priv const SHARED_COST: f64 = 0.95
+
+/// What a track of this many metres costs, or `.None` when the train may not use it.
+priv fn track_cost(edge: engine.map.Edge, metres: f64, allow_restricted: bool, is_shared: bool) -> Option<f64> {
+    if edge.is_restricted() && !allow_restricted { return .None }
+
+    let cost = metres
+    if edge.is_high_speed() {
+        cost *= if allow_restricted { HIGH_SPEED_TRAIN_COST } else { HIGH_SPEED_COST }
+    }
+    if is_shared {
+        cost *= SHARED_COST
+    }
+    .Some(cost)
+}

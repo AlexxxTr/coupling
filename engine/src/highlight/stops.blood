@@ -1,0 +1,46 @@
+namespace engine.highlight
+
+/// Fills `highlight.roles` and `highlight.stops`.
+priv fn mark_stops(mut highlight: Highlight, layers: [RequestedLayer]) {
+    let ends_and_changes: Vec<u32> = []
+    let all_stops: Vec<u32> = []
+
+    for layer in layers {
+        let previous_end: Option<u32> = .None
+
+        for leg in layer.legs {
+            if leg.stops.is_empty() { continue }
+            let first = leg.stops[0]
+            let last = leg.stops[leg.stops.len() - 1]
+
+            ends_and_changes.push(first)
+            if previous_end is .Some(arrived_at) {
+                ends_and_changes.push(arrived_at)
+                highlight.roles[arrived_at.to_u64()] = .Change
+                highlight.roles[first.to_u64()] = .Change
+            }
+
+            all_stops.append_copy(leg.stops)
+            previous_end = .Some(last)
+        }
+
+        if previous_end is .Some(last) { ends_and_changes.push(last) }
+    }
+
+    ends_and_changes.append_copy(all_stops)
+    list_once(mut highlight, ends_and_changes)
+}
+
+/// Fills `highlight.stops`, leaving out repeats. A station without a role is an ordinary stop.
+priv fn list_once(mut highlight: Highlight, stations: [u32]) {
+    let is_listed: Vec<bool> = Vec.filled(highlight.roles.len(), false)
+
+    for station in stations {
+        let i = station.to_u64()
+        if is_listed[i] { continue }
+
+        is_listed[i] = true
+        highlight.stops.push(station)
+        if highlight.roles[i] == .None { highlight.roles[i] = .Stop }
+    }
+}

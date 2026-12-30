@@ -1,118 +1,96 @@
-namespace eng
+namespace engine.render
 
 // Which names are drawn, and where. Names are placed one by one, the most important first, and
 // a name that would overlap an earlier one is left out. The stops of a route go before all others.
 // Where a town gives way to a stop, no smaller town takes its place: a map that names
 // Deurne but not Antwerp is misleading.
 
-const LABEL: f32 = 3.0
-const TOWN_LABEL: f32 = 5.0
-const STATION_LABEL: f32 = 6.0
-
 /// Large towns may be named at every zoom, medium ones and then all of them from these zooms on.
-const LARGE_TOWN: f32 = 50000.0
-const MEDIUM_TOWNS_ZOOM: f64 = 9.0
-const MEDIUM_TOWN: f32 = 15000.0
-const ALL_TOWNS_ZOOM: f64 = 10.0
-const STATION_NAMES_ZOOM: f64 = 11.0
+priv const LARGE_TOWN: f32 = 50000.0
+priv const MEDIUM_TOWN: f32 = 15000.0
+priv const MEDIUM_TOWNS_ZOOM: f64 = 9.0
+priv const ALL_TOWNS_ZOOM: f64 = 10.0
+priv const STATION_NAMES_ZOOM: f64 = 11.0
 
-/// A label's box is 14 px high. Letters like "g" hang below the baseline.
-const ABOVE_BASELINE: f64 = 11.0
-const BELOW_BASELINE: f64 = 3.0
 /// Between a station's dot and the box of its name.
-const DOT_GAP: f64 = 1.0
+priv const DOT_GAP: f64 = 1.0
 
-@derive(Copy) struct LabelBox { left: f64, right: f64, top: f64, bottom: f64 }
-
-/// The room that is no longer free.
-struct Taken {
-    names: Vec<LabelBox>
-    /// How many of `names` are of stops. They come first.
-    stops: u64
-    /// Around where towns would be named if there was no stop. Only other towns stay out of it.
-    lost_towns: Vec<LabelBox>
-}
-
-/// Label indexes, the most important first: towns by population, then the stations on the map by rank.
-/// Equal ones stay in file order.
-pub fn label_order(towns: [Town], stations: [Station]) -> Vec<u32> {
-    let order: Vec<u32> = Vec.with_capacity(towns.len() + stations.len())
-    for i in 0..towns.len() { order.push(i.to_u32()) }
-    order.sort_by { (a: u32, b: u32) -> Ordering => largest_first(towns[a.to_u64()].population, towns[b.to_u64()].population) }
-    let on_map: Vec<u32> = []
-    for i in 0..stations.len() {
-        if stations[i].flags & ON_MAP != 0 { on_map.push(i.to_u32()) }
-    }
-    on_map.sort_by { (a: u32, b: u32) -> Ordering => largest_first(stations[a.to_u64()].rank, stations[b.to_u64()].rank) }
-    for i in on_map { order.push(towns.len().to_u32() + i) }
-    order
-}
-
-fn largest_first(a: f32, b: f32) -> Ordering {
-    if a > b { .Less } else if a < b { .Greater } else { .Equal }
-}
-
-pub fn draw_labels(map: Map, highlight: Highlight, view: View, mut out: [f32], mut at: u64) fails { BufferFull } {
-    let taken = Taken { names: [], stops: 0, lost_towns: [] }
+priv fn draw_labels(
+    map: engine.map.Map,
+    highlight: engine.highlight.Highlight,
+    view: engine.geometry.View,
+    mut out: [f32],
+    mut written: u64,
+) fails { BufferFull } {
+    let taken = TakenRoom { names: [], stop_count: 0, lost_towns: [] }
     let town_count = map.towns.len()
-    for station in highlight.stops {
-        place_label(map, highlight, view, town_count.to_u32() + station, mut taken, mut out, mut at)?
+
+    for stop in highlight.stops {
+        draw_label(map, highlight, view, town_count.to_u32() + stop, mut taken, mut out, mut written)?
     }
-    taken.stops = taken.names.len()
-    for index in map.label_order {
-        let is_stop = index.to_u64() >= town_count && highlight.roles[index.to_u64() - town_count] != .None
-        if is_stop || !may_be_named(map, index, view.zoom) { continue }
-        place_label(map, highlight, view, index, mut taken, mut out, mut at)?
+    taken.stop_count = taken.names.len()
+
+    for label in map.label_order {
+        let i = label.to_u64()
+        let is_stop = i >= town_count && highlight.roles[i - town_count] != .None
+        if is_stop || !may_be_named(map, i, view.zoom) { continue }
+
+        draw_label(map, highlight, view, label, mut taken, mut out, mut written)?
     }
 }
 
-fn may_be_named(map: Map, index: u32, zoom: f64) -> bool {
-    if index.to_u64() >= map.towns.len() { return zoom >= STATION_NAMES_ZOOM }
+priv fn may_be_named(map: engine.map.Map, label: u64, zoom: f64) -> bool {
+    let is_town = label < map.towns.len()
+    if !is_town { return zoom >= STATION_NAMES_ZOOM }
     if zoom >= ALL_TOWNS_ZOOM { return true }
-    map.towns[index.to_u64()].population >= (if zoom >= MEDIUM_TOWNS_ZOOM { MEDIUM_TOWN } else { LARGE_TOWN })
+
+    let smallest_town = if zoom >= MEDIUM_TOWNS_ZOOM { MEDIUM_TOWN } else { LARGE_TOWN }
+    map.towns[label].population >= smallest_town
 }
 
 /// Draws the label if its box is still free. Labels out of view take their place too: if they
 /// didn't, names near the edge would come and go while the map is dragged.
-fn place_label(map: Map, highlight: Highlight, view: View, index: u32, mut taken: Taken, mut out: [f32], mut at: u64) fails { BufferFull } {
-    let i = index.to_u64()
+priv fn draw_label(
+    map: engine.map.Map,
+    highlight: engine.highlight.Highlight,
+    view: engine.geometry.View,
+    label: u32,
+    mut taken: TakenRoom,
+    mut out: [f32],
+    mut written: u64,
+) fails { BufferFull } {
+    let i = label.to_u64()
     let is_town = i < map.towns.len()
-    let place = if is_town { map.towns[i].at } else { map.stations[i - map.towns.len()].at }
-    let x = view.x(place)
-    // A town's name is centred on the town, a station's name sits above its dot.
-    let baseline = if is_town {
-        view.y(place) + (ABOVE_BASELINE - BELOW_BASELINE) / 2.0
+    let (x, baseline) = if is_town {
+        town_label_position(view, map.towns[i])
     } else {
-        view.y(place) - dot_radius(highlight.roles[i - map.towns.len()], view.zoom) - DOT_GAP - BELOW_BASELINE
+        let station = i - map.towns.len()
+        station_label_position(view, map.stations[station], highlight.roles[station])
     }
-    let half = map.label_widths[i].to_f64() / 2.0
-    let box = LabelBox { left: x - half, right: x + half, top: baseline - ABOVE_BASELINE, bottom: baseline + BELOW_BASELINE }
-    for n in 0..taken.names.len() {
-        if !overlaps(box, taken.names[n]) { continue }
-        if is_town && n < taken.stops { taken.lost_towns.push(widened(box)) }
-        return
-    }
-    if is_town {
-        for other in taken.lost_towns {
-            if overlaps(box, other) { return }
-        }
-    }
-    taken.names.push(box)
-    if !overlaps(box, LabelBox { left: 0.0, right: view.w, top: 0.0, bottom: view.h }) { return }
-    put(LABEL, mut out, mut at)?
-    put(if is_town { TOWN_LABEL } else { STATION_LABEL }, mut out, mut at)?
-    put(index.to_f32(), mut out, mut at)?
-    put(x.to_f32(), mut out, mut at)?
-    put(baseline.to_f32(), mut out, mut at)?
+
+    let box = label_box(x, baseline, map.label_widths[i].to_f64())
+    if !take_room(mut taken, box, is_town) { return }
+
+    let screen = LabelBox { left: 0.0, right: view.w, top: 0.0, bottom: view.h }
+    if !overlaps(box, screen) { return }
+
+    put_label(if is_town { TOWN_LABEL } else { STATION_LABEL }, label, x, baseline, mut out, mut written)?
 }
 
-/// With room for one more name on every side: a small town right beside the missing name also
-/// looks as if it replaces it.
-fn widened(box: LabelBox) -> LabelBox {
-    let margin = ABOVE_BASELINE + BELOW_BASELINE
-    LabelBox { left: box.left - margin, right: box.right + margin, top: box.top - margin, bottom: box.bottom + margin }
+/// The centre and baseline of a town's name: right on the town.
+priv fn town_label_position(view: engine.geometry.View, town: engine.map.Town) -> (f64, f64) {
+    let baseline = view.y(town.place) + (ABOVE_BASELINE - BELOW_BASELINE) / 2.0
+
+    (view.x(town.place), baseline)
 }
 
-fn overlaps(a: LabelBox, b: LabelBox) -> bool {
-    a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom
+/// The centre and baseline of a station's name: above its dot.
+priv fn station_label_position(
+    view: engine.geometry.View,
+    station: engine.map.Station,
+    role: engine.highlight.Role,
+) -> (f64, f64) {
+    let dot_top = view.y(station.place) - dot_radius(role, view.zoom)
+
+    (view.x(station.place), dot_top - DOT_GAP - BELOW_BASELINE)
 }

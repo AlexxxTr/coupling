@@ -1,0 +1,89 @@
+namespace engine.routing
+
+// The tracks and links as steps from place to place. Places are the nodes, then the stations.
+
+/// The edge number of a link.
+priv const NO_EDGE: u32 = 0xFFFFFFFF
+
+pub struct Graph {
+    /// Per place, and one more for the end.
+    priv first_step: Vec<u64>
+    priv steps: Vec<Step>
+    /// Where each node is.
+    priv nodes: Vec<engine.geometry.Point>
+}
+
+@derive(Copy)
+priv struct Step { to: u32, edge: u32, length: f64 }
+
+pub fn Graph.from_map(map: engine.map.Map) -> Graph {
+    let first_step = count_steps(map)
+    let step_count = first_step[first_step.len() - 1]
+    let steps: Vec<Step> = Vec.filled(step_count, Step { to: 0, edge: NO_EDGE, length: 0.0 })
+    let next_step = first_step.clone()
+
+    for i in 0..map.edges.len() {
+        let edge = map.edges[i]
+        add_steps(mut steps, mut next_step, edge.from, edge.to, i.to_u32(), edge.length)
+    }
+    for link in map.links {
+        add_steps(mut steps, mut next_step, station_place(map, link.station), link.node, NO_EDGE, link.length)
+    }
+
+    Graph { first_step, steps, nodes: locate_nodes(map) }
+}
+
+/// Where a place is.
+pub fn Graph.locate(graph: Graph, map: engine.map.Map, place: u32) -> engine.geometry.Point {
+    if is_node(map, place) { return graph.nodes[place.to_u64()] }
+
+    map.stations[(place - map.node_count).to_u64()].place
+}
+
+priv fn station_place(map: engine.map.Map, station: u32) -> u32 { map.node_count + station }
+
+priv fn is_node(map: engine.map.Map, place: u32) -> bool { place < map.node_count }
+
+/// Returns `Graph.first_step`.
+priv fn count_steps(map: engine.map.Map) -> Vec<u64> {
+    let place_count = map.node_count.to_u64() + map.stations.len()
+
+    // Count the steps of a place at first_step[place + 1], then add them up.
+    let first_step: Vec<u64> = Vec.filled(place_count + 1, 0u64)
+    for edge in map.edges {
+        for place in [edge.from.to_u64(), edge.to.to_u64()] {
+            first_step[place + 1] += 1
+        }
+    }
+    for link in map.links {
+        for place in [link.node.to_u64(), station_place(map, link.station).to_u64()] {
+            first_step[place + 1] += 1
+        }
+    }
+
+    for place in 0..place_count {
+        first_step[place + 1] += first_step[place]
+    }
+    first_step
+}
+
+/// Adds the steps between two places, one each way.
+priv fn add_steps(mut steps: Vec<Step>, mut next_step: Vec<u64>, one_end: u32, other_end: u32, edge: u32, length: f32) {
+    for (from, to) in [(one_end, other_end), (other_end, one_end)] {
+        let i = next_step[from.to_u64()]
+        steps[i] = Step { to, edge, length: length.to_f64() }
+        next_step[from.to_u64()] = i + 1
+    }
+}
+
+/// Every node is the first or last point of an edge.
+priv fn locate_nodes(map: engine.map.Map) -> Vec<engine.geometry.Point> {
+    let unknown = engine.geometry.Point { x: 0.0, y: 0.0 }
+    let nodes: Vec<engine.geometry.Point> = Vec.filled(map.node_count.to_u64(), unknown)
+
+    for edge in map.edges {
+        nodes[edge.from.to_u64()] = map.points[edge.line.start]
+        nodes[edge.to.to_u64()] = map.points[edge.line.end - 1]
+    }
+    nodes
+}

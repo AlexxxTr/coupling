@@ -1,184 +1,137 @@
-namespace eng
+namespace engine.map
 
-// The map in memory, and the check of `map.bin`. The file layout is in the plan's "Shared contracts".
+// Reads `map.bin` and checks every count, index, range and number in it, so that nothing after this
+// can trap on a bad file.
 
-const MAGIC: u32 = 0x434D4150
-const VERSION: u32 = 1
-const HEADER_WORDS: u64 = 10
+@derive(Copy)
+pub struct InvalidFile {}
 
-pub const HIGH_SPEED: u32 = 1
-pub const RESTRICTED: u32 = 2
-pub const ROUTING_ONLY: u32 = 4
-pub const ON_MAP: u32 = 1
+/// `words` and `floats` are two views of the same file.
+pub fn Map.from_file(words: [u32], floats: [f32], label_widths: [f32]) -> Map fails { InvalidFile } {
+    if floats.len() != words.len() { fail InvalidFile {} }
 
-/// A run of `Map.points`, `start` up to but not including `end`, and the box around it.
-@derive(Copy) pub struct Line {
-    pub start: u64
-    pub end: u64
-    pub min: Point
-    pub max: Point
-}
+    let layout = read_layout(words)?
+    check_label_widths(label_widths, layout)?
 
-@derive(Copy) pub struct Edge { pub from: u32, pub to: u32, pub flags: u32, pub length: f32, pub line: Line }
-@derive(Copy) pub struct Station { pub at: Point, pub flags: u32, pub rank: f32 }
-@derive(Copy) pub struct Link { pub station: u32, pub node: u32, pub length: f32 }
-@derive(Copy) pub struct Town { pub at: Point, pub population: f32 }
-@derive(Copy) pub enum BorderKind { Country, Province, BrusselsRegion }
-@derive(Copy) pub struct Border { pub kind: BorderKind, pub line: Line }
+    let points = read_points(floats, layout)?
+    let edges = read_edges(words, floats, layout, points)?
+    let stations = read_stations(words, floats, layout)?
+    let links = read_links(words, floats, layout)?
+    let towns = read_towns(floats, layout)?
+    let borders = read_borders(words, layout, points)?
+    let label_order = order_labels(towns, stations)
 
-pub struct Map {
-    pub node_count: u32
-    pub points: Vec<Point>          // of the edges, then of the borders
-    pub edges: Vec<Edge>
-    pub stations: Vec<Station>
-    pub links: Vec<Link>
-    pub towns: Vec<Town>
-    pub borders: Vec<Border>
-    pub label_widths: Vec<f32>      // towns, then stations
-    pub label_order: Vec<u32>       // label indexes, the most important first
-    pub graph: Graph
-}
-
-/// What a handle refers to.
-pub struct Engine { pub map: Map, pub highlight: Highlight }
-
-/// Keeps the map in memory and returns its handle, or 0 when the file is not valid.
-pub fn open_map(words: [u32], floats: [f32], label_widths: [f32]) -> u64 {
-    let .Some(map) = Map.from_file(words, floats, label_widths) else { return 0 }
-    match std.hot.try_box_new(Engine { highlight: Highlight.none(map), map }) {
-        .Ok(hd) => hd,
-        .Err(_) => 0,
+    Map {
+        node_count: layout.node_count
+        points
+        edges
+        stations
+        links
+        towns
+        borders
+        label_widths: label_widths.to_vec()
+        label_order
     }
 }
 
-pub fn close_map(hd: u64) {
-    let _ = std.hot.try_box_drop<Engine>(hd)
-}
+priv fn check_label_widths(label_widths: [f32], layout: FileLayout) fails { InvalidFile } {
+    if label_widths.len() != layout.towns.count + layout.stations.count { fail InvalidFile {} }
 
-/// Checks every count, index, range and number, so that nothing after this can trap on a bad file.
-pub fn Map.from_file(words: [u32], floats: [f32], label_widths: [f32]) -> Option<Map> {
-    if words.len() < HEADER_WORDS || floats.len() != words.len() { return .None }
-    if words[0] != MAGIC || words[1] != VERSION { return .None }
-    let node_count = words[2]
-    // Counts are below 2^32, so none of these u64 sums can overflow.
-    let edge_count = words[3].to_u64()
-    let point_count = words[4].to_u64()
-    let station_count = words[5].to_u64()
-    let link_count = words[6].to_u64()
-    let town_count = words[7].to_u64()
-    let border_count = words[8].to_u64()
-    let border_point_count = words[9].to_u64()
-
-    let edges_at = HEADER_WORDS
-    let points_at = edges_at + edge_count * 6
-    let stations_at = points_at + point_count * 2
-    let links_at = stations_at + station_count * 4
-    let towns_at = links_at + link_count * 3
-    let borders_at = towns_at + town_count * 3
-    let border_points_at = borders_at + border_count * 3
-    if words.len() != border_points_at + border_point_count * 2 { return .None }
-    // Every node is the end of an edge. This also keeps memory per node within the size of the file.
-    if node_count.to_u64() > edge_count * 2 { return .None }
-    if label_widths.len() != town_count + station_count { return .None }
     for width in label_widths {
-        if !is_amount(width) { return .None }
+        if !is_amount(width) { fail InvalidFile {} }
     }
+}
 
-    let points: Vec<Point> = Vec.with_capacity(point_count + border_point_count)
-    for i in 0..point_count {
-        let .Some(p) = point_at(floats, points_at + i * 2) else { return .None }
-        points.push(p)
-    }
-    for i in 0..border_point_count {
-        let .Some(p) = point_at(floats, border_points_at + i * 2) else { return .None }
-        points.push(p)
-    }
+/// The points of the edges, then those of the borders.
+priv fn read_points(floats: [f32], layout: FileLayout) -> Vec<engine.geometry.Point> fails { InvalidFile } {
+    let points: Vec<engine.geometry.Point> = Vec.with_capacity(layout.points.count + layout.border_points.count)
 
-    let edges: Vec<Edge> = Vec.with_capacity(edge_count)
-    for i in 0..edge_count {
-        let at = edges_at + i * 6
+    for section in [layout.points, layout.border_points] {
+        for i in 0..section.count {
+            points.push(read_place(floats, word_of(section, i))?)
+        }
+    }
+    points
+}
+
+priv fn read_edges(
+    words: [u32],
+    floats: [f32],
+    layout: FileLayout,
+    points: [engine.geometry.Point],
+) -> Vec<Edge> fails { InvalidFile } {
+    let edges: Vec<Edge> = Vec.with_capacity(layout.edges.count)
+
+    for i in 0..layout.edges.count {
+        let at = word_of(layout.edges, i)
         let from = words[at]
         let to = words[at + 1]
         let length = floats[at + 3]
-        if from >= node_count || to >= node_count || !is_amount(length) { return .None }
-        let .Some(line) = line_of(points.view_of()[0..point_count], words[at + 4], words[at + 5]) else { return .None }
+        if from >= layout.node_count || to >= layout.node_count || !is_amount(length) { fail InvalidFile {} }
+
+        let line = line_of(points, 0, layout.points.count, words[at + 4], words[at + 5])?
         edges.push(Edge { from, to, flags: words[at + 2], length, line })
     }
+    edges
+}
 
-    let stations: Vec<Station> = Vec.with_capacity(station_count)
-    for i in 0..station_count {
-        let at = stations_at + i * 4
+priv fn read_stations(words: [u32], floats: [f32], layout: FileLayout) -> Vec<Station> fails { InvalidFile } {
+    let stations: Vec<Station> = Vec.with_capacity(layout.stations.count)
+
+    for i in 0..layout.stations.count {
+        let at = word_of(layout.stations, i)
+        let place = read_place(floats, at)?
         let rank = floats[at + 3]
-        let .Some(place) = point_at(floats, at) else { return .None }
-        if !is_amount(rank) { return .None }
-        stations.push(Station { at: place, flags: words[at + 2], rank })
-    }
+        if !is_amount(rank) { fail InvalidFile {} }
 
-    let links: Vec<Link> = Vec.with_capacity(link_count)
-    for i in 0..link_count {
-        let at = links_at + i * 3
+        stations.push(Station { place, flags: words[at + 2], rank })
+    }
+    stations
+}
+
+priv fn read_links(words: [u32], floats: [f32], layout: FileLayout) -> Vec<Link> fails { InvalidFile } {
+    let links: Vec<Link> = Vec.with_capacity(layout.links.count)
+
+    for i in 0..layout.links.count {
+        let at = word_of(layout.links, i)
         let station = words[at]
         let node = words[at + 1]
         let length = floats[at + 2]
-        if station.to_u64() >= station_count || node >= node_count || !is_amount(length) { return .None }
+        if station.to_u64() >= layout.stations.count { fail InvalidFile {} }
+        if node >= layout.node_count || !is_amount(length) { fail InvalidFile {} }
+
         links.push(Link { station, node, length })
     }
+    links
+}
 
-    let towns: Vec<Town> = Vec.with_capacity(town_count)
-    for i in 0..town_count {
-        let at = towns_at + i * 3
+priv fn read_towns(floats: [f32], layout: FileLayout) -> Vec<Town> fails { InvalidFile } {
+    let towns: Vec<Town> = Vec.with_capacity(layout.towns.count)
+
+    for i in 0..layout.towns.count {
+        let at = word_of(layout.towns, i)
+        let place = read_place(floats, at)?
         let population = floats[at + 2]
-        let .Some(place) = point_at(floats, at) else { return .None }
-        if !is_amount(population) { return .None }
-        towns.push(Town { at: place, population })
-    }
+        if !is_amount(population) { fail InvalidFile {} }
 
-    let borders: Vec<Border> = Vec.with_capacity(border_count)
-    for i in 0..border_count {
-        let at = borders_at + i * 3
-        let .Some(kind) = border_kind(words[at]) else { return .None }
-        let .Some(line) = line_of(points.view_of()[point_count..points.len()], words[at + 1], words[at + 2]) else { return .None }
-        // The border's points come after the edges' points.
-        borders.push(Border { kind, line: Line { start: line.start + point_count, end: line.end + point_count, ..line } })
+        towns.push(Town { place, population })
     }
-
-    let label_order = label_order(towns, stations)
-    let graph = Graph.from_tracks(node_count.to_u64(), station_count, points, edges, links)
-    .Some(Map { node_count, points, edges, stations, links, towns, borders, label_widths: label_widths.to_vec(), label_order, graph })
+    towns
 }
 
-fn is_amount(x: f32) -> bool { std.f32.is_finite(x) && x >= 0.0 }
+priv fn read_borders(
+    words: [u32],
+    layout: FileLayout,
+    points: [engine.geometry.Point],
+) -> Vec<Border> fails { InvalidFile } {
+    let borders: Vec<Border> = Vec.with_capacity(layout.borders.count)
 
-fn point_at(floats: [f32], at: u64) -> Option<Point> {
-    let lon = floats[at].to_f64()
-    let lat = floats[at + 1].to_f64()
-    // False for NaN too.
-    if std.f64.abs(lon) <= 180.0 && std.f64.abs(lat) <= MAX_LATITUDE {
-        .Some(Point.from_degrees(lon, lat))
-    } else {
-        .None
-    }
-}
+    for i in 0..layout.borders.count {
+        let at = word_of(layout.borders, i)
+        let kind = read_border_kind(words[at])?
+        let line = line_of(points, layout.points.count, layout.border_points.count, words[at + 1], words[at + 2])?
 
-fn border_kind(word: u32) -> Option<BorderKind> {
-    match word {
-        0 => .Some(.Country),
-        1 => .Some(.Province),
-        2 => .Some(.BrusselsRegion),
-        _ => .None,
+        borders.push(Border { kind, line })
     }
-}
-
-/// `.None` when the range has fewer than two points or leaves `points`.
-fn line_of(points: [Point], first: u32, count: u32) -> Option<Line> {
-    let start = first.to_u64()
-    let end = start + count.to_u64()
-    if count < 2 || end > points.len() { return .None }
-    let min = points[start]
-    let max = min
-    for p in points[start..end] {
-        min = Point { x: std.f64.min(min.x, p.x), y: std.f64.min(min.y, p.y) }
-        max = Point { x: std.f64.max(max.x, p.x), y: std.f64.max(max.y, p.y) }
-    }
-    .Some(Line { start, end, min, max })
+    borders
 }

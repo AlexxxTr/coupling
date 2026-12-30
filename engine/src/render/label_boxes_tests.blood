@@ -1,0 +1,76 @@
+namespace engine.render
+
+// The helpers and the sizes in pixels are in labels_tests.blood.
+
+test "two overlapping labels: only the higher population is drawn" {
+    let file = file_with_towns((4.0, 50.01, 200000.0), (4.01, 50.01, 100000.0))
+    assert names(file, 4.1, 50.0, 9.0)? == [0u32]
+
+    set_town(mut file, 1, (4.01, 50.01, 300000.0))
+    assert names(file, 4.1, 50.0, 9.0)? == [1u32]
+}
+
+test "with equal populations the first town is drawn" {
+    let file = file_with_towns((4.0, 50.01, 70000.0), (4.01, 50.01, 70000.0))
+    assert names(file, 4.1, 50.0, 9.0)? == [0u32]
+}
+
+test "a town name goes before the name of a busier station" {
+    // Both towns are 22 px above a station, so A and B have no room for their names.
+    let file = engine.testing.tiny_file()
+    assert names(file, 4.1, 50.0, 11.0)? == [0u32, 1, 4]
+}
+
+test "a label's box is its own width by 14 px" {
+    let widths = engine.testing.tiny_label_widths()
+    widths[1] = 60.0
+
+    // The place of town 1, and whether its name fits beside that of town 0 at 4.0, 50.1.
+    // Beside it: 49.5 and 50.5 px apart. Above it: 13.8 and 14.3 px.
+    let cases = [(4.034f32, 50.1f32, false), (4.0347, 50.1, true), (4.0, 50.1061, false), (4.0, 50.1063, true)]
+    for (longitude, latitude, fits) in cases {
+        let file = file_with_towns((4.0, 50.1, 200000.0), (longitude, latitude, 500.0))
+        let opened = engine.Engine.from_file(file, engine.testing.floats_of(file), widths)?
+
+        let towns = engine.testing.with_style(engine.testing.drawn(opened, 4.1, 50.0, 11.0), engine.testing.TOWN_LABEL)
+        let expected: u64 = if fits { 2 } else { 1 }
+        assert towns.len() == expected
+    }
+}
+
+test "a name just out of view still keeps its place" {
+    // Otherwise town 1 would appear, and vanish again when town 0 comes back into view.
+    let file = file_with_towns((4.0, 50.1, 200000.0), (4.02, 50.1, 500.0))
+
+    // Town 0 is at -24 px and town 1 at 5 px.
+    let list = names(file, 4.0 + 424.0 / 1456.36, 50.1, 11.0)?
+    assert !list.contains(0) && !list.contains(1)
+}
+
+test "a town that gives way to a stop is not replaced by a smaller neighbour" {
+    // Upwards from A: its own name, that of town 0 half over it, and that of town 1 half over town 0's.
+    let file = file_with_towns((4.0, 50.0353, 200000.0), (4.0, 50.053, 60000.0))
+    assert names(file, 4.1, 50.0, 9.0)? == [0u32]
+    assert names_with_stop(file, 4.1, 50.0, 9.0)? == [2u32]
+
+    // Also when town 1 is 10 px above the name that is missing, but not at 15 px.
+    set_town(mut file, 1, (4.0, 50.0777, 60000.0))
+    assert names(file, 4.1, 50.0, 9.0)? == [0u32, 1]
+    assert names_with_stop(file, 4.1, 50.0, 9.0)? == [2u32]
+
+    set_town(mut file, 1, (4.0, 50.0865, 60000.0))
+    assert names_with_stop(file, 4.1, 50.0, 9.0)? == [2u32, 1]
+
+    set_town(mut file, 1, (4.0, 50.053, 60000.0))
+    // On its own, town 1 does have room beside the stop.
+    set_town(mut file, 0, (4.4, 50.0353, 200000.0))
+    assert names_with_stop(file, 4.1, 50.0, 9.0)? == [2u32, 0, 1]
+}
+
+test "a town that gives way to a stop leaves its room to stations" {
+    // The same with station B instead of town 1.
+    let file = file_with_towns((4.0, 50.0089, 200000.0), (4.0, 51.0, 500.0))
+    engine.testing.set_float(mut file, engine.testing.station_at(1), 4.0)
+    engine.testing.set_float(mut file, engine.testing.station_at(1) + engine.testing.LATITUDE, 50.0076)
+    assert names_with_stop(file, 4.1, 50.0, 11.0)? == [2u32, 3, 4]
+}

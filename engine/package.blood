@@ -1,5 +1,5 @@
 Package {
-    name: "eng"
+    name: "engine"
     version: "0.1.0"
     src: "src"
     batches: [

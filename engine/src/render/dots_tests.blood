@@ -1,0 +1,92 @@
+namespace engine.render
+
+priv fn is_near(a: f32, b: f32) -> bool { std.f32.abs(a - b) <= 0.02 }
+
+priv fn tiny_dots_at(
+    longitude: f64,
+    latitude: f64,
+    zoom: f64,
+) -> Vec<engine.testing.Command> fails { engine.map.InvalidFile } {
+    let commands = engine.testing.drawn(engine.testing.tiny_engine()?, longitude, latitude, zoom)
+    engine.testing.with_style(commands, engine.testing.STATION_DOT)
+}
+
+test "off-map stations have no dot" {
+    // All four stations are in view.
+    let dots = tiny_dots_at(4.15, 50.0, 11.0)?
+    assert dots.len() == 3
+
+    // D would be 0.15 degree right of the centre: 218 px.
+    for dot in dots {
+        assert dot.rest[0] < 500.0
+    }
+}
+
+test "places land on the right pixel, also at the closest zoom" {
+    // 256 * 2^14 px for 360 degrees: 0.02 degree is 233.017 px.
+    let dots = tiny_dots_at(4.12, 50.0001, 14.0)?
+    assert dots.len() == 1
+    assert is_near(dots[0].rest[0], 400.0 - 233.017)
+    assert is_near(dots[0].rest[1], 300.0)
+}
+
+test "quiet stations only appear when zoomed in" {
+    // A (300) and B (200) are busy enough at this zoom, C (100) is not.
+    assert tiny_dots_at(4.1, 50.0, 7.0)?.len() == 2
+}
+
+test "a journey with two legs draws one change ring" {
+    // A to B, then B to C.
+    let commands = engine.testing.tiny_view([1u32, 11, 2, 0, 2, 0, 1, 0, 2, 1, 2])?
+    let rings = engine.testing.with_style(commands, engine.testing.CHANGE_RING)
+    assert rings.len() == 1 && rings[0].kind == engine.testing.CIRCLE
+    assert std.f32.abs(rings[0].rest[0] - engine.testing.B_X) < 0.1
+
+    // The line goes on through the change.
+    assert engine.testing.with_style(commands, 11).len() == 1
+
+    let stops = engine.testing.with_style(commands, engine.testing.ROUTE_STOP)
+    assert stops.len() == 3
+    for stop in stops {
+        assert stop.rest[2] < rings[0].rest[2]
+    }
+}
+
+test "legs that do not meet have a ring at both ends" {
+    // To B, then on from C.
+    let commands = engine.testing.tiny_view([1u32, 11, 2, 0, 2, 0, 1, 0, 2, 2, 3])?
+    assert engine.testing.with_style(commands, engine.testing.CHANGE_RING).len() == 2
+}
+
+test "every stop has one dot and one name, also with several layers" {
+    let highlight = engine.testing.layers_of([(11, [0u32, 1, 2]), (12, [2u32, 1, 3])])
+    let commands = engine.testing.tiny_view(highlight)?
+    assert engine.testing.with_style(commands, engine.testing.STATION_DOT).len() == 0
+    assert engine.testing.with_style(commands, engine.testing.ROUTE_STOP).len() == 4
+
+    // Ends first: A and C, then D. Then B. The towns are in the way of A and B, and give way.
+    assert engine.testing.labels_of(commands) == [2u32, 4, 5, 3]
+}
+
+test "route stops show and are named at every zoom" {
+    // At zoom 7 C is too quiet for a dot, and D never has one.
+    let opened = engine.testing.routed(engine.testing.tiny_file(), engine.testing.one_leg(10, [2u32, 3]))?
+    let commands = engine.testing.drawn(opened, 4.3, 50.0, 7.0)
+    assert engine.testing.with_style(commands, engine.testing.ROUTE_STOP).len() == 2
+
+    // The name of D would cover that of C.
+    assert engine.testing.labels_of(commands).view_of()[0..1] == [4u32]
+}
+
+test "legs of one stop or none, and a stop named twice" {
+    let one_stop = engine.testing.tiny_view(engine.testing.one_leg(10, [1u32]))?
+    assert engine.testing.with_style(one_stop, engine.testing.ROUTE_STOP).len() == 1
+    assert engine.testing.with_style(one_stop, 10).len() == 0
+
+    // An empty leg between two others is not a change.
+    let empty_leg = engine.testing.tiny_view([1u32, 10, 3, 0, 2, 0, 1, 0, 0, 0, 2, 1, 2])?
+    assert engine.testing.with_style(empty_leg, engine.testing.CHANGE_RING).len() == 1
+
+    let twice = engine.testing.tiny_view(engine.testing.one_leg(10, [3u32, 3]))?
+    assert engine.testing.with_style(twice, 10).len() == 0
+}

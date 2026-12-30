@@ -1,0 +1,65 @@
+namespace engine.highlight
+
+// Reads the highlight words. Their format is in the plan's "Shared contracts".
+
+/// The line styles for routes: a single train, and six journeys.
+priv const FIRST_ROUTE_STYLE: u32 = 10
+priv const LAST_ROUTE_STYLE: u32 = 16
+
+/// The words make no sense.
+@derive(Copy)
+pub struct MalformedWords {}
+
+priv struct RequestedLayer { style: u32, legs: Vec<RequestedLeg> }
+priv struct RequestedLeg { allow_restricted: bool, stops: Vec<u32> }
+
+/// A count is never used to reserve memory: every item takes a word, so a count that is too large
+/// runs out of words. No words at all means no layers.
+priv fn read_request(words: [u32], station_count: u64) -> Vec<RequestedLayer> fails { MalformedWords } {
+    let layers: Vec<RequestedLayer> = []
+    if words.len() == 0 { return layers }
+
+    let next: u64 = 0
+    let layer_count = take_word(words, mut next)?
+    for _ in 0..layer_count {
+        layers.push(read_layer(words, mut next, station_count)?)
+    }
+
+    if next != words.len() { fail MalformedWords {} }
+    layers
+}
+
+priv fn read_layer(words: [u32], mut next: u64, station_count: u64) -> RequestedLayer fails { MalformedWords } {
+    let style = take_word(words, mut next)?
+    if style < FIRST_ROUTE_STYLE || style > LAST_ROUTE_STYLE { fail MalformedWords {} }
+
+    let legs: Vec<RequestedLeg> = []
+    let leg_count = take_word(words, mut next)?
+    for _ in 0..leg_count {
+        legs.push(read_leg(words, mut next, station_count)?)
+    }
+    RequestedLayer { style, legs }
+}
+
+priv fn read_leg(words: [u32], mut next: u64, station_count: u64) -> RequestedLeg fails { MalformedWords } {
+    let allow_restricted = take_word(words, mut next)?
+    if allow_restricted > 1 { fail MalformedWords {} }
+
+    let stops: Vec<u32> = []
+    let stop_count = take_word(words, mut next)?
+    for _ in 0..stop_count {
+        let station = take_word(words, mut next)?
+        if station.to_u64() >= station_count { fail MalformedWords {} }
+
+        stops.push(station)
+    }
+    RequestedLeg { allow_restricted: allow_restricted == 1, stops }
+}
+
+priv fn take_word(words: [u32], mut next: u64) -> u32 fails { MalformedWords } {
+    if next >= words.len() { fail MalformedWords {} }
+
+    let word = words[next]
+    next += 1
+    word
+}

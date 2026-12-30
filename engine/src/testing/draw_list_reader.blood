@@ -1,0 +1,69 @@
+namespace engine.testing
+
+// Reads what the engine draws. Command words and style numbers are in the plan's "Shared contracts".
+
+pub const LINE: u32 = 1
+pub const CIRCLE: u32 = 2
+pub const LABEL: u32 = 3
+pub const DASHED_LINE: u32 = 4
+
+pub const RAIL: u32 = 2
+pub const HIGH_SPEED_RAIL: u32 = 3
+pub const STATION_DOT: u32 = 4
+pub const TOWN_LABEL: u32 = 5
+pub const STATION_LABEL: u32 = 6
+pub const CHANGE_RING: u32 = 7
+pub const ROUTE_STOP: u32 = 8
+
+/// One draw command. `rest` is what follows the style: coordinates, without the count for lines.
+pub struct Command { pub kind: u32, pub style: u32, pub rest: Vec<f32> }
+
+/// Traps when a command is unknown or runs past the end.
+pub fn read_draw_list(words: [f32]) -> Vec<Command> {
+    let found: Vec<Command> = []
+    let at: u64 = 0
+
+    while at < words.len() {
+        let kind = words[at].to_u32()
+        let style = words[at + 1].to_u32()
+        assert kind >= 1 && kind <= 4
+
+        let from = at + 2
+        let size: u64 = 3
+        if kind == LINE || kind == DASHED_LINE {
+            size = words[from].to_u64() * 2
+            from += 1
+        }
+
+        found.push(Command { kind, style, rest: words[from..from + size].to_vec() })
+        at = from + size
+    }
+    found
+}
+
+/// Draws the map centred on a place, in an 800 x 600 view.
+pub fn drawn(opened: engine.Engine, longitude: f64, latitude: f64, zoom: f64) -> Vec<Command> {
+    let centre = engine.geometry.Point.from_degrees(longitude, latitude)
+    let found = engine.geometry.View.from_centre(centre.x, centre.y, zoom, 800.0, 600.0)
+    let .Some(view) = found else { assert false; return [] }
+
+    let out: Vec<f32> = Vec.filled(1000, 0.0f32)
+    let size = try { engine.render.draw_frame(opened.map, opened.highlight, view, mut out)? } catch {
+        engine.render.BufferFull { .. } => std.u32.MAX,
+    }
+    assert size <= 1000
+    read_draw_list(out.view_of()[0..size.to_u64()])
+}
+
+pub fn styles_of(commands: [Command]) -> Vec<u32> {
+    [command.style for command in commands]
+}
+
+pub fn with_style(commands: [Command], style: u32) -> Vec<Command> {
+    [command.clone() for command in commands if command.style == style]
+}
+
+/// The indexes of the labels, in the order of the draw list.
+pub fn labels_of(commands: [Command]) -> Vec<u32> {
+    [command.rest[0].to_u32() for command in commands if command.kind == LABEL]
+}

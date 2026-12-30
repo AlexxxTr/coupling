@@ -1,0 +1,99 @@
+namespace engine
+
+// The handles, and what each function returns when something is wrong. @export functions can only
+// be called in a test itself, not in a helper.
+
+/// The centre of the tiny map.
+priv const CENTRE_X: f64 = 0.5114
+priv const CENTRE_Y: f64 = 0.3392
+
+/// The tiny map behind a handle, like `eng_init` makes it.
+priv fn tiny_handle() -> u64 fails { engine.map.InvalidFile } {
+    match std.hot.try_box_new(engine.testing.tiny_engine()?) {
+        .Ok(handle) => handle,
+        .Err(_) => 0,
+    }
+}
+
+test "a valid file gives a handle, an invalid one gives 0" {
+    let words = engine.testing.tiny_file()
+    let floats = engine.testing.floats_of(words)
+    let widths = engine.testing.tiny_label_widths()
+    let handle = eng_init(words, floats, widths)
+    assert handle != 0
+    eng_free(handle)
+
+    for size in 0..words.len() {
+        assert eng_init(words.view_of()[0..size], floats.view_of()[0..size], widths) == 0
+    }
+    assert eng_init(words, floats.view_of()[0..words.len() - 1], widths) == 0
+    assert eng_init(words, floats, widths.view_of()[0..widths.len() - 1]) == 0
+}
+
+test "no single damaged word traps, in init or in a frame" {
+    let out: Vec<f32> = Vec.filled(1000, 0.0f32)
+
+    for at in 0..engine.testing.TINY_WORDS {
+        for value in [0u32, 1, 6, 0x7FFFFFFF, 0x80000000, std.u32.MAX] {
+            let words = engine.testing.tiny_file_with(at, value)
+            let handle = eng_init(words, engine.testing.floats_of(words), engine.testing.tiny_label_widths())
+            let written = eng_frame(handle, CENTRE_X, CENTRE_Y, 11.0, 800.0, 600.0, mut out)
+            assert (handle == 0) == (written == 0)
+            eng_free(handle)
+        }
+    }
+}
+
+test "a too-small buffer returns 0xFFFFFFFF and the engine keeps working" {
+    let handle = tiny_handle()?
+    let out: Vec<f32> = Vec.filled(1000, 0.0f32)
+    let written = eng_frame(handle, CENTRE_X, CENTRE_Y, 11.0, 800.0, 600.0, mut out)
+    assert written > 0 && written < 1000
+
+    for size in 0..written.to_u64() {
+        let small: Vec<f32> = Vec.filled(size, 0.0f32)
+        assert eng_frame(handle, CENTRE_X, CENTRE_Y, 11.0, 800.0, 600.0, mut small) == std.u32.MAX
+    }
+
+    let exact: Vec<f32> = Vec.filled(written.to_u64(), 0.0f32)
+    assert eng_frame(handle, CENTRE_X, CENTRE_Y, 11.0, 800.0, 600.0, mut exact) == written
+    assert exact.view_of() == out.view_of()[0..written.to_u64()]
+    eng_free(handle)
+}
+
+test "a dead handle draws nothing" {
+    let handle = tiny_handle()?
+    eng_free(handle)
+    eng_free(handle)
+
+    let out: Vec<f32> = Vec.filled(1000, 0.0f32)
+    for dead in [0u64, handle, 12345, std.u64.MAX] {
+        assert eng_frame(dead, 0.5, 0.3, 11.0, 800.0, 600.0, mut out) == 0
+    }
+}
+
+test "a view without a size or with odd numbers does not trap" {
+    let handle = tiny_handle()?
+    let out: Vec<f32> = Vec.filled(1000, 0.0f32)
+
+    // cx, cy, zoom, w and h.
+    let good = [CENTRE_X, CENTRE_Y, 11.0, 800.0, 600.0]
+    for at in 0u64..5 {
+        for bad in [std.f64.NAN, std.f64.INFINITY, -std.f64.INFINITY] {
+            let view = good
+            view[at] = bad
+            assert eng_frame(handle, view[0], view[1], view[2], view[3], view[4], mut out) == 0
+        }
+
+        for odd in [0.0f64, -1.0, 40.0, 1.0e9, -1.0e9, 1.0e300, -1.0e300] {
+            let view = good
+            view[at] = odd
+            let written = eng_frame(handle, view[0], view[1], view[2], view[3], view[4], mut out)
+            let has_no_size = at >= 3 && odd <= 0.0
+            if has_no_size { assert written == 0 }
+        }
+    }
+
+    assert eng_frame(handle, good[0], good[1], good[2], good[3], good[4], mut out) > 0
+    eng_free(handle)
+}

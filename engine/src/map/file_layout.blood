@@ -1,0 +1,56 @@
+namespace engine.map
+
+// Where everything is in `map.bin`, counted in words. The format is in the plan's "Shared contracts".
+
+priv const MAGIC: u32 = 0x434D4150
+priv const VERSION: u32 = 1
+
+priv const HEADER_WORDS: u64 = 10
+priv const EDGE_WORDS: u64 = 6
+priv const POINT_WORDS: u64 = 2
+priv const STATION_WORDS: u64 = 4
+priv const LINK_WORDS: u64 = 3
+priv const TOWN_WORDS: u64 = 3
+priv const BORDER_WORDS: u64 = 3
+
+/// Equally large items that follow each other, from the word `start` on.
+@derive(Copy)
+priv struct Section { start: u64, count: u64, item_words: u64 }
+
+/// The first word of an item.
+priv fn word_of(section: Section, item: u64) -> u64 { section.start + item * section.item_words }
+
+priv fn end_of(section: Section) -> u64 { word_of(section, section.count) }
+
+priv struct FileLayout {
+    node_count: u32
+    edges: Section
+    points: Section
+    stations: Section
+    links: Section
+    towns: Section
+    borders: Section
+    border_points: Section
+}
+
+/// Reads the header. Fails unless the sections fill the file exactly.
+priv fn read_layout(words: [u32]) -> FileLayout fails { InvalidFile } {
+    if words.len() < HEADER_WORDS { fail InvalidFile {} }
+    if words[0] != MAGIC || words[1] != VERSION { fail InvalidFile {} }
+
+    // Counts are below 2^32, so none of these u64 sums can overflow.
+    let edges = Section { start: HEADER_WORDS, count: words[3].to_u64(), item_words: EDGE_WORDS }
+    let points = Section { start: end_of(edges), count: words[4].to_u64(), item_words: POINT_WORDS }
+    let stations = Section { start: end_of(points), count: words[5].to_u64(), item_words: STATION_WORDS }
+    let links = Section { start: end_of(stations), count: words[6].to_u64(), item_words: LINK_WORDS }
+    let towns = Section { start: end_of(links), count: words[7].to_u64(), item_words: TOWN_WORDS }
+    let borders = Section { start: end_of(towns), count: words[8].to_u64(), item_words: BORDER_WORDS }
+    let border_points = Section { start: end_of(borders), count: words[9].to_u64(), item_words: POINT_WORDS }
+    if words.len() != end_of(border_points) { fail InvalidFile {} }
+
+    // Every node is the end of an edge. This also keeps memory per node within the size of the file.
+    let node_count = words[2]
+    if node_count.to_u64() > edges.count * 2 { fail InvalidFile {} }
+
+    FileLayout { node_count, edges, points, stations, links, towns, borders, border_points }
+}

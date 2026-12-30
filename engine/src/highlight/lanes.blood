@@ -1,0 +1,42 @@
+namespace engine.highlight
+
+// Routes over the same track are drawn side by side, each in its own lane.
+
+/// Between two routes on the same track, in pixels.
+priv const LANE_WIDTH: f64 = 4.0
+
+/// The layers side by side on one edge or gap. `forward` is the direction in which the first of
+/// them travels.
+@derive(Copy)
+pub struct Lanes { priv count: u32, priv forward: bool, priv last_layer: u64 }
+
+/// One layer's place in `Highlight.lanes[index]`, and its own direction there.
+@derive(Copy)
+pub struct Lane { pub forward: bool, priv index: u64, priv rank: u32 }
+
+priv const NO_LANES: Lanes = Lanes { count: 0, forward: true, last_layer: 0 }
+
+/// Gives a layer the next free lane, or `.None` when it already has one there.
+priv fn take_lane(mut highlight: Highlight, index: u64, layer: u64, forward: bool) -> Option<Lane> {
+    let lanes = highlight.lanes[index]
+    let is_first = lanes.count == 0
+    if !is_first && lanes.last_layer == layer { return .None }
+
+    highlight.lanes[index] = Lanes {
+        count: lanes.count + 1
+        forward: if is_first { forward } else { lanes.forward }
+        last_layer: layer
+    }
+    .Some(Lane { forward, index, rank: lanes.count })
+}
+
+/// How far to the right of its travel direction a line lies, in pixels. Layers are placed as seen
+/// by the first one, so two trains in opposite directions don't swap sides. Three or more can: where
+/// the first one leaves, the next one becomes the first, and it may travel the other way.
+pub fn Highlight.lane_offset(highlight: Highlight, lane: Lane) -> f64 {
+    let lanes = highlight.lanes[lane.index]
+    let middle = (lanes.count.to_f64() - 1.0) / 2.0
+    let offset = (lane.rank.to_f64() - middle) * LANE_WIDTH
+
+    if lane.forward == lanes.forward { offset } else { -offset }
+}

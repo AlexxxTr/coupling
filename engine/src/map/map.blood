@@ -1,0 +1,57 @@
+namespace engine.map
+
+// The map in memory. The fields are explained in the plan's "Shared contracts".
+
+pub struct Map {
+    pub node_count: u32
+    /// Of the edges, then of the borders.
+    pub points: Vec<engine.geometry.Point>
+    pub edges: Vec<Edge>
+    pub stations: Vec<Station>
+    pub links: Vec<Link>
+    pub towns: Vec<Town>
+    pub borders: Vec<Border>
+    /// In pixels. Of the towns, then of the stations.
+    pub label_widths: Vec<f32>
+    /// Label indexes, the most important first.
+    pub label_order: Vec<u32>
+}
+
+/// A run of `Map.points`, `start` up to but not including `end`.
+@derive(Copy)
+pub struct Line { pub start: u64, pub end: u64, pub bounds: engine.geometry.Bounds }
+
+/// A piece of track between two nodes.
+@derive(Copy)
+pub struct Edge { pub from: u32, pub to: u32, pub flags: u32, pub length: f32, pub line: Line }
+
+@derive(Copy)
+pub struct Station { pub place: engine.geometry.Point, pub flags: u32, pub rank: f32 }
+
+@derive(Copy)
+pub struct Link { pub station: u32, pub node: u32, pub length: f32 }
+
+@derive(Copy)
+pub struct Town { pub place: engine.geometry.Point, pub population: f32 }
+
+@derive(Copy)
+pub struct Border { pub kind: BorderKind, pub line: Line }
+
+@derive(Copy)
+pub enum BorderKind { Country, Province, BrusselsRegion }
+
+priv const EDGE_IS_HIGH_SPEED: u32 = 1
+priv const EDGE_IS_RESTRICTED: u32 = 2
+priv const EDGE_IS_ROUTING_ONLY: u32 = 4
+priv const STATION_IS_ON_MAP: u32 = 1
+
+pub fn Edge.is_high_speed(edge: Edge) -> bool { edge.flags & EDGE_IS_HIGH_SPEED != 0 }
+
+/// Whether only high-speed trains may use it.
+pub fn Edge.is_restricted(edge: Edge) -> bool { edge.flags & EDGE_IS_RESTRICTED != 0 }
+
+/// Whether it is there to find routes over, and not drawn as part of the map.
+pub fn Edge.is_routing_only(edge: Edge) -> bool { edge.flags & EDGE_IS_ROUTING_ONLY != 0 }
+
+/// Stations off the map have no links to the tracks, and only show as part of a route.
+pub fn Station.is_on_map(station: Station) -> bool { station.flags & STATION_IS_ON_MAP != 0 }

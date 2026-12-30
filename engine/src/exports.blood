@@ -1,32 +1,96 @@
-namespace eng
+namespace engine
 
-// What JavaScript can call. The rules for each function are in the plan's "Shared contracts".
+// What JavaScript can call. The contract of each function is in the plan's "Shared contracts".
+// A dead handle never traps: the answer is then 0, or -1 for a click.
 
+/// Returned by `eng_frame` when `out` can't hold the frame.
+priv const TOO_SMALL: u32 = 0xFFFFFFFF
+
+/// Returned by `eng_set_highlight` for words that make no sense.
+priv const MALFORMED: u32 = 0xFFFFFFFF
+
+/// Keeps the map in memory and returns its handle, or 0 when the file is not valid.
 @export("eng_init")
 pub fn eng_init(words: [u32], floats: [f32], label_widths: [f32]) -> u64 {
-    open_map(words, floats, label_widths)
+    let opened = try { Engine.from_file(words, floats, label_widths)? } catch {
+        engine.map.InvalidFile { .. } => return 0,
+    }
+
+    match std.hot.try_box_new(move opened) {
+        .Ok(handle) => handle,
+        .Err(_) => 0,
+    }
 }
 
 @export("eng_free")
-pub fn eng_free(hd: u64) { close_map(hd) }
+pub fn eng_free(handle: u64) {
+    let _ = std.hot.try_box_drop<Engine>(handle)
+}
 
+/// Writes the draw list and returns the number of words. 0 for a view without a size.
 @export("eng_frame")
-pub fn eng_frame(hd: u64, cx: f64, cy: f64, zoom: f64, w: f64, h: f64, mut out: [f32]) -> u32 {
-    draw_frame(hd, cx, cy, zoom, w, h, mut out)
+pub fn eng_frame(handle: u64, cx: f64, cy: f64, zoom: f64, w: f64, h: f64, mut out: [f32]) -> u32 {
+    let .Some(view) = engine.geometry.View.from_centre(cx, cy, zoom, w, h) else { return 0 }
+    let .Some(opened) = std.hot.try_box_take<Engine>(handle) else { return 0 }
+
+    let written = try { engine.render.draw_frame(opened.map, opened.highlight, view, mut out)? } catch {
+        engine.render.BufferFull { .. } => TOO_SMALL,
+    }
+
+    std.hot.box_put(handle, move opened)
+    written
 }
 
+/// The station whose dot is near pixel `x`, `y`, or -1.
 @export("eng_hit_test")
-pub fn eng_hit_test(hd: u64, cx: f64, cy: f64, zoom: f64, w: f64, h: f64, x: f64, y: f64) -> i32 {
-    station_near(hd, cx, cy, zoom, w, h, x, y)
+pub fn eng_hit_test(handle: u64, cx: f64, cy: f64, zoom: f64, w: f64, h: f64, x: f64, y: f64) -> i32 {
+    let .Some(view) = engine.geometry.View.from_centre(cx, cy, zoom, w, h) else { return -1 }
+
+    let found = std.hot.try_with_box(handle) { (opened: Engine) -> Option<u64> =>
+        engine.interaction.find_station(opened.map, opened.highlight, view, x, y)
+    } ?? .None
+    if found is .Some(station) { station.to_i32() } else { -1 }
 }
 
+/// Writes cx, cy and zoom, and returns 1. Returns 0 and writes nothing when there is no view that
+/// fits, or `out` has fewer than 3 places.
 @export("eng_fit")
-pub fn eng_fit(hd: u64, stations: [u32], w: f64, h: f64, padding: f64, mut out: [f64]) -> u32 {
-    fit_stations(hd, stations, w, h, padding, mut out)
+pub fn eng_fit(handle: u64, stations: [u32], w: f64, h: f64, padding: f64, mut out: [f64]) -> u32 {
+    if out.len() < 3 { return 0 }
+
+    let fitted = std.hot.try_with_box(handle) { (opened: Engine) -> Option<engine.interaction.Camera> =>
+        engine.interaction.fit_stations(opened.map, stations, w, h, padding)
+    } ?? .None
+    let .Some(camera) = fitted else { return 0 }
+
+    out[0] = camera.cx
+    out[1] = camera.cy
+    out[2] = camera.zoom
+    1
 }
 
+/// Replaces the routes, without emphasis. Returns the number of stop pairs without a path along
+/// the tracks. Malformed words clear the routes.
 @export("eng_set_highlight")
-pub fn eng_set_highlight(hd: u64, words: [u32]) -> u32 { set_highlight(hd, words) }
+pub fn eng_set_highlight(handle: u64, words: [u32]) -> u32 {
+    let .Some(opened) = std.hot.try_box_take<Engine>(handle) else { return 0 }
 
+    let result = try { opened.show_routes(words)? } catch {
+        engine.highlight.MalformedWords { .. } => MALFORMED,
+    }
+
+    std.hot.box_put(handle, move opened)
+    result
+}
+
+/// Draws one layer on top and fades the others, or none for -1. Returns 0, and changes nothing,
+/// for an unknown layer.
 @export("eng_set_emphasis")
-pub fn eng_set_emphasis(hd: u64, layer: i32) -> u32 { set_emphasis(hd, layer) }
+pub fn eng_set_emphasis(handle: u64, layer: i32) -> u32 {
+    let .Some(opened) = std.hot.try_box_take<Engine>(handle) else { return 0 }
+
+    let is_known = opened.highlight.set_emphasis(layer)
+
+    std.hot.box_put(handle, move opened)
+    if is_known { 1 } else { 0 }
+}

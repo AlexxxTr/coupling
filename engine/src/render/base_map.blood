@@ -1,0 +1,70 @@
+namespace engine.render
+
+/// The country's border goes over those of the provinces and Brussels.
+priv fn draw_borders(
+    map: engine.map.Map,
+    view: engine.geometry.View,
+    mut out: [f32],
+    mut written: u64,
+) fails { BufferFull } {
+    for border in map.borders {
+        if border.kind is .Country { continue }
+        draw_line(map, view, border.line, PROVINCE_BORDER, mut out, mut written)?
+    }
+
+    for border in map.borders {
+        if !(border.kind is .Country) { continue }
+        draw_line(map, view, border.line, COUNTRY_BORDER, mut out, mut written)?
+    }
+}
+
+/// High-speed lines go over the others.
+priv fn draw_tracks(
+    map: engine.map.Map,
+    view: engine.geometry.View,
+    mut out: [f32],
+    mut written: u64,
+) fails { BufferFull } {
+    for edge in map.edges {
+        if edge.is_routing_only() || edge.is_high_speed() { continue }
+        draw_line(map, view, edge.line, RAIL, mut out, mut written)?
+    }
+
+    for edge in map.edges {
+        if edge.is_routing_only() || !edge.is_high_speed() { continue }
+        draw_line(map, view, edge.line, HIGH_SPEED_RAIL, mut out, mut written)?
+    }
+}
+
+/// Draws the whole line when any of it can be on screen. Points within 1 px of the last one drawn
+/// are skipped, but the first and last always stay, so short edges don't leave gaps.
+priv fn draw_line(
+    map: engine.map.Map,
+    view: engine.geometry.View,
+    line: engine.map.Line,
+    style: f32,
+    mut out: [f32],
+    mut written: u64,
+) fails { BufferFull } {
+    if !view.is_near(line.bounds, LINE_MARGIN) { return }
+
+    let count_at = start_line(LINE, style, mut out, mut written)?
+    let last_x: f64 = 0.0
+    let last_y: f64 = 0.0
+
+    for i in line.start..line.end {
+        let x = view.x(map.points[i])
+        let y = view.y(map.points[i])
+        let across = x - last_x
+        let down = y - last_y
+
+        let is_end = i == line.start || i + 1 == line.end
+        if !is_end && across * across + down * down < 1.0 { continue }
+
+        put_point(x, y, mut out, mut written)?
+        last_x = x
+        last_y = y
+    }
+
+    finish_line(count_at, mut out, written)
+}

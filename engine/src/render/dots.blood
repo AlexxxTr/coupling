@@ -1,0 +1,68 @@
+namespace engine.render
+
+/// How much larger than a station's dot these are, in pixels.
+priv const STOP_GROWTH: f64 = 1.0
+priv const RING_GROWTH: f64 = 4.0
+
+/// The dots of the stations that no route stops at.
+priv fn draw_stations(
+    map: engine.map.Map,
+    highlight: engine.highlight.Highlight,
+    view: engine.geometry.View,
+    mut out: [f32],
+    mut written: u64,
+) fails { BufferFull } {
+    let radius = dot_radius(.None, view.zoom)
+
+    for i in 0..map.stations.len() {
+        let station = map.stations[i]
+        if highlight.roles[i] != .None || !station.is_shown(view.zoom) { continue }
+
+        draw_circle(view, station.place, STATION_DOT, radius, mut out, mut written)?
+    }
+}
+
+/// Rings go first, so that a dot stays visible inside its ring.
+priv fn draw_stops(
+    map: engine.map.Map,
+    highlight: engine.highlight.Highlight,
+    view: engine.geometry.View,
+    mut out: [f32],
+    mut written: u64,
+) fails { BufferFull } {
+    let ring_radius = dot_radius(.Change, view.zoom)
+    for stop in highlight.stops {
+        if highlight.roles[stop.to_u64()] != .Change { continue }
+        draw_circle(view, map.stations[stop.to_u64()].place, CHANGE_RING, ring_radius, mut out, mut written)?
+    }
+
+    let stop_radius = dot_radius(.Stop, view.zoom)
+    for stop in highlight.stops {
+        draw_circle(view, map.stations[stop.to_u64()].place, ROUTE_STOP, stop_radius, mut out, mut written)?
+    }
+}
+
+/// The size of what is drawn at a station, from its centre.
+priv fn dot_radius(role: engine.highlight.Role, zoom: f64) -> f64 {
+    // 2 px for the whole country, growing to 5 px at zoom 13.5.
+    let station_radius = std.f64.clamp(2.0 + (zoom - engine.map.COUNTRY_ZOOM) * 0.5, 1.5, 5.0)
+
+    match role {
+        .None => station_radius,
+        .Stop => station_radius + STOP_GROWTH,
+        .Change => station_radius + RING_GROWTH,
+    }
+}
+
+priv fn draw_circle(
+    view: engine.geometry.View,
+    place: engine.geometry.Point,
+    style: f32,
+    radius: f64,
+    mut out: [f32],
+    mut written: u64,
+) fails { BufferFull } {
+    if !view.is_near(engine.geometry.Bounds { min: place, max: place }, radius) { return }
+
+    put_circle(style, view.x(place), view.y(place), radius, mut out, mut written)?
+}

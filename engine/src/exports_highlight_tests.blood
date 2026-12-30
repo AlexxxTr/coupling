@@ -1,0 +1,84 @@
+namespace engine
+
+/// The styles of everything the map behind this handle draws, in paint order.
+priv fn styles_drawn(handle: u64) -> Vec<u32> {
+    std.hot.try_with_box(handle) { (opened: Engine) -> Vec<u32> =>
+        engine.testing.styles_of(engine.testing.view_of_all(opened))
+    } ?? []
+}
+
+/// Only those of the route lines.
+priv fn route_styles(handle: u64) -> Vec<u32> {
+    [style for style in styles_drawn(handle) if style >= 10]
+}
+
+test "eng_set_highlight returns the number of stop pairs without a path" {
+    let handle = tiny_handle()?
+
+    assert eng_set_highlight(handle, [1u32, 10, 1, 0, 2, 0, 2]) == 0
+    assert eng_set_highlight(handle, [1u32, 10, 1, 1, 2, 0, 2]) == 0
+    // D is off the map.
+    assert eng_set_highlight(handle, engine.testing.one_leg(10, [0u32, 3])) == 1
+    eng_free(handle)
+}
+
+test "emphasis on layer 1 draws it last and fades layer 0" {
+    let handle = tiny_handle()?
+    let three_layers = engine.testing.layers_of([(11, [0u32, 3]), (12, [0u32, 2]), (16, [1u32, 2])])
+    assert eng_set_highlight(handle, three_layers) == 1
+    assert route_styles(handle) == [11u32, 11, 12, 16]
+
+    // The dashed line fades too.
+    assert eng_set_emphasis(handle, 1) == 1
+    assert route_styles(handle) == [31u32, 31, 36, 12]
+
+    // Unknown layers change nothing.
+    for unknown in [3i32, -2, std.i32.MAX, std.i32.MIN] {
+        assert eng_set_emphasis(handle, unknown) == 0
+    }
+    assert route_styles(handle) == [31u32, 31, 36, 12]
+
+    assert eng_set_emphasis(handle, -1) == 1
+    assert route_styles(handle) == [11u32, 11, 12, 16]
+
+    // A new highlight starts without emphasis.
+    assert eng_set_emphasis(handle, 0) == 1
+    assert eng_set_highlight(handle, engine.testing.layers_of([(11, [0u32, 1]), (12, [0u32, 2])])) == 0
+    assert route_styles(handle) == [11u32, 12]
+
+    eng_free(handle)
+    assert eng_set_emphasis(handle, -1) == 0
+}
+
+test "empty highlight words clear the route" {
+    let handle = tiny_handle()?
+    let without_route = styles_drawn(handle)
+    assert !without_route.is_empty()
+
+    let no_words: Vec<u32> = []
+    let no_layers = [0u32].to_vec()
+    for nothing in [no_words, no_layers] {
+        assert eng_set_highlight(handle, engine.testing.one_leg(10, [0u32, 2])) == 0
+        assert styles_drawn(handle) != without_route
+
+        assert eng_set_highlight(handle, nothing) == 0
+        assert styles_drawn(handle) == without_route
+        assert eng_set_emphasis(handle, -1) == 1
+        assert eng_set_emphasis(handle, 0) == 0
+    }
+
+    eng_free(handle)
+    assert eng_set_highlight(handle, engine.testing.one_leg(10, [0u32, 2])) == 0
+}
+
+test "malformed highlight words return 0xFFFFFFFF and clear the route" {
+    let handle = tiny_handle()?
+
+    // There are 4 stations.
+    for unknown_station in [4u32, std.u32.MAX] {
+        assert eng_set_highlight(handle, engine.testing.one_leg(10, [0u32, 2])) == 0
+        assert eng_set_highlight(handle, engine.testing.one_leg(10, [0u32, unknown_station])) == MALFORMED
+        assert route_styles(handle).len() == 0
+    }
+    eng_free(handle)
+}

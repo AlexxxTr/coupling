@@ -1,0 +1,121 @@
+namespace engine.highlight
+
+// Works out the routes that the highlight words ask for: over which tracks, and in which lane.
+
+/// Fails when the words are malformed. No words, or no layers, give no routes.
+pub fn Highlight.from_words(
+    map: engine.map.Map,
+    graph: engine.routing.Graph,
+    words: [u32],
+) -> Highlight fails { MalformedWords } {
+    let requested = read_request(words, map.stations.len())?
+    let highlight = Highlight.none(map)
+    if requested.is_empty() { return highlight }
+
+    mark_stops(mut highlight, requested)
+
+    let search = engine.routing.Search.new(map)
+    let gaps: Vec<engine.routing.Gap> = []
+    for layer in requested {
+        lay_out(mut highlight, mut search, mut gaps, map, graph, layer)
+    }
+    highlight
+}
+
+/// Adds one layer to the highlight. `gaps` are the gaps that have lanes, in the order of those lanes.
+priv fn lay_out(
+    mut highlight: Highlight,
+    mut search: engine.routing.Search,
+    mut gaps: Vec<engine.routing.Gap>,
+    map: engine.map.Map,
+    graph: engine.routing.Graph,
+    requested: RequestedLayer,
+) {
+    let layer = Layer { style: requested.style, tracks: [], dashes: [] }
+
+    for leg in requested.legs {
+        for i in 1..leg.stops.len() {
+            let from = leg.stops[i - 1]
+            let to = leg.stops[i]
+            if from == to { continue }
+
+            let way = search.find_way(map, graph, leg.allow_restricted, from, to)
+            add_way(mut highlight, mut layer, mut gaps, map, graph, way)
+        }
+    }
+
+    // Not earlier: a route should not prefer the tracks it has been on itself.
+    for track in layer.tracks {
+        search.mark_shared(track.edge)
+    }
+    highlight.layers.push(layer)
+}
+
+priv fn add_way(
+    mut highlight: Highlight,
+    mut layer: Layer,
+    mut gaps: Vec<engine.routing.Gap>,
+    map: engine.map.Map,
+    graph: engine.routing.Graph,
+    way: engine.routing.Way,
+) {
+    if way.gap is .Some(gap) {
+        highlight.pairs_without_path += 1
+        if gap.comes_first { add_dash(mut highlight, mut layer, mut gaps, map, graph, gap) }
+    }
+
+    for hop in way.hops {
+        add_track(mut highlight, mut layer, map, hop)
+    }
+
+    if way.gap is .Some(gap) {
+        if !gap.comes_first { add_dash(mut highlight, mut layer, mut gaps, map, graph, gap) }
+    }
+}
+
+/// A track the layer already has is left out: once is enough to see it.
+priv fn add_track(mut highlight: Highlight, mut layer: Layer, map: engine.map.Map, hop: engine.routing.Hop) {
+    // The layer is not in the highlight yet, so this is its number.
+    let layer_number = highlight.layers.len()
+    let .Some(lane) = take_lane(mut highlight, hop.edge.to_u64(), layer_number, hop.forward) else { return }
+
+    let is_joined = false
+    if !layer.tracks.is_empty() {
+        let previous = layer.tracks[layer.tracks.len() - 1]
+        let (_, previous_end) = ends_of(map, previous.edge, previous.lane.forward)
+        let (start, _) = ends_of(map, hop.edge, hop.forward)
+        is_joined = previous_end == start
+    }
+    layer.tracks.push(Track { edge: hop.edge, is_joined, lane })
+}
+
+/// The nodes where an edge starts and ends for a train in this direction.
+priv fn ends_of(map: engine.map.Map, edge: u32, forward: bool) -> (u32, u32) {
+    let track = map.edges[edge.to_u64()]
+    if forward { (track.from, track.to) } else { (track.to, track.from) }
+}
+
+/// Layers with the same gap share its lanes, also when they cross it in opposite directions.
+priv fn add_dash(
+    mut highlight: Highlight,
+    mut layer: Layer,
+    mut gaps: Vec<engine.routing.Gap>,
+    map: engine.map.Map,
+    graph: engine.routing.Graph,
+    gap: engine.routing.Gap,
+) {
+    let known = gaps.find_index({ (other: engine.routing.Gap) -> bool =>
+        (other.from == gap.from && other.to == gap.to) || (other.from == gap.to && other.to == gap.from)
+    })
+    let gap_number = known ?? gaps.len()
+    if gap_number == gaps.len() {
+        gaps.push(gap)
+        highlight.lanes.push(NO_LANES)
+    }
+
+    let layer_number = highlight.layers.len()
+    let forward = gaps[gap_number].from == gap.from
+    let .Some(lane) = take_lane(mut highlight, map.edges.len() + gap_number, layer_number, forward) else { return }
+
+    layer.dashes.push(Dash { from: graph.locate(map, gap.from), to: graph.locate(map, gap.to), lane })
+}

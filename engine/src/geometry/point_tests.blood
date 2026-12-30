@@ -1,0 +1,24 @@
+namespace engine.geometry
+
+test "lon 0 lat 0 projects to 0.5, 0.5" {
+    let place = Point.from_degrees(0.0, 0.0)
+    assert engine.testing.is_close(place.x, 0.5, 1.0e-12)
+    assert engine.testing.is_close(place.y, 0.5, 1.0e-12)
+}
+
+test "east is right and north is up" {
+    let brussels = Point.from_degrees(4.3517, 50.8466)
+    assert engine.testing.is_close(brussels.x, 0.5120881, 1.0e-6)
+    assert engine.testing.is_close(brussels.y, 0.3354340, 1.0e-4)
+    assert Point.from_degrees(5.0, 50.8466).x > brussels.x
+    assert Point.from_degrees(4.3517, 51.0).y < brussels.y
+}
+
+test "a distance in metres" {
+    let place = Point.from_degrees(4.0, 50.0)
+
+    // One degree of longitude at 50 degrees north is 71.7 km, one of latitude 111.2 km.
+    assert engine.testing.is_close(place.metres_to(Point.from_degrees(5.0, 50.0)), 71700.0, 200.0)
+    assert engine.testing.is_close(place.metres_to(Point.from_degrees(4.0, 51.0)), 111300.0, 300.0)
+    assert place.metres_to(place) == 0.0
+}

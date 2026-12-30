@@ -1,0 +1,16 @@
+namespace engine.testing
+
+pub fn engine_of(file: [u32]) -> engine.Engine fails { engine.map.InvalidFile } {
+    engine.Engine.from_file(file, floats_of(file), tiny_label_widths())?
+}
+
+pub fn tiny_engine() -> engine.Engine fails { engine.map.InvalidFile } {
+    engine_of(tiny_file())?
+}
+
+/// Where station A is, exactly as the file has it.
+pub fn station_a() -> engine.geometry.Point {
+    engine.geometry.Point.from_degrees(4.0f32.to_f64(), 50.0001f32.to_f64())
+}
+
+pub fn is_close(a: f64, b: f64, tolerance: f64) -> bool { std.f64.abs(a - b) <= tolerance }

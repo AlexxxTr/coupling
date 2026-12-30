@@ -1,132 +1,86 @@
-namespace eng
+namespace engine.routing
 
-// The best way along the tracks: Dijkstra over the edges and the links. data/src/validate.ts uses
-// the same rules for ordinary trains (`findRoute`).
-
-/// Trains prefer a high-speed line over a slightly shorter ordinary one.
-const HIGH_SPEED_COST: f64 = 0.9
-/// Trains that may use restricted track are high-speed trains, which stay on high-speed lines where
-/// they can. On the real map Brussels - Paris leaves over L1 up to 0.62; above that, via Mons.
-const HIGH_SPEED_TRAIN_COST: f64 = 0.6
-/// Track that an earlier layer uses is a little cheaper, so routes stay together where they can.
-const SHARED_COST: f64 = 0.95
+// The cheapest way from a station: Dijkstra over the tracks and the links.
 
 /// What a metre outside the tracks costs, for a route that has to leave them. With 2, the route
 /// follows a track as long as every 2 km bring it more than 1 km closer.
-const OFF_TRACK_COST: f64 = 2.0
+priv const OFF_TRACK_COST: f64 = 2.0
+
 /// Leaving the tracks elsewhere than at the station itself must save at least this much.
-const SMALLEST_GAIN: f64 = 1000.0
+priv const SMALLEST_GAIN: f64 = 1000.0
 
-/// The edge number of a link.
-const NO_EDGE: u32 = 0xFFFFFFFF
-
-/// The tracks and links as steps from place to place. Places are the nodes, then the stations.
-pub struct Graph {
-    first_step: Vec<u64>            // per place, and one more for the end
-    steps: Vec<Step>
-    node_at: Vec<Point>
-}
-
-@derive(Copy) struct Step { to: u32, edge: u32, length: f64 }
-
-/// An edge on a route. `forward` when it's travelled from its `from` node to its `to` node.
-@derive(Copy) pub struct Hop { pub edge: u32, pub forward: bool }
-
-/// Needs `from`, `to`, `station` and `node` numbers that exist.
-pub fn Graph.from_tracks(node_count: u64, station_count: u64, points: [Point], edges: [Edge], links: [Link]) -> Graph {
-    let place_count = node_count + station_count
-    // Count the steps of place p in first_step[p + 1], then add them up.
-    let first_step: Vec<u64> = Vec.filled(place_count + 1, 0u64)
-    for edge in edges {
-        for place in [edge.from.to_u64(), edge.to.to_u64()] { first_step[place + 1] = first_step[place + 1] + 1 }
-    }
-    for link in links {
-        for place in [link.node.to_u64(), node_count + link.station.to_u64()] { first_step[place + 1] = first_step[place + 1] + 1 }
-    }
-    for place in 0..place_count { first_step[place + 1] = first_step[place + 1] + first_step[place] }
-
-    let steps: Vec<Step> = Vec.filled(first_step[place_count], Step { to: 0, edge: NO_EDGE, length: 0.0 })
-    let next = first_step.clone()
-    let node_at: Vec<Point> = Vec.filled(node_count, Point { x: 0.0, y: 0.0 })
-    for i in 0..edges.len() {
-        let edge = edges[i]
-        join(mut steps, mut next, edge.from, edge.to, i.to_u32(), edge.length)
-        node_at[edge.from.to_u64()] = points[edge.line.start]
-        node_at[edge.to.to_u64()] = points[edge.line.end - 1]
-    }
-    for link in links { join(mut steps, mut next, node_count.to_u32() + link.station, link.node, NO_EDGE, link.length) }
-    Graph { first_step, steps, node_at }
-}
-
-fn join(mut steps: Vec<Step>, mut next: Vec<u64>, a: u32, b: u32, edge: u32, length: f32) {
-    for (from, to) in [(a, b), (b, a)] {
-        let at = next[from.to_u64()]
-        steps[at] = Step { to, edge, length: length.to_f64() }
-        next[from.to_u64()] = at + 1
-    }
-}
-
-/// Working memory of the path search, kept from one search to the next.
+/// The tracks that are in use, and working memory that is kept from one search to the next.
 pub struct Search {
-    came: Vec<Came>                 // per place
-    open: std.BinaryHeap<std.Reverse<Open>>
+    /// Per edge: whether an earlier route uses it.
+    priv is_shared: Vec<bool>
+    /// Per place: the best way there found so far.
+    priv arrivals: Vec<Arrival>
+    priv open: std.BinaryHeap<std.Reverse<OpenPlace>>
 }
 
-/// The best way found so far to a place: its cost, and the place and edge it comes from.
-@derive(Copy) struct Came { cost: f64, place: u32, edge: u32 }
+/// The cost of getting to a place, and the place and edge it is reached from.
+@derive(Copy)
+priv struct Arrival { cost: f64, from: u32, edge: u32 }
 
-@derive(Copy, Eq, Ord) struct Open { cost: f64, place: u32 }
+priv const NOT_REACHED: Arrival = Arrival { cost: std.f64.INFINITY, from: 0, edge: NO_EDGE }
+
+/// A place to go on from. The cheapest one is next.
+@derive(Copy, Eq, Ord)
+priv struct OpenPlace { cost: f64, place: u32 }
 
 /// Where a search ends: at a place, or where a straight line to a point off the map is best.
-@derive(Copy) enum Goal { Place { place: u32 }, Toward { point: Point } }
+@derive(Copy)
+priv enum Goal { Place { place: u32 }, Toward { point: engine.geometry.Point } }
 
-pub fn Search.new(map: Map) -> Search {
-    Search { came: Vec.filled(map.graph.first_step.len() - 1, NOWHERE), open: std.BinaryHeap.new() }
+pub fn Search.new(map: engine.map.Map) -> Search {
+    let place_count = map.node_count.to_u64() + map.stations.len()
+
+    Search {
+        is_shared: Vec.filled(map.edges.len(), false)
+        arrivals: Vec.filled(place_count, NOT_REACHED)
+        open: std.BinaryHeap.new()
+    }
 }
 
-const NOWHERE: Came = Came { cost: std.f64.INFINITY, place: 0, edge: NO_EDGE }
-
-/// The edges of the best path between two stations, or `.None`. `shared` tells for every edge
-/// whether an earlier layer uses it.
-pub fn Search.path(mut s: Search, map: Map, shared: [bool], restricted: bool, from: u32, to: u32) -> Option<Vec<Hop>> {
-    let start = map.node_count + from
-    let .Some(end) = s.run(map, shared, restricted, start, Goal.Place { place: map.node_count + to }) else { return .None }
-    .Some(s.hops_to(map, start, end))
-}
-
-/// For a train from a station to a place off the map: the node where it leaves the tracks, and the
-/// edges to it. `.None` when no track brings it closer.
-pub fn Search.way_out(mut s: Search, map: Map, shared: [bool], restricted: bool, from: u32, goal: Point) -> Option<(u32, Vec<Hop>)> {
-    let start = map.node_count + from
-    let .Some(exit) = s.run(map, shared, restricted, start, Goal.Toward { point: goal }) else { return .None }
-    .Some((exit, s.hops_to(map, start, exit)))
+/// Makes the routes that follow prefer this track.
+pub fn Search.mark_shared(mut search: Search, edge: u32) {
+    search.is_shared[edge.to_u64()] = true
 }
 
 /// Returns the place where the best route ends. Stops as soon as nothing better can follow.
-fn Search.run(mut s: Search, map: Map, shared: [bool], restricted: bool, start: u32, goal: Goal) -> Option<u32> {
-    s.came = Vec.filled(s.came.len(), NOWHERE)
-    s.open.clear()
-    s.came[start.to_u64()] = Came { cost: 0.0, ..NOWHERE }
-    s.open.push(std.Reverse.new(Open { cost: 0.0, place: start }))
+/// `search.arrivals` then tells how to get there.
+priv fn explore(
+    mut search: Search,
+    map: engine.map.Map,
+    graph: Graph,
+    allow_restricted: bool,
+    start: u32,
+    goal: Goal,
+) -> Option<u32> {
+    search.arrivals = Vec.filled(search.arrivals.len(), NOT_REACHED)
+    search.open.clear()
+    reach(mut search, start, Arrival { cost: 0.0, ..NOT_REACHED })
 
-    let high_speed_cost = if restricted { HIGH_SPEED_TRAIN_COST } else { HIGH_SPEED_COST }
     let exit: Option<u32> = .None
     // The cost of the whole route when it leaves the tracks at `exit`.
     let exit_cost = match goal {
-        .Toward { point } => map.stations[(start - map.node_count).to_u64()].at.metres_to(point) * OFF_TRACK_COST - SMALLEST_GAIN,
+        .Toward { point } => off_track_cost(graph.locate(map, start), point) - SMALLEST_GAIN,
         .Place { .. } => std.f64.INFINITY,
     }
-    while true {
-        let .Some(nearest) = s.open.pop() else { return exit }
-        let Open { cost, place } = nearest.value
-        let at = place.to_u64()
+
+    while search.open.pop() is .Some(cheapest) {
+        let OpenPlace { cost, place } = cheapest.value
         if cost >= exit_cost { return exit }
-        if cost > s.came[at].cost { continue }      // a better way here was found since
+        // A better way here was found since.
+        if cost > search.arrivals[place.to_u64()].cost { continue }
+
         match goal {
-            .Place { place: end } => { if place == end { return .Some(place) } }
+            .Place { place: end } => {
+                if place == end { return .Some(place) }
+            }
             .Toward { point } => {
-                if place < map.node_count {
-                    let total = cost + map.graph.node_at[at].metres_to(point) * OFF_TRACK_COST
+                if is_node(map, place) {
+                    let total = cost + off_track_cost(graph.locate(map, place), point)
                     if total < exit_cost {
                         exit = .Some(place)
                         exit_cost = total
@@ -134,37 +88,44 @@ fn Search.run(mut s: Search, map: Map, shared: [bool], restricted: bool, start: 
                 }
             }
         }
-        for i in map.graph.first_step[at]..map.graph.first_step[at + 1] {
-            let step = map.graph.steps[i]
-            let step_cost = step.length
-            if step.edge != NO_EDGE {
-                let edge = step.edge.to_u64()
-                let flags = map.edges[edge].flags
-                if flags & RESTRICTED != 0 && !restricted { continue }
-                if flags & HIGH_SPEED != 0 { step_cost = step_cost * high_speed_cost }
-                if shared[edge] { step_cost = step_cost * SHARED_COST }
-            }
-            let total = cost + step_cost
-            if total < s.came[step.to.to_u64()].cost {
-                s.came[step.to.to_u64()] = Came { cost: total, place, edge: step.edge }
-                s.open.push(std.Reverse.new(Open { cost: total, place: step.to }))
-            }
-        }
+
+        take_steps(mut search, map, graph, allow_restricted, place, cost)
     }
-    .None
+    exit
 }
 
-/// The way the last search came from `start` to `end`, without the links.
-fn Search.hops_to(s: Search, map: Map, start: u32, end: u32) -> Vec<Hop> {
-    let hops: Vec<Hop> = []
-    let place = end
-    while place != start {
-        let came = s.came[place.to_u64()]
-        if came.edge != NO_EDGE {
-            hops.push(Hop { edge: came.edge, forward: map.edges[came.edge.to_u64()].from == came.place })
+priv fn off_track_cost(from: engine.geometry.Point, to: engine.geometry.Point) -> f64 {
+    from.metres_to(to) * OFF_TRACK_COST
+}
+
+/// Goes on from a place that costs this much to reach, to every place next to it.
+priv fn take_steps(
+    mut search: Search,
+    map: engine.map.Map,
+    graph: Graph,
+    allow_restricted: bool,
+    place: u32,
+    cost: f64,
+) {
+    for i in graph.first_step[place.to_u64()]..graph.first_step[place.to_u64() + 1] {
+        let step = graph.steps[i]
+        let step_cost = step.length
+
+        if step.edge != NO_EDGE {
+            let edge = step.edge.to_u64()
+            let found = track_cost(map.edges[edge], step.length, allow_restricted, search.is_shared[edge])
+            let .Some(cost_of_track) = found else { continue }
+            step_cost = cost_of_track
         }
-        place = came.place
+
+        reach(mut search, step.to, Arrival { cost: cost + step_cost, from: place, edge: step.edge })
     }
-    hops.reverse()
-    hops
+}
+
+/// Keeps the arrival if it's the best one at this place so far.
+priv fn reach(mut search: Search, place: u32, arrival: Arrival) {
+    if arrival.cost >= search.arrivals[place.to_u64()].cost { return }
+
+    search.arrivals[place.to_u64()] = arrival
+    search.open.push(std.Reverse.new(OpenPlace { cost: arrival.cost, place }))
 }

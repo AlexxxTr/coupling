@@ -37,7 +37,7 @@ If a check fails, the old map files stay as they are.
 | Folder | What is in it |
 |---|---|
 | `data/` | Script that turns OpenStreetMap and iRail data into the map files (TypeScript, bun) |
-| `engine/` | Map engine: decides what to draw and finds the routes (Blood, compiled to WebAssembly) |
+| `engine/` | Map engine: decides what to draw and finds the routes (Blood, compiled to WebAssembly). `src/` has one folder per concern; `exports.blood` is what the website calls |
 | `web/` | The website (SvelteKit) |
 
 You need [bun](https://bun.sh) and Node 22.17 or newer.

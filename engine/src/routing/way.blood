@@ -1,0 +1,108 @@
+namespace engine.routing
+
+/// The way between two stops. Without a path along the tracks there is a gap in it.
+pub struct Way { pub hops: Vec<Hop>, pub gap: Option<Gap> }
+
+/// An edge on a route. `forward` when it's travelled from its `from` node to its `to` node.
+@derive(Copy)
+pub struct Hop { pub edge: u32, pub forward: bool }
+
+/// The part of a way without tracks, from place to place. It comes before all hops or after them,
+/// never halfway.
+@derive(Copy)
+pub struct Gap { pub from: u32, pub to: u32, pub comes_first: bool }
+
+/// Finds the best way between two stations. One off the map is reached over the tracks up to where
+/// they stop leading closer to it.
+pub fn Search.find_way(
+    mut search: Search,
+    map: engine.map.Map,
+    graph: Graph,
+    allow_restricted: bool,
+    from: u32,
+    to: u32,
+) -> Way {
+    let start = station_place(map, from)
+    let end = station_place(map, to)
+    let is_from_on_map = map.stations[from.to_u64()].is_on_map()
+    let is_to_on_map = map.stations[to.to_u64()].is_on_map()
+
+    if is_from_on_map && is_to_on_map {
+        if find_path(mut search, map, graph, allow_restricted, from, to) is .Some(hops) {
+            return Way { hops, gap: .None }
+        }
+    } else if is_from_on_map {
+        let destination = map.stations[to.to_u64()].place
+        if find_way_out(mut search, map, graph, allow_restricted, from, destination) is .Some((exit, hops)) {
+            return Way { hops, gap: .Some(Gap { from: exit, to: end, comes_first: false }) }
+        }
+    } else if is_to_on_map {
+        let origin = map.stations[from.to_u64()].place
+        if find_way_out(mut search, map, graph, allow_restricted, to, origin) is .Some((entry, hops)) {
+            return Way { hops: turned_round(move hops), gap: .Some(Gap { from: start, to: entry, comes_first: true }) }
+        }
+    }
+
+    Way { hops: [], gap: .Some(Gap { from: start, to: end, comes_first: false }) }
+}
+
+/// The edges of the best path between two stations, or `.None`.
+priv fn find_path(
+    mut search: Search,
+    map: engine.map.Map,
+    graph: Graph,
+    allow_restricted: bool,
+    from: u32,
+    to: u32,
+) -> Option<Vec<Hop>> {
+    let start = station_place(map, from)
+    let goal = Goal.Place { place: station_place(map, to) }
+    let .Some(end) = explore(mut search, map, graph, allow_restricted, start, goal) else { return .None }
+
+    .Some(hops_between(search, map, start, end))
+}
+
+/// For a train from a station to a point off the map: the node where it leaves the tracks, and the
+/// edges to it. `.None` when no track brings it closer.
+priv fn find_way_out(
+    mut search: Search,
+    map: engine.map.Map,
+    graph: Graph,
+    allow_restricted: bool,
+    from: u32,
+    point: engine.geometry.Point,
+) -> Option<(u32, Vec<Hop>)> {
+    let start = station_place(map, from)
+    let goal = Goal.Toward { point }
+    let .Some(exit) = explore(mut search, map, graph, allow_restricted, start, goal) else { return .None }
+
+    .Some((exit, hops_between(search, map, start, exit)))
+}
+
+/// The way the last search came from `start` to `end`, without the links.
+priv fn hops_between(search: Search, map: engine.map.Map, start: u32, end: u32) -> Vec<Hop> {
+    let hops: Vec<Hop> = []
+    let place = end
+
+    while place != start {
+        let arrival = search.arrivals[place.to_u64()]
+        if arrival.edge != NO_EDGE {
+            let forward = map.edges[arrival.edge.to_u64()].from == arrival.from
+            hops.push(Hop { edge: arrival.edge, forward })
+        }
+        place = arrival.from
+    }
+
+    hops.reverse()
+    hops
+}
+
+/// The same way in the other direction.
+priv fn turned_round(move hops: Vec<Hop>) -> Vec<Hop> {
+    for hop in mut hops {
+        hop.forward = !hop.forward
+    }
+
+    hops.reverse()
+    hops
+}

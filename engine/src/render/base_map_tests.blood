@@ -1,0 +1,60 @@
+namespace engine.render
+
+priv fn tiny_map_at(
+    longitude: f64,
+    latitude: f64,
+    zoom: f64,
+) -> Vec<engine.testing.Command> fails { engine.map.InvalidFile } {
+    engine.testing.drawn(engine.testing.tiny_engine()?, longitude, latitude, zoom)
+}
+
+test "routing-only edges are not drawn" {
+    // All five edges are in view.
+    let commands = tiny_map_at(4.15, 50.0, 11.0)?
+    let tracks = engine.testing.with_style(commands, engine.testing.RAIL).len()
+    let high_speed_tracks = engine.testing.with_style(commands, engine.testing.HIGH_SPEED_RAIL).len()
+    assert tracks + high_speed_tracks == 4
+}
+
+test "an edge outside the view writes nothing" {
+    // Between C and D: only the country border surrounds the view.
+    assert engine.testing.styles_of(tiny_map_at(4.25, 50.0, 14.0)?) == [0u32]
+    assert tiny_map_at(-60.0, -10.0, 11.0)?.len() == 0
+}
+
+test "a line whose points are all outside the view is drawn whole when it crosses" {
+    // Between B and C, both off screen.
+    let tracks = engine.testing.with_style(tiny_map_at(4.17, 50.0, 14.0)?, engine.testing.RAIL)
+    assert !tracks.is_empty()
+
+    for track in tracks {
+        assert track.rest.len() == 4
+        assert track.rest[0] < 0.0
+        assert track.rest[2] > 0.0
+    }
+}
+
+test "points closer than 1 px are skipped but the last point is kept" {
+    // The whole of A-B is about half a pixel: still a line from its first to its last point.
+    let tracks = engine.testing.with_style(tiny_map_at(4.1, 50.0, 3.0)?, engine.testing.RAIL)
+    assert tracks.len() == 3
+    for track in tracks {
+        assert track.rest.len() == 4
+        assert track.rest[2] > track.rest[0]
+    }
+
+    let first_track = tiny_map_at(4.1, 50.0, 11.0)?[3].clone()
+    assert first_track.rest.len() == 6
+}
+
+test "the 1 px is measured from the last point that was kept" {
+    // One line through all 13 points of the file. A to its midpoint is 0.6 px here, so
+    // each midpoint goes, and so does the second of two equal points (B, twice in a row).
+    let file = engine.testing.tiny_file()
+    file[engine.testing.edge_at(0) + engine.testing.EDGE_FIRST_POINT] = 0
+    file[engine.testing.edge_at(0) + engine.testing.EDGE_POINT_COUNT] = 13
+
+    let commands = engine.testing.drawn(engine.testing.engine_of(file)?, 4.1, 50.0, 4.077)
+    assert commands[3].style == engine.testing.RAIL
+    assert commands[3].rest.len() == 20
+}
