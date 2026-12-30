@@ -1,0 +1,13 @@
+# Only what the Dockerfile copies.
+*
+!engine
+!web
+**/node_modules
+web/.svelte-kit
+web/build
+web/e2e
+web/playwright-report
+web/test
+web/test-results
+# Built in its own stage.
+web/static/map/engine.wasm

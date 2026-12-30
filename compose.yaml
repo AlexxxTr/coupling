@@ -1,0 +1,38 @@
+services:
+  web:
+    build: .
+    ports:
+      - "${COUPLING_PORT:-3000}:3000"
+    environment:
+      # Passed on when set.
+      - IRAIL_BASE_URL
+      # Seconds for open requests to finish on stop; Docker kills after 10.
+      - SHUTDOWN_TIMEOUT=5
+    restart: unless-stopped
+    healthcheck:
+      # The image has no curl.
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/health').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+      start_interval: 1s
+
+  # Makes the map files again: docker compose run --rm data
+  # Downloads what is missing in data/raw. The map is part of the web image, so build that again afterwards.
+  data:
+    profiles: ["data"]
+    image: oven/bun:1
+    working_dir: /app/data
+    volumes:
+      - ./data:/app/data
+      - ./web/static/map:/app/web/static/map
+    environment:
+      - IRAIL_BASE_URL
+      - HOME=/tmp
+    # Runs as the owner of data/, so that the new files belong to them and not to root.
+    # The script only uses what bun has built in, so there is nothing to install.
+    command:
+      - sh
+      - -c
+      - exec setpriv --reuid="$$(stat -c %u .)" --regid="$$(stat -c %g .)" --clear-groups bun run build

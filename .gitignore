@@ -3,6 +3,7 @@
 node_modules/
 data/raw/
 web/build/
+web/static/map/engine.wasm
 web/.svelte-kit/
 web/test-results/
 web/playwright-report/
