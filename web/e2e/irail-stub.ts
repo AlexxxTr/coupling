@@ -16,8 +16,11 @@ const ANSWERS: Record<string, string | number | [status: number, fixture: string
 	'liveboard?id=BE.NMBS.008778127&arrdep=departure': 'liveboard-empty.json',
 	// Liège-Guillemins, where the keyboard search ends up
 	'liveboard?id=BE.NMBS.008841004&arrdep=departure': 'liveboard-ghent-departures.json',
-	// Brussels-South/Brussels-Midi
-	'liveboard?id=BE.NMBS.008814001&arrdep=departure': 'liveboard-ghent-departures.json',
+	// Brussels-South/Brussels-Midi, just after midnight on 31 December
+	'liveboard?id=BE.NMBS.008814001&arrdep=departure':
+		'edited-liveboard-brussels-south-departures-after-midnight.json',
+	'liveboard?id=BE.NMBS.008814001&arrdep=arrival':
+		'edited-liveboard-brussels-south-arrivals-after-midnight.json',
 	// Braine-Alliance: iRail doesn't know it
 	'liveboard?id=BE.NMBS.8814217&arrdep=departure': [400, 'error-400-unknown-station.json'],
 	// Antwerp-Central: iRail is down
@@ -31,6 +34,17 @@ const ANSWERS: Record<string, string | number | [status: number, fixture: string
 	'vehicle?id=BE.NMBS.IC509': 'edited-vehicle-cancelled-stops.json',
 	// To Frankfurt. Made by hand: the real iRail doesn't know it.
 	'vehicle?id=BE.NMBS.ICE15': 'edited-vehicle-ice15.json',
+	// Night trains. iRail's date is the day the train starts, so here the date matters.
+	'vehicle?id=BE.NMBS.IC522&date=301226': 'edited-vehicle-ic522-starts-2309-on-30-december.json',
+	'vehicle?id=BE.NMBS.IC522&date=311226': 'edited-vehicle-ic522-starts-2309-on-31-december.json',
+	'vehicle?id=BE.NMBS.IC560&date=311226': 'edited-vehicle-ic560-starts-0010-on-31-december.json',
+	'vehicle?id=BE.NMBS.IC561&date=311226': 'edited-vehicle-ic561-starts-0420-on-31-december.json',
+	// IC 522 again, but iRail doesn't know the one of the day before
+	'vehicle?id=BE.NMBS.IC523&date=301226': [404, 'error-404-unknown-vehicle.json'],
+	'vehicle?id=BE.NMBS.IC523&date=311226': 'edited-vehicle-ic522-starts-2309-on-31-december.json',
+	// IC 522 again, but iRail is down when asked for the day before
+	'vehicle?id=BE.NMBS.IC524&date=301226': 503,
+	'vehicle?id=BE.NMBS.IC524&date=311226': 'edited-vehicle-ic522-starts-2309-on-31-december.json',
 	// A train that iRail lists at stations but has no details of
 	'vehicle?id=BE.NMBS.EUR9423': [404, 'error-404-unknown-vehicle.json'],
 	// iRail is down

@@ -52,11 +52,12 @@ describe('station page', () => {
 		]);
 	});
 
-	test('links a train with its Belgian date', async () => {
+	// The train may have started the day before, so the train page has to know the moment.
+	test.each(['departures', 'arrivals'])('%s after midnight link with the Belgian date and the moment', async (show) => {
 		getBoard.mockResolvedValue(fetched([entry]));
-		const { body, text } = await open('/station/008892007');
+		const { body, text } = await open(`/station/008892007?show=${show}`);
 		expect(text).toContain('00:30');
-		expect(body).toContain('href="/train/IC537?date=2026-12-31"');
+		expect(body).toContain(`href="/train/IC537?date=2026-12-31&amp;at=${entry.time}"`);
 	});
 
 	test('does not link a train without id', async () => {

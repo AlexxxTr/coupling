@@ -161,6 +161,113 @@ describe('around midnight', () => {
 	});
 });
 
+describe('a link from a station at night', () => {
+	const nightOf = (day: number) => [
+		stop('A', null, at(day, 23, 9)),
+		stop('B', at(day + 1, 0, 21), at(day + 1, 0, 25)),
+		stop('C', at(day + 1, 0, 58), null)
+	];
+	/** What iRail answers for each date. */
+	function answers(byDate: Record<string, TrainStop[] | Error>) {
+		getTrain.mockImplementation(async (_id: string, date: string) => {
+			const answer = byDate[date] ?? new Error(`not expected: ${date}`);
+			if (answer instanceof Error) throw answer;
+			return fetched(answer);
+		});
+	}
+	const link = (time: number) => `/train/IC522?date=2026-12-31&at=${time}`;
+	const askedDates = () => getTrain.mock.calls.map(([, date]) => date);
+	const dayBefore = { status: 307, location: '/train/IC522?date=2026-12-30' };
+
+	test('goes to the train that started before midnight', async () => {
+		answers({ '2026-12-31': nightOf(31), '2026-12-30': nightOf(30) });
+		await expect(open(link(at(31, 0, 25)))).rejects.toMatchObject(dayBefore);
+		await expect(open(link(at(31, 0, 58)))).rejects.toMatchObject(dayBefore);
+		expect(askedDates()).toEqual(['2026-12-31', '2026-12-30', '2026-12-31', '2026-12-30']);
+	});
+
+	test('also when iRail has none that starts on the new date', async () => {
+		answers({ '2026-12-31': new NotFoundError(''), '2026-12-30': nightOf(30) });
+		await expect(open(link(at(31, 0, 25)))).rejects.toMatchObject(dayBefore);
+	});
+
+	test.each([
+		['that starts at 00:10', at(31, 0, 10), [stop('A', null, at(31, 0, 10)), stop('B', at(31, 0, 45), null)]],
+		['that starts a few minutes later than the board says', at(31, 0, 10), [stop('A', null, at(31, 0, 14)), stop('B', at(31, 0, 45), null)]],
+		['at 04:50 that started that morning', at(31, 4, 50), [stop('A', null, at(31, 4, 20)), stop('B', at(31, 4, 48), at(31, 4, 50)), stop('C', at(31, 5, 20), null)]]
+	])('stays with a train %s, without another request', async (_, time, stops) => {
+		answers({ '2026-12-31': stops });
+		const { text } = await open(link(time));
+		expect(text).toContain('Thursday 31 December 2026');
+		expect(text).not.toContain('the one you chose');
+		expect(askedDates()).toEqual(['2026-12-31']);
+	});
+
+	test.each([
+		['is not found', new NotFoundError('')],
+		['was not running then', [stop('A', null, at(30, 9, 0)), stop('B', at(30, 10, 0), null)]]
+	])('keeps the date if the train of the day before %s', async (_, before) => {
+		answers({ '2026-12-31': nightOf(31), '2026-12-30': before });
+		const { body, text } = await open(link(at(31, 0, 25)));
+		expect(text).toContain('Starts on Thursday 31 December 2026');
+		expect(text).toContain('This train starts later than the one you chose');
+		expect(body).not.toContain('/train/');
+	});
+
+	test('does not send the visitor to the day before when it has already been tried', async () => {
+		answers({ '2026-12-31': new NotFoundError(''), '2026-12-30': new NotFoundError('') });
+		const { body, text, locals } = await open(link(at(31, 0, 25)));
+		expect(text).toContain('No information for this train on this date');
+		expect(text).toContain('starts on this day, and for one that started the day before');
+		expect(body).not.toContain('/train/');
+		expect(locals.status).toBe(404);
+	});
+
+	test.each([
+		['the train that starts too late', nightOf(31)],
+		['no train', new NotFoundError('')]
+	])('an outage during the check does not end in %s', async (_, first) => {
+		answers({ '2026-12-31': first, '2026-12-30': new UnavailableError('') });
+		const { body, text, locals } = await open(link(at(31, 0, 25)));
+		expect(text).toContain('Train information is unavailable right now');
+		expect(text).not.toContain('No information for this train');
+		expect(text).not.toMatch(/Start(s on| date)/);
+		expect(locals.status).toBe(503);
+		// Without JavaScript the button must do the check again.
+		expect(body).toMatch(new RegExp(`name="at" value="${at(31, 0, 25)}"`));
+	});
+
+	test('a moment that is not valid is ignored', async () => {
+		answers({ '2026-12-31': nightOf(31) });
+		for (const bad of ['banana', '', String(at(30, 0, 25)), String(at(31, 12, 0))]) {
+			expect((await open(`/train/IC522?date=2026-12-31&at=${bad}`)).body).not.toContain('name="at"');
+		}
+		expect(askedDates()).toEqual(Array(4).fill('2026-12-31'));
+	});
+
+	test('the refresh button of a train that was found has no moment', async () => {
+		answers({ '2026-12-31': [stop('A', null, at(31, 0, 10)), stop('B', at(31, 0, 45), null)] });
+		expect((await open(link(at(31, 0, 10)))).body).not.toContain('name="at"');
+	});
+});
+
+describe('the title', () => {
+	const cancel = (stops: TrainStop[], ...which: number[]) =>
+		stops.map((stop, i) => ({ ...stop, cancelled: which.includes(i) }));
+	const four = [day[0]!, day[1]!, stop('C', at(30, 9, 30), at(30, 9, 32)), stop('D', at(30, 9, 50), null)];
+
+	test.each([
+		['the ends', [], 'A to D'],
+		['the first stop that is not cancelled', [0], 'B to D'],
+		['the last stop that is not cancelled', [2, 3], 'A to B'],
+		['the planned ends of a fully cancelled train', [0, 1, 2, 3], 'A to D'],
+		['the planned ends when only one stop is left', [0, 1, 2], 'A to D']
+	])('names %s', async (_, cancelled, ends) => {
+		getTrain.mockResolvedValue(fetched(cancel(four, ...cancelled)));
+		expect((await open('/train/IC508?date=2026-12-30')).text).toContain(`IC 508 — ${ends} `);
+	});
+});
+
 describe('when iRail has nothing', () => {
 	test('old data says how old it is', async () => {
 		getTrain.mockResolvedValue(fetched(day, true));
@@ -174,6 +281,8 @@ describe('when iRail has nothing', () => {
 		getTrain.mockRejectedValue(new NotFoundError('secret detail'));
 		const { text, locals } = await open('/train/ICE15?date=2026-12-31');
 		expect(text).toContain('No information for this train on this date');
+		expect(text).toContain('Start date: Thursday 31 December 2026');
+		expect(text).toContain('The date is the day the train starts');
 		expect(text).not.toContain('secret detail');
 		expect(locals.status).toBe(404);
 	});

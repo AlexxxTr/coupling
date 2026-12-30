@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { onMount, type Snippet } from 'svelte';
+	import { onMount, tick, type Snippet } from 'svelte';
 	import { afterNavigate, invalidate } from '$app/navigation';
 	import StaleNotice from '#lib/components/StaleNotice.svelte';
 	import { formatTime } from '#lib/time.ts';
@@ -14,28 +14,37 @@
 		fetched: Fetched<unknown> | null;
 		/** The start of "… updated at 16:37". */
 		what: string;
+		/** Set when iRail has nothing here at all: a heading that says so replaces the button. */
+		nothing?: string;
+		/** Unix seconds. What we get after this won't change any more, so only the button refreshes. */
+		finalAfter?: number;
 		/** Hidden inputs: the part of the address after the "?" that the button must keep. */
 		children?: Snippet;
 	}
-	let { dependency, fetched, what, children }: Props = $props();
+	let { dependency, fetched, what, nothing, finalAfter = Infinity, children }: Props = $props();
 
 	/** Our own server could not be reached, so what we show is what we had. */
 	let unreachable = $state(false);
 	let refreshing = $state(false);
 	let announcement = $state('');
+	let heading = $state<HTMLElement>();
 
 	// Counted from the last attempt, not the last success: errors must not cause more requests.
 	let lastAttempt = 0;
 	let timer: ReturnType<typeof setTimeout> | undefined;
-	let left = false;
+	/** Goes up with every navigation, so that a refresh can tell that its page is gone. */
+	let visit = 0;
+
+	const isDone = () => !!nothing || lastAttempt / 1000 > finalAfter;
 
 	function schedule() {
 		clearTimeout(timer);
+		if (isDone()) return;
 		timer = setTimeout(refreshIfDue, Math.max(0, lastAttempt + REFRESH_MS - Date.now()));
 	}
 
 	function refreshIfDue() {
-		if (document.visibilityState !== 'visible') return;
+		if (document.visibilityState !== 'visible' || isDone()) return;
 		if (Date.now() - lastAttempt < REFRESH_MS) schedule();
 		else refresh();
 	}
@@ -50,17 +59,27 @@
 		if (refreshing) return;
 		refreshing = true;
 		lastAttempt = Date.now();
+		const startedOn = visit;
 		const before = situation();
 		if (byHand) announcement = '';
 		// When `invalidate` can't reach the server, SvelteKit replaces the whole page by the error page.
 		// So first check with a request that costs the server nothing.
 		const reachable = await isServerReachable();
-		if (left) return;
+		if (visit !== startedOn) return;
 		unreachable = !reachable;
+		const focused = document.activeElement;
 		if (reachable) await invalidate(dependency);
-		if (left) return;
+		await tick();
+		if (visit !== startedOn) return;
 		refreshing = false;
 		schedule();
+		if (nothing) {
+			// Whatever had the focus may be gone, such as the button. Then the heading is read out instead.
+			const lostFocus = document.activeElement === document.body && focused !== document.body;
+			if (lostFocus) heading?.focus();
+			else announcement = nothing;
+			return;
+		}
 		// Every minute would be too much: by itself, only say it when something is different.
 		if (byHand || situation() !== before) announcement = describe();
 	}
@@ -81,8 +100,11 @@
 		return `${what} updated at ${formatTime(fetched.fetchedAt)}`;
 	}
 
+	// Also runs when the next page keeps this component, as from one train to another.
 	afterNavigate(() => {
+		visit++;
 		lastAttempt = Date.now();
+		refreshing = false;
 		unreachable = false;
 		announcement = '';
 		schedule();
@@ -91,27 +113,33 @@
 	onMount(() => {
 		document.addEventListener('visibilitychange', refreshIfDue);
 		return () => {
-			left = true;
+			visit++;
 			document.removeEventListener('visibilitychange', refreshIfDue);
 			clearTimeout(timer);
 		};
 	});
 </script>
 
-<!-- Without JavaScript the button loads this same address again. -->
-<form
-	onsubmit={(event) => {
-		event.preventDefault();
-		refresh({ byHand: true });
-	}}
->
-	{@render children?.()}
-	<span>{fetched ? `Updated ${formatTime(fetched.fetchedAt)}` : ''}</span>
-	<button class="quiet" aria-disabled={refreshing}>Refresh</button>
-</form>
+{#if nothing}
+	<h2 bind:this={heading} tabindex="-1">{nothing}</h2>
+{:else}
+	<!-- Without JavaScript the button loads this same address again. -->
+	<form
+		onsubmit={(event) => {
+			event.preventDefault();
+			refresh({ byHand: true });
+		}}
+	>
+		{@render children?.()}
+		<span>{fetched ? `Updated ${formatTime(fetched.fetchedAt)}` : ''}</span>
+		<button class="quiet" aria-disabled={refreshing}>Refresh</button>
+	</form>
+{/if}
 <div class="visually-hidden" role="status">{announcement}</div>
 
-{#if !fetched}
+{#if nothing}
+	<!-- The heading says it all. -->
+{:else if !fetched}
 	<p class="message">Train information is unavailable right now. Try again in a minute.</p>
 {:else if unreachable}
 	<StaleNotice reason="Could not refresh." fetchedAt={fetched.fetchedAt} />
@@ -120,6 +148,10 @@
 {/if}
 
 <style>
+	h2 {
+		margin-top: 1rem;
+	}
+
 	form {
 		display: flex;
 		align-items: center;

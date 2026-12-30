@@ -1,6 +1,7 @@
 <script lang="ts">
 	import BreakableName from '#lib/components/BreakableName.svelte';
-	import { formatTime, shift } from '#lib/time.ts';
+	import { trainUrl } from '#lib/links.ts';
+	import { formatTime } from '#lib/time.ts';
 	import type { BoardEntry } from '#lib/types.ts';
 
 	interface Props {
@@ -21,9 +22,6 @@
 			return { entry, key: `${train} ${count}` };
 		});
 	});
-
-	const trainUrl = ({ trainId, time }: BoardEntry) =>
-		`/train/${encodeURIComponent(trainId)}?date=${shift(time, 0).date}`;
 </script>
 
 {#snippet struck(text: string, cancelled: boolean)}
@@ -48,7 +46,7 @@
 				<td class="other">{@render struck(entry.other.name, entry.cancelled)}</td>
 				<td class="train">
 					{#if entry.trainId}
-						<a href={trainUrl(entry)}>{@render struck(entry.trainName, entry.cancelled)}</a>
+						<a href={trainUrl(entry.trainId, entry.time)}>{@render struck(entry.trainName, entry.cancelled)}</a>
 					{:else}
 						{@render struck(entry.trainName, entry.cancelled)}
 					{/if}

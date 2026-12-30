@@ -16,24 +16,27 @@
 
 <h1>{data.station.name}</h1>
 
-{#if data.problem === 'unknown'}
-	<p class="message">There is no train information for this station.</p>
-{:else}
+{#if data.problem !== 'unknown'}
 	<!-- Changing tab keeps the focus and the scroll position. -->
 	<nav aria-label="Departures or arrivals" data-sveltekit-reset="false">
 		<a href="/station/{data.station.id}" aria-current={arrivals ? undefined : 'page'}>Departures</a>
 		<a href="/station/{data.station.id}?show=arrivals" aria-current={arrivals ? 'page' : undefined}>Arrivals</a>
 	</nav>
+{/if}
 
-	<RefreshBar dependency="coupling:board" fetched={data.board} what={heading}>
-		{#if arrivals}<input type="hidden" name="show" value="arrivals" />{/if}
-	</RefreshBar>
+<RefreshBar
+	dependency="coupling:board"
+	fetched={data.board}
+	what={heading}
+	nothing={data.problem === 'unknown' ? 'There is no train information for this station.' : undefined}
+>
+	{#if arrivals}<input type="hidden" name="show" value="arrivals" />{/if}
+</RefreshBar>
 
-	{#if data.board?.data.length}
-		<Board entries={data.board.data} show={data.show} caption={title} />
-	{:else if data.board}
-		<p class="message">No {data.show} listed right now.</p>
-	{/if}
+{#if data.board?.data.length}
+	<Board entries={data.board.data} show={data.show} caption={title} />
+{:else if data.board}
+	<p class="message">No {data.show} listed right now.</p>
 {/if}
 
 <style>

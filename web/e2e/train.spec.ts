@@ -6,6 +6,14 @@ const PARTLY_CANCELLED = '/train/IC509?date=2026-12-31';
 const UNKNOWN = '/train/EUR9423?date=2026-12-31';
 const IRAIL_IS_DOWN = '/train/IC1?date=2026-12-31';
 
+/** 00:25 in Belgium on 31 December 2026, when IC 522 leaves Brussels-South. */
+const AT_0025 = Date.parse('2026-12-31T00:25+01:00') / 1000;
+/** For the page's clock: trains that ended long ago are not refreshed. */
+const MORNING = new Date('2026-12-31T08:00+01:00');
+
+/** When EC 9246 reaches Brussels-South: planned at 17:17, and 16 minutes late. */
+const LATE_END = Date.parse('2026-12-30T17:33+01:00');
+
 const main = (page: Page) => page.getByRole('main');
 const stops = (page: Page) => main(page).locator('ol > li');
 const stop = (page: Page, name: string) => stops(page).filter({ hasText: name });
@@ -62,6 +70,42 @@ test.describe('without JavaScript', () => {
 		await expect(stops(page)).toHaveCount(11);
 	});
 
+	test('a train boarded after midnight is the one that started the evening before', async ({ page }) => {
+		for (const [board, name] of [['', '00:25'], ['?show=arrivals', '00:21']] as const) {
+			await page.goto(`/station/008814001${board}`);
+			await expect(page.getByRole('row').filter({ hasText: 'IC 522' })).toContainText(name);
+			await page.getByRole('link', { name: 'IC 522', exact: true }).click();
+			await expect(page).toHaveURL('/train/IC522?date=2026-12-30');
+			await expect(main(page)).toContainText('Starts on Wednesday 30 December 2026');
+			await expect(stop(page, 'Brussels-South')).toContainText(/Arrival 00:21 next day\s+Departure 00:25 next day/);
+		}
+	});
+
+	test('a train that starts after midnight keeps its date', async ({ page }) => {
+		for (const [name, start] of [['IC 560', '00:10'], ['IC 561', '04:20']] as const) {
+			await page.goto('/station/008814001');
+			await page.getByRole('link', { name, exact: true }).click();
+			await expect(main(page)).toContainText('Starts on Thursday 31 December 2026');
+			await expect(stops(page).first()).toContainText(`Departure ${start}`);
+		}
+	});
+
+	test('keeps the date when the train of the day before is not found', async ({ page }) => {
+		const response = await page.goto(`/train/IC523?date=2026-12-31&at=${AT_0025}`);
+		expect(response!.status()).toBe(200);
+		await expect(main(page)).toContainText('Starts on Thursday 31 December 2026');
+	});
+
+	test('does not show the wrong train when iRail fails during the check', async ({ page }) => {
+		const url = `/train/IC524?date=2026-12-31&at=${AT_0025}`;
+		const response = await page.goto(url);
+		expect(response!.status()).toBe(503);
+		await expect(main(page)).toContainText('Train information is unavailable right now');
+		await expect(stops(page)).toHaveCount(0);
+		await page.getByRole('button', { name: 'Refresh' }).click();
+		await expect(page).toHaveURL(url);
+	});
+
 	for (const width of [320, 390]) {
 		test(`nothing sticks out at ${width} px`, async ({ page }) => {
 			await page.setViewportSize({ width, height: 700 });
@@ -87,6 +131,11 @@ test('a cancelled stop is struck through and says "Cancelled"', async ({ page })
 	await expect(ghent.locator('s')).toHaveText(['Ghent-Sint-Pieters', '09:20', '09:26']);
 	await expect(stop(page, 'Brugge')).not.toContainText('Cancelled');
 	await expect(main(page)).not.toContainText('This train is cancelled');
+});
+
+test('the title names the stops where the train really starts and ends', async ({ page }) => {
+	await page.goto(PARTLY_CANCELLED);
+	await expect(page).toHaveTitle('IC 508 — Oostende to Brussels-South/Brussels-Midi – Coupling');
 });
 
 test('a stop with only its departure cancelled keeps its arrival', async ({ page }) => {
@@ -165,7 +214,7 @@ test('refreshes by hand and every 60 s, and keeps the list without a connection'
 	page.on('request', (request) => {
 		if (request.url().includes('__data.json')) requests++;
 	});
-	await page.clock.install();
+	await page.clock.install({ time: MORNING });
 	await open(page, IC508);
 	const button = page.getByRole('button', { name: 'Refresh' });
 	await button.focus();
@@ -186,7 +235,7 @@ test('refreshes by hand and every 60 s, and keeps the list without a connection'
 });
 
 test('refreshes after arriving through a link too', async ({ page }) => {
-	await page.clock.install();
+	await page.clock.install({ time: new Date('2026-12-30T16:37+01:00') });
 	await open(page, '/station/008892007');
 	await page.getByRole('link', { name: 'P 8972', exact: true }).click();
 	await expect(stops(page)).toHaveCount(11);
@@ -194,4 +243,152 @@ test('refreshes after arriving through a link too', async ({ page }) => {
 	const refreshed = page.waitForRequest(/\/train\/P8972\/__data\.json/);
 	await page.clock.runFor(61_000);
 	await refreshed;
+});
+
+test('after a click a night train is the right one too', async ({ page }) => {
+	await open(page, '/station/008814001');
+	await page.getByRole('link', { name: 'IC 522', exact: true }).click();
+	await expect(page).toHaveURL('/train/IC522?date=2026-12-30');
+	await expect(main(page)).toContainText('Starts on Wednesday 30 December 2026');
+});
+
+test.describe('a refresh that is still busy when going to another train', () => {
+	for (const outcome of ['fails', 'succeeds'] as const) {
+		test(`has no effect there when it ${outcome}`, async ({ page }) => {
+			let answer = () => {};
+			const mayAnswer = new Promise<void>((resolve) => (answer = resolve));
+			let checks = 0;
+			await page.route('**/search?q=', async (route) => {
+				if (++checks > 1) return route.continue();
+				await mayAnswer;
+				await (outcome === 'fails' ? route.abort() : route.continue());
+			});
+			const loaded: string[] = [];
+			page.on('request', (request) => {
+				if (request.url().includes('__data.json')) loaded.push(new URL(request.url()).searchParams.get('date')!);
+			});
+			await open(page, '/train/IC522?date=2026-12-31');
+			const button = page.getByRole('button', { name: 'Refresh' });
+			await button.click();
+			await expect.poll(() => checks).toBe(1);
+			await expect(button).toHaveAttribute('aria-disabled', 'true');
+			await main(page).getByRole('link', { name: 'Wednesday 30 December 2026' }).click();
+			await expect(page).toHaveURL('/train/IC522?date=2026-12-30');
+			await expect(button).toHaveAttribute('aria-disabled', 'false');
+
+			answer();
+			await page.waitForTimeout(300);
+			expect(loaded).toEqual(['2026-12-30']);
+			await expect(page.getByText('Could not refresh')).toHaveCount(0);
+			await expect(page.getByRole('status').filter({ hasText: /updated|connection/ })).toHaveCount(0);
+
+			await button.click();
+			await expect(page.getByRole('status').filter({ hasText: 'Train information updated' })).toBeAttached();
+		});
+	}
+});
+
+test('a refresh whose data comes in after going to another train has no effect there', async ({ page }) => {
+	let answer = () => {};
+	const mayAnswer = new Promise<void>((resolve) => (answer = resolve));
+	let loads = 0;
+	await page.route('**/__data.json?*', async (route) => {
+		if (++loads === 1) await mayAnswer;
+		await route.continue().catch(() => {}); // the page may have dropped it
+	});
+	await open(page, '/train/IC522?date=2026-12-31');
+	await page.getByRole('button', { name: 'Refresh' }).click();
+	await expect.poll(() => loads).toBe(1);
+	await main(page).getByRole('link', { name: 'Wednesday 30 December 2026' }).click();
+	await expect(main(page)).toContainText('Starts on Wednesday 30 December 2026');
+	answer();
+	await page.waitForTimeout(300);
+	await expect(main(page)).toContainText('Starts on Wednesday 30 December 2026');
+	await expect(page.getByRole('status').filter({ hasText: 'updated' })).toHaveCount(0);
+	expect(loads).toBe(2);
+});
+
+test.describe('a refresh after which there is no information', () => {
+	const PAGES = [
+		{ url: IC508, then: '/train/EUR9423', heading: 'No information for this train on this date' },
+		{ url: '/station/008892007', then: '/station/8814217', heading: 'There is no train information for this station.' }
+	];
+	for (const { url, then, heading } of PAGES) {
+		/** From now on the page gets the data of one that iRail doesn't know. */
+		const forget = (page: Page) =>
+			page.route('**/__data.json?*', async (route) => {
+				const asked = new URL(route.request().url());
+				asked.pathname = `${then}/__data.json`;
+				await route.fulfill({ response: await route.fetch({ url: asked.href }) });
+			});
+
+		test(`${url} moves the focus from the button to the new heading`, async ({ page }) => {
+			await open(page, url);
+			await forget(page);
+			await page.getByRole('button', { name: 'Refresh' }).focus();
+			await page.keyboard.press('Enter');
+			await expect(page.getByRole('heading', { name: heading })).toBeFocused();
+			await expect(page.getByRole('button', { name: 'Refresh' })).toHaveCount(0);
+		});
+
+		test(`${url} leaves the focus elsewhere alone, and announces it`, async ({ page }) => {
+			let requests = 0;
+			page.on('request', (request) => {
+				if (request.url().includes('__data.json')) requests++;
+			});
+			await page.clock.install({ time: MORNING });
+			await open(page, url);
+			await forget(page);
+			const search = page.getByRole('combobox', { name: 'Find a station' });
+			await search.focus();
+			await page.clock.runFor(61_000);
+			await expect(page.getByRole('status').filter({ hasText: heading })).toBeAttached();
+			await expect(search).toBeFocused();
+			await page.waitForLoadState('networkidle');
+			await page.clock.runFor(130_000);
+			expect(requests).toBe(1);
+		});
+	}
+});
+
+test.describe('a train that has ended', () => {
+	for (const { minutes, refreshes } of [{ minutes: 50, refreshes: 1 }, { minutes: 90, refreshes: 0 }]) {
+		test(`${minutes} minutes ago is refreshed by itself: ${refreshes}`, async ({ page }) => {
+			let requests = 0;
+			page.on('request', (request) => {
+				if (request.url().includes('__data.json')) requests++;
+			});
+			await page.clock.install({ time: LATE_END + minutes * 60_000 });
+			await open(page, LATE);
+			await page.clock.runFor(61_000);
+			await page.waitForTimeout(300);
+			expect(requests).toBe(refreshes);
+			await page.waitForLoadState('networkidle');
+			await page.getByRole('button', { name: 'Refresh' }).click();
+			await expect.poll(() => requests).toBe(refreshes + 1);
+		});
+	}
+
+	test('while the page was hidden is refreshed one last time', async ({ page }) => {
+		let requests = 0;
+		page.on('request', (request) => {
+			if (request.url().includes('__data.json')) requests++;
+		});
+		const setVisibility = (value: 'visible' | 'hidden') =>
+			page.evaluate((value) => {
+				Object.defineProperty(document, 'visibilityState', { value, configurable: true });
+				document.dispatchEvent(new Event('visibilitychange'));
+			}, value);
+		await page.clock.install({ time: LATE_END - 3_600_000 });
+		await open(page, LATE);
+		await setVisibility('hidden');
+		await page.clock.runFor(4 * 3_600_000);
+		expect(requests).toBe(0);
+		await setVisibility('visible');
+		await expect.poll(() => requests).toBe(1);
+		await page.waitForLoadState('networkidle');
+		await page.clock.runFor(130_000);
+		await page.waitForTimeout(300);
+		expect(requests).toBe(1);
+	});
 });
