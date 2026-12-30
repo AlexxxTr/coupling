@@ -2,14 +2,18 @@ namespace eng
 
 // Which names are drawn, and where. Names are placed one by one, the most important first, and
 // a name that would overlap an earlier one is left out. The stops of a route go before all others.
+// Where a town gives way to a stop, no smaller town takes its place: a map that names
+// Deurne but not Antwerp is misleading.
 
 const LABEL: f32 = 3.0
 const TOWN_LABEL: f32 = 5.0
 const STATION_LABEL: f32 = 6.0
 
-/// From this zoom on, every town may be named. Before it, only the large ones.
-const ALL_TOWNS_ZOOM: f64 = 9.0
+/// Large towns may be named at every zoom, medium ones and then all of them from these zooms on.
 const LARGE_TOWN: f32 = 50000.0
+const MEDIUM_TOWNS_ZOOM: f64 = 9.0
+const MEDIUM_TOWN: f32 = 15000.0
+const ALL_TOWNS_ZOOM: f64 = 10.0
 const STATION_NAMES_ZOOM: f64 = 11.0
 
 /// A label's box is 14 px high. Letters like "g" hang below the baseline.
@@ -19,6 +23,15 @@ const BELOW_BASELINE: f64 = 3.0
 const DOT_GAP: f64 = 1.0
 
 @derive(Copy) struct LabelBox { left: f64, right: f64, top: f64, bottom: f64 }
+
+/// The room that is no longer free.
+struct Taken {
+    names: Vec<LabelBox>
+    /// How many of `names` are of stops. They come first.
+    stops: u64
+    /// Around where towns would be named if there was no stop. Only other towns stay out of it.
+    lost_towns: Vec<LabelBox>
+}
 
 /// Label indexes, the most important first: towns by population, then the stations on the map by rank.
 /// Equal ones stay in file order.
@@ -40,11 +53,12 @@ fn largest_first(a: f32, b: f32) -> Ordering {
 }
 
 pub fn draw_labels(map: Map, highlight: Highlight, view: View, mut out: [f32], mut at: u64) fails { BufferFull } {
-    let taken: Vec<LabelBox> = []
+    let taken = Taken { names: [], stops: 0, lost_towns: [] }
     let town_count = map.towns.len()
     for station in highlight.stops {
         place_label(map, highlight, view, town_count.to_u32() + station, mut taken, mut out, mut at)?
     }
+    taken.stops = taken.names.len()
     for index in map.label_order {
         let is_stop = index.to_u64() >= town_count && highlight.roles[index.to_u64() - town_count] != .None
         if is_stop || !may_be_named(map, index, view.zoom) { continue }
@@ -54,12 +68,13 @@ pub fn draw_labels(map: Map, highlight: Highlight, view: View, mut out: [f32], m
 
 fn may_be_named(map: Map, index: u32, zoom: f64) -> bool {
     if index.to_u64() >= map.towns.len() { return zoom >= STATION_NAMES_ZOOM }
-    zoom >= ALL_TOWNS_ZOOM || map.towns[index.to_u64()].population >= LARGE_TOWN
+    if zoom >= ALL_TOWNS_ZOOM { return true }
+    map.towns[index.to_u64()].population >= (if zoom >= MEDIUM_TOWNS_ZOOM { MEDIUM_TOWN } else { LARGE_TOWN })
 }
 
 /// Draws the label if its box is still free. Labels out of view take their place too: if they
 /// didn't, names near the edge would come and go while the map is dragged.
-fn place_label(map: Map, highlight: Highlight, view: View, index: u32, mut taken: Vec<LabelBox>, mut out: [f32], mut at: u64) fails { BufferFull } {
+fn place_label(map: Map, highlight: Highlight, view: View, index: u32, mut taken: Taken, mut out: [f32], mut at: u64) fails { BufferFull } {
     let i = index.to_u64()
     let is_town = i < map.towns.len()
     let place = if is_town { map.towns[i].at } else { map.stations[i - map.towns.len()].at }
@@ -72,16 +87,30 @@ fn place_label(map: Map, highlight: Highlight, view: View, index: u32, mut taken
     }
     let half = map.label_widths[i].to_f64() / 2.0
     let box = LabelBox { left: x - half, right: x + half, top: baseline - ABOVE_BASELINE, bottom: baseline + BELOW_BASELINE }
-    for other in taken {
-        if overlaps(box, other) { return }
+    for n in 0..taken.names.len() {
+        if !overlaps(box, taken.names[n]) { continue }
+        if is_town && n < taken.stops { taken.lost_towns.push(widened(box)) }
+        return
     }
-    taken.push(box)
+    if is_town {
+        for other in taken.lost_towns {
+            if overlaps(box, other) { return }
+        }
+    }
+    taken.names.push(box)
     if !overlaps(box, LabelBox { left: 0.0, right: view.w, top: 0.0, bottom: view.h }) { return }
     put(LABEL, mut out, mut at)?
     put(if is_town { TOWN_LABEL } else { STATION_LABEL }, mut out, mut at)?
     put(index.to_f32(), mut out, mut at)?
     put(x.to_f32(), mut out, mut at)?
     put(baseline.to_f32(), mut out, mut at)?
+}
+
+/// With room for one more name on every side: a small town right beside the missing name also
+/// looks as if it replaces it.
+fn widened(box: LabelBox) -> LabelBox {
+    let margin = ABOVE_BASELINE + BELOW_BASELINE
+    LabelBox { left: box.left - margin, right: box.right + margin, top: box.top - margin, bottom: box.bottom + margin }
 }
 
 fn overlaps(a: LabelBox, b: LabelBox) -> bool {

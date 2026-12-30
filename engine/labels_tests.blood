@@ -42,8 +42,8 @@ test "two overlapping labels: only the higher population is drawn" {
 
 test "with equal populations the first town is drawn" {
     let (words, _) = tiny_map()
-    put_town(mut words, TOWN_0, 4.0, 50.01, 700.0)
-    put_town(mut words, TOWN_1, 4.01, 50.01, 700.0)
+    put_town(mut words, TOWN_0, 4.0, 50.01, 70000.0)
+    put_town(mut words, TOWN_1, 4.01, 50.01, 70000.0)
     assert names(words, 4.1, 50.0, 9.0) == [0u32]
 }
 
@@ -54,6 +54,15 @@ test "below zoom 9 only towns of 50 000 or more are named" {
     assert names(words, 4.1, 50.0, 6.5) == [1u32]
     assert names(words, 4.1, 50.0, 8.99) == [1u32]
     assert names(words, 4.1, 50.0, 9.0) == [1u32, 0]
+}
+
+test "below zoom 10 only towns of 15 000 or more are named" {
+    let (words, _) = tiny_map()
+    put_town(mut words, TOWN_0, 4.0, 50.01, 14999.0)
+    put_town(mut words, TOWN_1, 4.2, 50.01, 15000.0)
+    assert names(words, 4.1, 50.0, 9.0) == [1u32]
+    assert names(words, 4.1, 50.0, 9.99) == [1u32]
+    assert names(words, 4.1, 50.0, 10.0) == [1u32, 0]
 }
 
 test "station labels appear from zoom 11, highest rank first" {
@@ -132,4 +141,45 @@ test "a name just out of view still keeps its place" {
     // Town 0 is at -24 px and town 1 at 5 px.
     let list = names(words, 4.0 + 424.0 / 1456.36, 50.1, 11.0)
     assert !list.contains(0) && !list.contains(1)
+}
+
+/// The same as `names`, with a route that stops only at station A.
+fn names_with_stop(words: [u32], lon: f64, lat: f64, zoom: f64) -> Vec<u32> {
+    let hd = open_map(words, floats_of(words), tiny_widths())
+    let _ = set_highlight(hd, [1u32, 10, 1, 0, 1, 0])
+    let found: Vec<u32> = []
+    for command in move drawn(hd, lon, lat, zoom) {
+        if command.kind == 3 { found.push(command.rest[0].to_u32()) }
+    }
+    close_map(hd)
+    found
+}
+
+test "a town that gives way to a stop is not replaced by a smaller neighbour" {
+    // Upwards from A: its own name, that of town 0 half over it, and that of town 1 half over town 0's.
+    let (words, _) = tiny_map()
+    put_town(mut words, TOWN_0, 4.0, 50.0353, 200000.0)
+    put_town(mut words, TOWN_1, 4.0, 50.053, 60000.0)
+    assert names(words, 4.1, 50.0, 9.0) == [0u32]
+    assert names_with_stop(words, 4.1, 50.0, 9.0) == [2u32]
+    // Also when town 1 is 10 px above the name that is missing, but not at 15 px.
+    put_town(mut words, TOWN_1, 4.0, 50.0777, 60000.0)
+    assert names(words, 4.1, 50.0, 9.0) == [0u32, 1]
+    assert names_with_stop(words, 4.1, 50.0, 9.0) == [2u32]
+    put_town(mut words, TOWN_1, 4.0, 50.0865, 60000.0)
+    assert names_with_stop(words, 4.1, 50.0, 9.0) == [2u32, 1]
+    put_town(mut words, TOWN_1, 4.0, 50.053, 60000.0)
+    // On its own, town 1 does have room beside the stop.
+    put_town(mut words, TOWN_0, 4.4, 50.0353, 200000.0)
+    assert names_with_stop(words, 4.1, 50.0, 9.0) == [2u32, 0, 1]
+}
+
+test "a town that gives way to a stop leaves its room to stations" {
+    // The same with station B instead of town 1.
+    let (words, _) = tiny_map()
+    put_town(mut words, TOWN_0, 4.0, 50.0089, 200000.0)
+    put_town(mut words, TOWN_1, 4.0, 51.0, 500.0)
+    words[STATION_B] = std.f32.to_bits(4.0)
+    words[STATION_B + 1] = std.f32.to_bits(50.0076)
+    assert names_with_stop(words, 4.1, 50.0, 11.0) == [2u32, 3, 4]
 }
