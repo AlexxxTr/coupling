@@ -8,6 +8,20 @@ A website that shows Belgian trains (NMBS only) on a map.
 
 Everything on the map is also in the panel beside it, which works without JavaScript and with only a keyboard.
 
+## Use cases
+
+As a user, I want an intuitive user interface that is accessible and easy to navigate.
+As a user, I want to see the route of a specific train, overlaid on a Belgian map.
+As a user, I want my journey to be visualized so I can see where I will go and what layovers I have.
+
+## Requirements
+
+The map should be a minimally rendered map of Belgium, it should not have too many details, but the railroads should be clear.
+If only a single train is selected, its route should be highlighted in red, and a list of stations should be shown.
+If a route has been entered (to and from) all possible routes should be displayed that are available that selected day, with clear color coding.
+
+The site differs from that last point on purpose: it shows up to six journeys from a chosen time, and "Earlier" and "Later" lead to the others.
+
 ## Running it
 
 You need Docker with Compose.
