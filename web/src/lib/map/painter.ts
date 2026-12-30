@@ -17,57 +17,6 @@ const PATH_WORDS = 1000;
 const HALO = 3;
 const DASH = [8, 6];
 
-/** Paints one frame in CSS pixels: the caller scales the canvas for sharp screens. */
-export function paint(ctx: CanvasRenderingContext2D, list: Float32Array, labels: string[], theme: Theme) {
-  ctx.save();
-  ctx.setTransform(1, 0, 0, 1, 0, 0);
-  ctx.fillStyle = theme.background;
-  ctx.fillRect(0, 0, ctx.canvas.width, ctx.canvas.height);
-  ctx.restore();
-
-  fillLand(ctx, list, theme.land);
-
-  ctx.lineJoin = 'round';
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'alphabetic';
-  for (let at = 0; at < list.length;) {
-    const command = list[at]!;
-    const style = list[at + 1]!;
-    if (command === LINE || command === DASHED_LINE) {
-      const look = theme.lines[style];
-      const pathEnd = look?.outline ? Infinity : at + PATH_WORDS;
-      ctx.beginPath();
-      while (list[at] === command && list[at + 1] === style && at < pathEnd) at = trace(ctx, list, at);
-      if (look) strokePath(ctx, look, command === DASHED_LINE);
-    } else if (command === CIRCLE) {
-      const look = theme.dots[style];
-      if (look) {
-        ctx.beginPath();
-        ctx.arc(list[at + 2]!, list[at + 3]!, list[at + 4]!, 0, 2 * Math.PI);
-        ctx.fillStyle = look.fill;
-        ctx.fill();
-        ctx.strokeStyle = look.stroke;
-        ctx.lineWidth = look.width;
-        ctx.stroke();
-      }
-      at += 5;
-    } else if (command === LABEL) {
-      const look = theme.labels[style];
-      const text = labels[list[at + 2]!];
-      if (look && text) {
-        const [x, y] = [list[at + 3]!, list[at + 4]!];
-        ctx.font = look.font;
-        ctx.strokeStyle = look.halo;
-        ctx.lineWidth = HALO;
-        ctx.strokeText(text, x, y);
-        ctx.fillStyle = look.colour;
-        ctx.fillText(text, x, y);
-      }
-      at += 5;
-    } else throw new Error(`Unknown command ${command} in the draw list`);
-  }
-}
-
 /** Adds the line at `at` to the path and returns where the next command is. */
 function trace(ctx: CanvasRenderingContext2D, list: Float32Array, at: number): number {
   const end = at + 3 + 2 * list[at + 2]!;
@@ -78,7 +27,11 @@ function trace(ctx: CanvasRenderingContext2D, list: Float32Array, at: number): n
   return end;
 }
 
-function strokePath(ctx: CanvasRenderingContext2D, { colour, width, outline }: LineLook, dashed: boolean) {
+function strokePath(
+  ctx: CanvasRenderingContext2D,
+  { colour, width, outline }: LineLook,
+  dashed: boolean,
+) {
   // Round ends close the small gaps in routes. On thin lines they don't show, but do take time.
   ctx.lineCap = dashed || width < 2 ? 'butt' : 'round';
   if (outline) {
@@ -107,17 +60,75 @@ function fillLand(ctx: CanvasRenderingContext2D, list: Float32Array, land: strin
   ctx.beginPath();
   for (let at = 0; at < list.length;) {
     const command = list[at]!;
-    if (command !== LINE && command !== DASHED_LINE) {
+    if (command === LINE || command === DASHED_LINE) {
+      const end = at + 3 + 2 * list[at + 2]!;
+      const closed = list[at + 3] === list[end - 2] && list[at + 4] === list[end - 1];
+      if (command === LINE && list[at + 1] === COUNTRY_BORDER && closed) trace(ctx, list, at);
+      at = end;
+    } else {
       at += 5;
-      continue;
     }
-    const end = at + 3 + 2 * list[at + 2]!;
-    const closed = list[at + 3] === list[end - 2] && list[at + 4] === list[end - 1];
-    if (command === LINE && list[at + 1] === COUNTRY_BORDER && closed) trace(ctx, list, at);
-    at = end;
   }
   ctx.fillStyle = land;
   ctx.fill('evenodd');
+}
+
+/** Paints one frame in CSS pixels: the caller scales the canvas for sharp screens. */
+export function paint(
+  ctx: CanvasRenderingContext2D,
+  list: Float32Array,
+  labels: string[],
+  theme: Theme,
+) {
+  ctx.save();
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.fillStyle = theme.background;
+  ctx.fillRect(0, 0, ctx.canvas.width, ctx.canvas.height);
+  ctx.restore();
+
+  fillLand(ctx, list, theme.land);
+
+  ctx.lineJoin = 'round';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'alphabetic';
+  for (let at = 0; at < list.length;) {
+    const command = list[at]!;
+    const style = list[at + 1]!;
+    if (command === LINE || command === DASHED_LINE) {
+      const look = theme.lines[style];
+      const pathEnd = look?.outline ? Infinity : at + PATH_WORDS;
+      ctx.beginPath();
+      while (list[at] === command && list[at + 1] === style && at < pathEnd) {
+        at = trace(ctx, list, at);
+      }
+      if (look) strokePath(ctx, look, command === DASHED_LINE);
+    } else if (command === CIRCLE) {
+      const look = theme.dots[style];
+      if (look) {
+        ctx.beginPath();
+        ctx.arc(list[at + 2]!, list[at + 3]!, list[at + 4]!, 0, 2 * Math.PI);
+        ctx.fillStyle = look.fill;
+        ctx.fill();
+        ctx.strokeStyle = look.stroke;
+        ctx.lineWidth = look.width;
+        ctx.stroke();
+      }
+      at += 5;
+    } else if (command === LABEL) {
+      const look = theme.labels[style];
+      const text = labels[list[at + 2]!];
+      if (look && text) {
+        const [x, y] = [list[at + 3]!, list[at + 4]!];
+        ctx.font = look.font;
+        ctx.strokeStyle = look.halo;
+        ctx.lineWidth = HALO;
+        ctx.strokeText(text, x, y);
+        ctx.fillStyle = look.colour;
+        ctx.fillText(text, x, y);
+      }
+      at += 5;
+    } else throw new Error(`Unknown command ${command} in the draw list`);
+  }
 }
 
 /** Measures names in the font they are painted in. Only in the browser. */

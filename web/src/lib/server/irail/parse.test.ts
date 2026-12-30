@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { UnavailableError } from './client.ts';
+import UnavailableError from './unavailable-error.ts';
 import { parseBoard, parseJourneys, parseTrain } from './parse.ts';
 
 // Tests reach into raw iRail JSON
@@ -63,7 +63,7 @@ describe('parseBoard', () => {
 
   it('a single object instead of a list gives one entry', () => {
     const body = fixture('liveboard-ghent-departures');
-    body.departures.departure = body.departures.departure[0];
+    [body.departures.departure] = body.departures.departure;
     expect(parseBoard(body, 'departure')).toHaveLength(1);
   });
 
@@ -139,7 +139,11 @@ describe('parseTrain', () => {
   it('a stop where only the arrival is cancelled keeps its departure', () => {
     const body = fixture('vehicle-ic508');
     body.stops.stop[1].arrivalCanceled = '1';
-    expect(parseTrain(body).stops[1]).toMatchObject({ arrival: null, departure: 1798703880, cancelled: false });
+    expect(parseTrain(body).stops[1]).toMatchObject({
+      arrival: null,
+      departure: 1798703880,
+      cancelled: false,
+    });
   });
 
   it('the first stop is cancelled with its departure, the last with its arrival', () => {
@@ -252,9 +256,9 @@ describe('parseJourneys', () => {
   it('a single via and a single stop may be objects instead of lists', () => {
     const body = fixture('connections-ghent-liege');
     const { vias } = body.connection[1];
-    vias.via = vias.via[0];
-    vias.via.departure.stops.stop = vias.via.departure.stops.stop[0];
-    body.connection = body.connection[1];
+    [vias.via] = vias.via;
+    [vias.via.departure.stops.stop] = vias.via.departure.stops.stop;
+    [, body.connection] = body.connection;
     expect(parseJourneys(body)[0]?.legs[1]?.stops).toEqual([SOUTH, NORTH, LIEGE]);
   });
 
@@ -323,7 +327,7 @@ describe('malformed answers throw UnavailableError, never a TypeError', () => {
     },
   ];
   describe.each(Object.entries(parsers))('%s', (_, parse) => {
-    it.each(broken.map((body) => [JSON.stringify(body), body]))('%s', (_, body) => {
+    it.each(broken.map((body) => [JSON.stringify(body), body]))('%s', (_text, body) => {
       expect(() => parse(body)).toThrow(UnavailableError);
     });
   });
@@ -334,7 +338,8 @@ describe('malformed answers throw UnavailableError, never a TypeError', () => {
     expect(() => parseBoard(body, 'departure')).toThrow(UnavailableError);
   });
 
-  // None of these may pass for "no items": that would show an empty board or a wrong direct journey.
+  // None of these may pass for "no items": that would show an empty board or a wrong direct
+  // journey.
   const notLists: unknown[] = [
     'oops',
     7,
@@ -368,7 +373,7 @@ describe('malformed answers throw UnavailableError, never a TypeError', () => {
 
   it('one bare via instead of the list object', () => {
     const body = fixture('connections-ghent-liege');
-    body.connection[1].vias = body.connection[1].vias.via[0];
+    [body.connection[1].vias] = body.connection[1].vias.via;
     expect(() => parseJourneys(body)).toThrow(UnavailableError);
   });
 

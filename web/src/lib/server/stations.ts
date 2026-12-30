@@ -9,6 +9,24 @@ const byId = new Map(stations.map((station) => [station.id, station]));
 /** A name as the texts that a query word can start: from each of its words to the end. */
 type Searchable = string[];
 
+function toWords(text: string): string[] {
+  return (
+    text
+      .normalize('NFD')
+      .replace(/\p{M}/gu, '')
+      .toLowerCase()
+      .replaceAll('œ', 'oe')
+      .replaceAll('ß', 'ss')
+      .match(/[\p{L}\p{N}]+/gu) ?? []
+  );
+}
+
+/** "Braine-l'Alleud" becomes brainelalleud, lalleud, alleud, so that "lalleud" is found too. */
+function toSearchable(name: string): Searchable {
+  const words = toWords(name);
+  return words.map((_, i) => words.slice(i).join(''));
+}
+
 const index = stations.map((station) => ({
   station,
   names: [station.name, ...station.altNames].map(toSearchable),
@@ -17,6 +35,17 @@ const index = stations.map((station) => ({
 /** Ids are compared as they are: most have 9 digits, but not all. */
 export function stationById(id: string): StationMeta | null {
   return byId.get(id) ?? null;
+}
+
+const NO_MATCH = 3;
+
+/** Lower is better. */
+function matchGroup(names: Searchable[], words: string[], whole: string): number {
+  if (names.some(([full]) => full === whole)) return 0;
+  if (names.some(([full]) => full!.startsWith(whole))) return 1;
+  const texts = names.flat();
+  if (words.every((word) => texts.some((text) => text.startsWith(word)))) return 2;
+  return NO_MATCH;
 }
 
 /**
@@ -39,33 +68,4 @@ export function searchStations(q: string, limit = 8): StationMeta[] {
     )
     .slice(0, limit)
     .map(({ station }) => station);
-}
-
-const NO_MATCH = 3;
-
-/** Lower is better. */
-function matchGroup(names: Searchable[], words: string[], whole: string): number {
-  if (names.some(([full]) => full === whole)) return 0;
-  if (names.some(([full]) => full!.startsWith(whole))) return 1;
-  const texts = names.flat();
-  if (words.every((word) => texts.some((text) => text.startsWith(word)))) return 2;
-  return NO_MATCH;
-}
-
-/** "Braine-l'Alleud" becomes brainelalleud, lalleud, alleud, so that "lalleud" is found too. */
-function toSearchable(name: string): Searchable {
-  const words = toWords(name);
-  return words.map((_, i) => words.slice(i).join(''));
-}
-
-function toWords(text: string): string[] {
-  return (
-    text
-      .normalize('NFD')
-      .replace(/\p{M}/gu, '')
-      .toLowerCase()
-      .replaceAll('œ', 'oe')
-      .replaceAll('ß', 'ss')
-      .match(/[\p{L}\p{N}]+/gu) ?? []
-  );
 }

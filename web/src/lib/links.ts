@@ -5,8 +5,8 @@ const NIGHT_ENDS = '05:00';
 
 /**
  * The page of a train that is at some station at this moment (unix seconds, as scheduled).
- * iRail's date for a train is the day it starts, which a station doesn't tell. So at night the moment
- * goes along, and the train page finds the right day.
+ * iRail's date for a train is the day it starts, which a station doesn't tell. So at night the
+ * moment goes along, and the train page finds the right day.
  */
 export function trainUrl(trainId: string, time: number): string {
   const there = shift(time, 0);

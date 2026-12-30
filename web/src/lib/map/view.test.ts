@@ -5,38 +5,49 @@ import {
 } from './view.ts';
 
 const SIZE = { w: 880, h: 800 };
-const BRUSSELS: View = { ...at(4.36, 50.85), zoom: 11 };
-
 function at(lon: number, lat: number) {
   const { x, y } = worldAt(lon, lat);
   return { cx: x, cy: y };
 }
 
+const BRUSSELS: View = { ...at(4.36, 50.85), zoom: 11 };
+
 /** Where a place is on the screen, by the engine's formula. */
 function pixel(view: View, place: Point): Point {
   const scale = 256 * 2 ** view.zoom;
-  return { x: (place.x - view.cx) * scale + SIZE.w / 2, y: (place.y - view.cy) * scale + SIZE.h / 2 };
+  return {
+    x: (place.x - view.cx) * scale + SIZE.w / 2,
+    y: (place.y - view.cy) * scale + SIZE.h / 2,
+  };
 }
 
 /** The box around all tracks and borders in the real map.bin. */
 function dataBox() {
   const file = readFileSync(new URL('../../../static/map/map.bin', import.meta.url));
   const bytes = new Uint8Array(file).buffer;
-  const [, , , edges = 0, points = 0, stations = 0, links = 0, towns = 0, borders = 0, borderPoints = 0] = new Uint32Array(bytes, 0, 10);
+  const [
+    edges = 0,
+    points = 0,
+    stations = 0,
+    links = 0,
+    towns = 0,
+    borders = 0,
+    borderPoints = 0,
+  ] = new Uint32Array(bytes, 0, 10).slice(3);
   const floats = new Float32Array(bytes);
   const pointsAt = 10 + edges * 6;
   const borderPointsAt = pointsAt + points * 2 + stations * 4 + links * 3 + towns * 3 + borders * 3;
   const box = {
     west: Infinity, south: Infinity, east: -Infinity, north: -Infinity,
   };
-  for (const [start, count] of [[pointsAt, points], [borderPointsAt, borderPoints]] as const) {
+  ([[pointsAt, points], [borderPointsAt, borderPoints]] as const).forEach(([start, count]) => {
     for (let i = start; i < start + count * 2; i += 2) {
       box.west = Math.min(box.west, floats[i]!);
       box.east = Math.max(box.east, floats[i]!);
       box.south = Math.min(box.south, floats[i + 1]!);
       box.north = Math.max(box.north, floats[i + 1]!);
     }
-  }
+  });
   return box;
 }
 
@@ -44,13 +55,16 @@ describe('move', () => {
   it('zooming at a point keeps that point still', () => {
     const mouse = { x: 700, y: 130 };
     const scale = 256 * 2 ** BRUSSELS.zoom;
-    const place = { x: BRUSSELS.cx + (mouse.x - 440) / scale, y: BRUSSELS.cy + (mouse.y - 400) / scale };
-    for (const zoom of [10.2, 11.4, 13]) {
+    const place = {
+      x: BRUSSELS.cx + (mouse.x - 440) / scale,
+      y: BRUSSELS.cy + (mouse.y - 400) / scale,
+    };
+    [10.2, 11.4, 13].forEach((zoom) => {
       const zoomed = move(BRUSSELS, SIZE, mouse, mouse, zoom);
       expect(zoomed.zoom).toBe(zoom);
       expect(pixel(zoomed, place).x).toBeCloseTo(mouse.x, 6);
       expect(pixel(zoomed, place).y).toBeCloseTo(mouse.y, 6);
-    }
+    });
   });
 
   it('dragging takes the place under the finger along', () => {
@@ -153,8 +167,16 @@ describe('Gesture', () => {
     const gesture = new Gesture();
     gesture.down(1, { x: 50, y: 50 });
     expect(gesture.move(1, { x: 53, y: 50 })).toBeNull();
-    expect(gesture.move(1, { x: 80, y: 50 })).toEqual({ from: { x: 50, y: 50 }, to: { x: 80, y: 50 }, zoom: 0 });
-    expect(gesture.move(1, { x: 50, y: 50 })).toEqual({ from: { x: 80, y: 50 }, to: { x: 50, y: 50 }, zoom: 0 });
+    expect(gesture.move(1, { x: 80, y: 50 })).toEqual({
+      from: { x: 50, y: 50 },
+      to: { x: 80, y: 50 },
+      zoom: 0,
+    });
+    expect(gesture.move(1, { x: 50, y: 50 })).toEqual({
+      from: { x: 80, y: 50 },
+      to: { x: 50, y: 50 },
+      zoom: 0,
+    });
     expect(gesture.up(1)).toBeNull();
   });
 
@@ -174,7 +196,11 @@ describe('Gesture', () => {
     gesture.down(1, { x: 100, y: 100 });
     gesture.down(2, { x: 200, y: 100 });
     expect(gesture.up(2)).toBeNull();
-    expect(gesture.move(1, { x: 101, y: 100 })).toEqual({ from: { x: 100, y: 100 }, to: { x: 101, y: 100 }, zoom: 0 });
+    expect(gesture.move(1, { x: 101, y: 100 })).toEqual({
+      from: { x: 100, y: 100 },
+      to: { x: 101, y: 100 },
+      zoom: 0,
+    });
     expect(gesture.up(1)).toBeNull();
   });
 

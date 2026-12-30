@@ -1,4 +1,3 @@
-import { json } from '@sveltejs/kit';
 import { searchStations } from '#lib/server/stations.ts';
 import type { StationRef } from '#lib/types.ts';
 import type { RequestHandler } from './$types';
@@ -9,5 +8,5 @@ export const GET: RequestHandler = ({ url }) => {
     id,
     name,
   }));
-  return json(found);
+  return Response.json(found);
 };

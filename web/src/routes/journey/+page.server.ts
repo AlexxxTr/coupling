@@ -11,7 +11,8 @@ import type { PageServerLoad } from './$types';
 function toField(value: string | null): StationField {
   const text = (value ?? '').trim().slice(0, 100);
   const station = stationById(text) ?? searchStations(text, 1)[0];
-  return station ? { text: station.name, chosen: { id: station.id, name: station.name } } : { text, chosen: null };
+  if (!station) return { text, chosen: null };
+  return { text: station.name, chosen: { id: station.id, name: station.name } };
 }
 
 export const load: PageServerLoad = async ({

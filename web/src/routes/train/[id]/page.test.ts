@@ -3,6 +3,7 @@ import {
   afterEach, beforeEach, describe, expect, test, vi,
 } from 'vitest';
 import type { Fetched, Train, TrainStop } from '#lib/types.ts';
+import oneByOne from '../../../../test/one-by-one.ts';
 
 const getTrain = vi.hoisted(() => vi.fn());
 vi.mock('#lib/server/irail/index.ts', async (original) => ({ ...(await original<object>()), getTrain }));
@@ -12,9 +13,16 @@ const { load } = await import('./+page.server.ts');
 const { default: Page } = await import('./+page.svelte');
 
 /** Belgian winter time on a day of December 2026. */
-const at = (day: number, hour: number, minute: number) => Date.UTC(2026, 11, day, hour - 1, minute) / 1000;
+const at = (day: number, hour: number, minute: number) => (
+  Date.UTC(2026, 11, day, hour - 1, minute) / 1000
+);
 
-const stop = (name: string, arrival: number | null, departure: number | null, more: Partial<TrainStop> = {}): TrainStop => ({
+const stop = (
+  name: string,
+  arrival: number | null,
+  departure: number | null,
+  more: Partial<TrainStop> = {},
+): TrainStop => ({
   station: { id: '008892007', name },
   arrival,
   departure,
@@ -133,7 +141,7 @@ describe('stops', () => {
   });
 
   test('a fully cancelled train says so', async () => {
-    getTrain.mockResolvedValue(fetched(day.map((stop) => ({ ...stop, cancelled: true }))));
+    getTrain.mockResolvedValue(fetched(day.map((running) => ({ ...running, cancelled: true }))));
     expect((await open('/train/IC508?date=2026-12-30')).text).toContain('This train is cancelled.');
     getTrain.mockResolvedValue(fetched(day));
     expect((await open('/train/IC508?date=2026-12-30')).text).not.toContain('ancelled');
@@ -170,10 +178,10 @@ describe('around midnight', () => {
 });
 
 describe('a link from a station at night', () => {
-  const nightOf = (day: number) => [
-    stop('A', null, at(day, 23, 9)),
-    stop('B', at(day + 1, 0, 21), at(day + 1, 0, 25)),
-    stop('C', at(day + 1, 0, 58), null),
+  const nightOf = (date: number) => [
+    stop('A', null, at(date, 23, 9)),
+    stop('B', at(date + 1, 0, 21), at(date + 1, 0, 25)),
+    stop('C', at(date + 1, 0, 58), null),
   ];
   /** What iRail answers for each date. */
   function answers(byDate: Record<string, TrainStop[] | Error>) {
@@ -247,9 +255,9 @@ describe('a link from a station at night', () => {
 
   test('a moment that is not valid is ignored', async () => {
     answers({ '2026-12-31': nightOf(31) });
-    for (const bad of ['banana', '', String(at(30, 0, 25)), String(at(31, 12, 0))]) {
+    await oneByOne(['banana', '', String(at(30, 0, 25)), String(at(31, 12, 0))], async (bad) => {
       expect((await open(`/train/IC522?date=2026-12-31&at=${bad}`)).body).not.toContain('name="at"');
-    }
+    });
     expect(askedDates()).toEqual(Array(4).fill('2026-12-31'));
   });
 
@@ -260,8 +268,15 @@ describe('a link from a station at night', () => {
 });
 
 describe('the title', () => {
-  const cancel = (stops: TrainStop[], ...which: number[]) => stops.map((stop, i) => ({ ...stop, cancelled: which.includes(i) }));
-  const four = [day[0]!, day[1]!, stop('C', at(30, 9, 30), at(30, 9, 32)), stop('D', at(30, 9, 50), null)];
+  const cancel = (stops: TrainStop[], ...which: number[]) => (
+    stops.map((running, i) => ({ ...running, cancelled: which.includes(i) }))
+  );
+  const four = [
+    day[0]!,
+    day[1]!,
+    stop('C', at(30, 9, 30), at(30, 9, 32)),
+    stop('D', at(30, 9, 50), null),
+  ];
 
   test.each([
     ['the ends', [], 'A to D'],
@@ -311,5 +326,6 @@ describe('when iRail has nothing', () => {
 
 test('the page data has the train, with its stops in order, for the map', async () => {
   const { data } = await open('/train/IC508?date=2026-12-30');
-  expect((data as { train: Fetched<Train> }).train.data.stops.map((stop) => stop.station.name)).toEqual(['A', 'B', 'C']);
+  const { stops } = (data as { train: Fetched<Train> }).train.data;
+  expect(stops.map(({ station }) => station.name)).toEqual(['A', 'B', 'C']);
 });

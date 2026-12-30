@@ -2,20 +2,27 @@ import { readFileSync } from 'node:fs';
 import {
   afterEach, beforeEach, describe, expect, it, vi,
 } from 'vitest';
-import { MapEngine, MapUnavailable, type HighlightLayer } from './engine.ts';
+import { MapEngine, type HighlightLayer } from './engine.ts';
+import MapUnavailable from './map-unavailable.ts';
 import { fitBelgium, worldAt } from './view.ts';
 
 const [W, H] = [1280, 800];
 const COUNTRY = fitBelgium({ w: W, h: H });
 
 /** The real file, as fetch would give it. */
-const file = (name: string): ArrayBuffer => new Uint8Array(readFileSync(new URL(`../../../static/map/${name}`, import.meta.url))).buffer;
+const file = (name: string): ArrayBuffer => {
+  const bytes = readFileSync(new URL(`../../../static/map/${name}`, import.meta.url));
+  return new Uint8Array(bytes).buffer;
+};
 const read = async (name: string) => file(name);
 const measure = (text: string) => text.length * 6.5;
 const load = (options = {}) => MapEngine.load({ read, measure, ...options });
 
 /** A file with something changed; the others stay real. */
-const readWith = (changed: string, change: (bytes: ArrayBuffer) => ArrayBuffer) => async (name: string) => (name === changed ? change(file(name)) : file(name));
+const readWith = (
+  changed: string,
+  change: (bytes: ArrayBuffer) => ArrayBuffer,
+) => async (name: string) => (name === changed ? change(file(name)) : file(name));
 
 /** Every wasm instance that was made, oldest first, to look at its memory and to make it trap. */
 let instances: WebAssembly.Instance[];
@@ -38,7 +45,8 @@ afterEach(() => {
 
 /** A slice at address 0 is a real trap. After one, everything the instance is asked traps. */
 function trap(instance = instances.at(-1)!) {
-  const setHighlight = instance.exports.eng_set_highlight as (hd: bigint, at: number, length: number) => number;
+  type SetHighlight = (hd: bigint, at: number, length: number) => number;
+  const setHighlight = instance.exports.eng_set_highlight as SetHighlight;
   expect(() => setHighlight(0n, 0, 5)).toThrow(WebAssembly.RuntimeError);
 }
 
@@ -62,7 +70,8 @@ function station(engine: MapEngine, name: string): number {
 }
 
 function layer(engine: MapEngine, style: number, ...names: string[]): HighlightLayer {
-  return { style, legs: [{ allowRestricted: false, stations: names.map((name) => station(engine, name)) }] };
+  const stations = names.map((name) => station(engine, name));
+  return { style, legs: [{ allowRestricted: false, stations }] };
 }
 
 describe('MapEngine', () => {
@@ -91,9 +100,9 @@ describe('MapEngine', () => {
       engine.fit([1, 2, 3], W, H, 40);
       if (i % 50 === 0) engine.setHighlight(layers);
     };
-    for (let i = 0; i < 100; i++) round(i);
+    for (let i = 0; i < 100; i += 1) round(i);
     const before = memory();
-    for (let i = 0; i < 5000; i++) round(i);
+    for (let i = 0; i < 5000; i += 1) round(i);
     expect(memory()).toBe(before);
   }, 60_000); // takes about 4 s, and longer on a busy machine
 
@@ -139,7 +148,9 @@ describe('MapEngine', () => {
 });
 
 describe('after a crash', () => {
-  beforeEach(() => void vi.spyOn(console, 'warn').mockImplementation(() => {}));
+  beforeEach(() => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+  });
 
   it('a trap restarts the engine and restores the highlight', async () => {
     const engine = await load();
@@ -179,10 +190,8 @@ describe('after a crash', () => {
   it('gives up when the new instance does not start', async () => {
     const engine = await load();
     trap();
-    WebAssembly.Instance = class {
-      constructor() {
-        throw new WebAssembly.RuntimeError('unreachable');
-      }
+    WebAssembly.Instance = function BrokenInstance() {
+      throw new WebAssembly.RuntimeError('unreachable');
     } as unknown as typeof WebAssembly.Instance;
     expect(() => engine.frame(COUNTRY, W, H)).toThrow(MapUnavailable);
   });

@@ -11,7 +11,10 @@
 
   const map = createMapChannel();
   const openStation = ({ id }: { id: string }) => goto(`/station/${id}`);
-  /** On the map, the station of this very page can be clicked too. That shouldn't add a step to go back. */
+  /**
+   * On the map, the station of this very page can be clicked too. That shouldn't add a step to go
+   * back.
+   */
   const openFromMap = (station: { id: string }) => {
     if (page.url.pathname !== `/station/${station.id}`) openStation(station);
   };
@@ -23,7 +26,7 @@
     // On 'enter' the visitor may already have typed something.
     if (type !== 'enter') text = query();
     // The station search and the forms. A refresh is no navigation, and the tabs are links.
-    if (type === 'goto' || type === 'form') map.searches++;
+    if (type === 'goto' || type === 'form') map.searches += 1;
   });
 </script>
 
@@ -50,7 +53,9 @@
 </div>
 
 <!-- Last, so that the keyboard reaches the panel first: that has all the information. -->
-<div id="map-slot"><MapView shown={map.shown} searches={map.searches} onchoose={openFromMap} /></div>
+<div id="map-slot">
+  <MapView shown={map.shown} searches={map.searches} onchoose={openFromMap} />
+</div>
 
 <style>
   /*

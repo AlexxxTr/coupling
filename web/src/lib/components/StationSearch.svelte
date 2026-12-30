@@ -41,8 +41,13 @@
   let request: AbortController | undefined;
 
   let mounted = $state(false);
-  onMount(() => (mounted = true));
-  /** Not when the browser, or a visitor who was quicker than our script, has put other text in the field. */
+  onMount(() => {
+    mounted = true;
+  });
+  /**
+   * Not when the browser, or a visitor who was quicker than our script, has put other text in the
+   * field.
+   */
   const sendsId = $derived(mounted && chosen !== null && chosen.name === text);
 
   const message = $derived.by(() => {
@@ -52,7 +57,9 @@
     return found.length === 1 ? '1 station found' : `${found.length} stations found`;
   });
 
-  /** Also drops a question that is waiting or unanswered, so a late answer can't reopen the list. */
+  /**
+   * Also drops a question that is waiting or unanswered, so a late answer can't reopen the list.
+   */
   function close() {
     clearTimeout(timer);
     request?.abort();
@@ -63,17 +70,9 @@
 
   onDestroy(close);
 
-  function oninput() {
-    chosen = null;
-    active = -1;
-    clearTimeout(timer);
-    request?.abort();
-    if (text.trim() === '') close();
-    else timer = setTimeout(suggest, PAUSE_MS);
-  }
-
   async function suggest() {
-    const { signal } = (request = new AbortController());
+    request = new AbortController();
+    const { signal } = request;
     let stations: StationRef[] = [];
     let ok = true;
     try {
@@ -90,6 +89,15 @@
     await tick();
     // Make room for the list above a phone's keyboard.
     if (matchMedia('(max-width: 767px)').matches) root.scrollIntoView({ block: 'start' });
+  }
+
+  function oninput() {
+    chosen = null;
+    active = -1;
+    clearTimeout(timer);
+    request?.abort();
+    if (text.trim() === '') close();
+    else timer = setTimeout(suggest, PAUSE_MS);
   }
 
   function choose(station: StationRef) {
@@ -114,7 +122,9 @@
       event.preventDefault();
       if (found?.length) {
         const step = event.key === 'ArrowDown' ? 1 : -1;
-        active = active === -1 && step === -1 ? found.length - 1 : (active + step + found.length) % found.length;
+        active = active === -1 && step === -1
+          ? found.length - 1
+          : (active + step + found.length) % found.length;
         showActive();
       } else if (!found && text.trim() !== '') {
         close();

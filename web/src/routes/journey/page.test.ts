@@ -3,6 +3,7 @@ import {
   afterEach, beforeEach, describe, expect, test, vi,
 } from 'vitest';
 import type { Fetched, Journey, Leg } from '#lib/types.ts';
+import oneByOne from '../../../test/one-by-one.ts';
 
 const getJourneys = vi.hoisted(() => vi.fn());
 vi.mock('#lib/server/irail/index.ts', async (original) => ({ ...(await original<object>()), getJourneys }));
@@ -12,7 +13,9 @@ const { load } = await import('./+page.server.ts');
 const { default: Page } = await import('./+page.svelte');
 
 /** Belgian winter time on a day of December 2026. */
-const at = (day: number, hour: number, minute: number) => Date.UTC(2026, 11, day, hour - 1, minute) / 1000;
+const at = (day: number, hour: number, minute: number) => (
+  Date.UTC(2026, 11, day, hour - 1, minute) / 1000
+);
 
 const GHENT = { id: '008892007', name: 'Ghent-Sint-Pieters' };
 const BRUSSELS = { id: '008813003', name: 'Brussels-Central' };
@@ -53,7 +56,9 @@ const twoTrains = (first: Partial<Leg> = {}, second: Partial<Leg> = {}) => journ
     trainId: 'IC2', trainName: 'IC 2', from: BRUSSELS, departure: at(31, 10, 12), arrival: at(31, 11, 31), ...second,
   }),
 ]);
-const fetched = (data: Journey[], stale = false): Fetched<Journey[]> => ({ data, fetchedAt: at(30, 16, 37), stale });
+const fetched = (data: Journey[], stale = false): Fetched<Journey[]> => ({
+  data, fetchedAt: at(30, 16, 37), stale,
+});
 
 async function open(path: string) {
   const url = new URL(path, 'http://localhost');
@@ -122,12 +127,12 @@ describe('the address', () => {
   );
 
   test('without stations it asks for them, and that is not an error', async () => {
-    for (const path of ['/journey', '/journey?from=008892007', '/journey?to=+&from=']) {
+    await oneByOne(['/journey', '/journey?from=008892007', '/journey?to=+&from='], async (path) => {
       const { text, body, locals } = await open(path);
       expect(text).toContain('Choose a station to leave from and one to go to.');
       expect(body).toContain('action="/journey"');
       expect(locals.status).toBeUndefined();
-    }
+    });
     expect(getJourneys).not.toHaveBeenCalled();
   });
 
@@ -160,7 +165,9 @@ describe('the address', () => {
 
 describe('the journeys', () => {
   test('the page data has at most 6, in the order of the cards, for the map', async () => {
-    const list = Array.from({ length: 8 }, (_, i) => journey([leg({ departure: at(31, 9 + i, 26), arrival: at(31, 10 + i, 59) })]));
+    const list = Array.from({ length: 8 }, (_, i) => (
+      journey([leg({ departure: at(31, 9 + i, 26), arrival: at(31, 10 + i, 59) })])
+    ));
     getJourneys.mockResolvedValue(fetched(list));
     const { data, text } = await open(FULL);
     expect(data.journeys!.data).toEqual(list.slice(0, 6));
@@ -170,7 +177,8 @@ describe('the journeys', () => {
   });
 
   test('shows times, delays, duration and changes', async () => {
-    getJourneys.mockResolvedValue(fetched([twoTrains({ departureDelayMin: 3 }, { arrivalDelayMin: 7 })]));
+    const delayed = twoTrains({ departureDelayMin: 3 }, { arrivalDelayMin: 7 });
+    getJourneys.mockResolvedValue(fetched([delayed]));
     const { text } = await open(FULL);
     expect(text).toMatch(/Journey 1 09:26 \+3 min.* 11:31 \+7 min/);
     expect(text).toContain('2 h 05');
@@ -252,9 +260,9 @@ describe('when iRail has nothing', () => {
     expect(text).not.toContain('secret detail');
     expect(locals.status).toBe(503);
     // Without JavaScript the button must send the whole search again.
-    for (const name of ['from', 'to', 'date', 'time', 'by']) {
+    ['from', 'to', 'date', 'time', 'by'].forEach((name) => {
       expect(body).toMatch(new RegExp(`<input type="hidden" name="${name}"`));
-    }
+    });
   });
 
   test('old data says how old it is', async () => {

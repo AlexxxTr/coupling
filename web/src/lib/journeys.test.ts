@@ -3,14 +3,18 @@ import { changesBefore, pickJourneys } from './journeys.ts';
 import type { Journey, Leg } from './types.ts';
 
 /** Belgian winter time on a day of December 2026. */
-const at = (hour: number, minute: number, day = 31) => Date.UTC(2026, 11, day, hour - 1, minute) / 1000;
+const at = (hour: number, minute: number, day = 31) => (
+  Date.UTC(2026, 11, day, hour - 1, minute) / 1000
+);
 
 describe('pickJourneys', () => {
   const journey = (departure: number, arrival: number): Journey => ({
     departure, arrival, durationMin: (arrival - departure) / 60, changes: 0, legs: [],
   });
   /** Every hour on the hour, two hours long. */
-  const hourly = (from: number, count: number) => Array.from({ length: count }, (_, i) => journey(at(from + i, 0), at(from + i + 2, 0)));
+  const hourly = (from: number, count: number) => (
+    Array.from({ length: count }, (_, i) => journey(at(from + i, 0), at(from + i + 2, 0)))
+  );
 
   test('by departure: the first 6, in the order of the list', () => {
     const list = hourly(8, 8);
@@ -31,7 +35,9 @@ describe('pickJourneys', () => {
   });
 
   test('by arrival: works over midnight', () => {
-    const list = Array.from({ length: 8 }, (_, i) => journey(at(20, i * 20, 30), at(22, i * 20, 30)));
+    const list = Array.from({ length: 8 }, (_, i) => (
+      journey(at(20, i * 20, 30), at(22, i * 20, 30))
+    ));
     const picked = pickJourneys(list, { date: '2026-12-31', time: '00:20', by: 'arrival' });
     expect(picked).toEqual(list.slice(2));
   });
@@ -69,7 +75,9 @@ describe('changesBefore', () => {
     trainId: '', trainName: 'Walk', type: 'WALK', from: B, to: C,
   });
   const first = (more: Partial<Leg> = {}) => leg(at(9, 0), at(10, 0), more);
-  const second = (more: Partial<Leg> = {}) => leg(at(10, 10), at(11, 0), { from: B, to: C, ...more });
+  const second = (more: Partial<Leg> = {}) => (
+    leg(at(10, 10), at(11, 0), { from: B, to: C, ...more })
+  );
 
   test('a direct train has none', () => {
     expect(changesBefore([first()])).toEqual([null]);
@@ -97,17 +105,25 @@ describe('changesBefore', () => {
   });
 
   test('a planned change without any wait is not at risk', () => {
-    expect(changesBefore([first(), leg(at(10, 0), at(11, 0))])[1]).toMatchObject({ waitMin: 0, atRisk: false });
+    const changes = changesBefore([first(), leg(at(10, 0), at(11, 0))]);
+    expect(changes[1]).toMatchObject({ waitMin: 0, atRisk: false });
   });
 
   test('there is no waiting time for or after a cancelled train', () => {
-    for (const legs of [[first({ cancelled: true }), second()], [first({ arrivalDelayMin: 30 }), second({ cancelled: true })]]) {
+    [
+      [first({ cancelled: true }), second()],
+      [first({ arrivalDelayMin: 30 }), second({ cancelled: true })],
+    ].forEach((legs) => {
       expect(changesBefore(legs)[1]).toMatchObject({ waitMin: null, atRisk: false });
-    }
+    });
   });
 
   test('a walk between two trains is one change, where the next train leaves', () => {
-    const legs = [first(), walk(at(10, 0), at(10, 7)), leg(at(10, 15), at(11, 0), { from: C, to: A })];
+    const legs = [
+      first(),
+      walk(at(10, 0), at(10, 7)),
+      leg(at(10, 15), at(11, 0), { from: C, to: A }),
+    ];
     expect(changesBefore(legs)).toEqual([null, null, {
       station: C, plannedMin: 8, waitMin: 8, atRisk: false,
     }]);
@@ -116,6 +132,7 @@ describe('changesBefore', () => {
   });
 
   test('a walk at the start or the end is not a change', () => {
-    expect(changesBefore([walk(at(8, 50), at(9, 0)), first(), walk(at(10, 0), at(10, 7))])).toEqual([null, null, null]);
+    const legs = [walk(at(8, 50), at(9, 0)), first(), walk(at(10, 0), at(10, 7))];
+    expect(changesBefore(legs)).toEqual([null, null, null]);
   });
 });

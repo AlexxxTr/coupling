@@ -42,48 +42,14 @@
   function schedule() {
     clearTimeout(timer);
     if (isDone()) return;
+    // eslint-disable-next-line @typescript-eslint/no-use-before-define -- a circle: it calls this
     timer = setTimeout(refreshIfDue, Math.max(0, lastAttempt + REFRESH_MS - Date.now()));
-  }
-
-  function refreshIfDue() {
-    if (document.visibilityState !== 'visible' || isDone()) return;
-    if (Date.now() - lastAttempt < REFRESH_MS) schedule();
-    else refresh();
   }
 
   function situation() {
     if (unreachable) return 'unreachable';
     if (!fetched) return 'unavailable';
     return fetched.stale ? 'stale' : 'fresh';
-  }
-
-  async function refresh({ byHand = false } = {}) {
-    if (refreshing) return;
-    refreshing = true;
-    lastAttempt = Date.now();
-    const startedOn = visit;
-    const before = situation();
-    if (byHand) announcement = '';
-    // When `invalidate` can't reach the server, SvelteKit replaces the whole page by the error page.
-    // So first check with a request that costs the server nothing.
-    const reachable = await isServerReachable();
-    if (visit !== startedOn) return;
-    unreachable = !reachable;
-    const focused = document.activeElement;
-    if (reachable) await invalidate(dependency);
-    await tick();
-    if (visit !== startedOn) return;
-    refreshing = false;
-    schedule();
-    if (nothing) {
-      // Whatever had the focus may be gone, such as the button. Then the heading is read out instead.
-      const lostFocus = document.activeElement === document.body && focused !== document.body;
-      if (lostFocus) heading?.focus();
-      else announcement = nothing;
-      return;
-    }
-    // Every minute would be too much: by itself, only say it when something is different.
-    if (byHand || situation() !== before) announcement = describe();
   }
 
   async function isServerReachable(): Promise<boolean> {
@@ -102,9 +68,45 @@
     return `${what} updated at ${formatTime(fetched.fetchedAt)}`;
   }
 
+  async function refresh({ byHand = false } = {}) {
+    if (refreshing) return;
+    refreshing = true;
+    lastAttempt = Date.now();
+    const startedOn = visit;
+    const before = situation();
+    if (byHand) announcement = '';
+    // When `invalidate` can't reach the server, SvelteKit replaces the whole page by the error
+    // page. So first check with a request that costs the server nothing.
+    const reachable = await isServerReachable();
+    if (visit !== startedOn) return;
+    unreachable = !reachable;
+    const focused = document.activeElement;
+    if (reachable) await invalidate(dependency);
+    await tick();
+    if (visit !== startedOn) return;
+    refreshing = false;
+    schedule();
+    if (nothing) {
+      // Whatever had the focus may be gone, such as the button. Then the heading is read out
+      // instead.
+      const lostFocus = document.activeElement === document.body && focused !== document.body;
+      if (lostFocus) heading?.focus();
+      else announcement = nothing;
+      return;
+    }
+    // Every minute would be too much: by itself, only say it when something is different.
+    if (byHand || situation() !== before) announcement = describe();
+  }
+
+  function refreshIfDue() {
+    if (document.visibilityState !== 'visible' || isDone()) return;
+    if (Date.now() - lastAttempt < REFRESH_MS) schedule();
+    else refresh();
+  }
+
   // Also runs when the next page keeps this component, as from one train to another.
   afterNavigate(() => {
-    visit++;
+    visit += 1;
     lastAttempt = Date.now();
     refreshing = false;
     unreachable = false;
@@ -115,7 +117,7 @@
   onMount(() => {
     document.addEventListener('visibilitychange', refreshIfDue);
     return () => {
-      visit++;
+      visit += 1;
       document.removeEventListener('visibilitychange', refreshIfDue);
       clearTimeout(timer);
     };

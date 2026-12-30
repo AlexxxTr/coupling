@@ -11,16 +11,17 @@ const theme = createTheme((name) => css.match(new RegExp(`${name}: ([^;]+);`))?.
 function record(list: number[], labels: string[] = []) {
   const done: string[] = [];
   const state: Record<string, unknown> = { canvas: { width: 100, height: 50 } };
+  /** The colours and widths that this command uses. */
+  const lookOf = (command: string) => {
+    if (['fill', 'fillRect', 'fillText'].includes(command)) return [state.fillStyle];
+    if (['stroke', 'strokeText'].includes(command)) return [state.strokeStyle, state.lineWidth];
+    return [];
+  };
   const context = new Proxy(state, {
     get: (_, name: string) => {
       if (name in state) return state[name];
       return (...values: unknown[]) => {
-        const look = name === 'fill' || name === 'fillRect' || name === 'fillText'
-          ? [state.fillStyle]
-          : name === 'stroke' || name === 'strokeText'
-            ? [state.strokeStyle, state.lineWidth]
-            : [];
-        done.push([name, ...values.flat(), ...look].join(' '));
+        done.push([name, ...values.flat(), ...lookOf(name)].join(' '));
       };
     },
   });

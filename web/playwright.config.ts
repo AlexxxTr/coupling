@@ -1,9 +1,22 @@
 import { createServer } from 'node:net';
 import { defineConfig, devices } from '@playwright/test';
 
+function freePort(): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const server = createServer();
+    server.on('error', reject);
+    server.listen(0, '127.0.0.1', () => {
+      const address = server.address();
+      server.close(() => resolve(String(typeof address === 'object' && address?.port)));
+    });
+  });
+}
+
 // Playwright also loads this file in its workers, which inherit the ports through the environment.
-const stubPort = (process.env.E2E_STUB_PORT ??= await freePort());
-const sitePort = (process.env.E2E_SITE_PORT ??= await freePort());
+process.env.E2E_STUB_PORT ??= await freePort();
+process.env.E2E_SITE_PORT ??= await freePort();
+const stubPort = process.env.E2E_STUB_PORT;
+const sitePort = process.env.E2E_SITE_PORT;
 const stub = `http://127.0.0.1:${stubPort}`;
 const site = `http://127.0.0.1:${sitePort}`;
 
@@ -30,14 +43,3 @@ export default defineConfig({
     },
   ],
 });
-
-function freePort(): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const server = createServer();
-    server.on('error', reject);
-    server.listen(0, '127.0.0.1', () => {
-      const address = server.address();
-      server.close(() => resolve(String(typeof address === 'object' && address?.port)));
-    });
-  });
-}

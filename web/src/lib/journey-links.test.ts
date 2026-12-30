@@ -38,7 +38,7 @@ test('earlier = first arrival − 1 min, by=arrival', () => {
 
 test('delays make no difference', () => {
   const leg = { departureDelayMin: 50, arrivalDelayMin: 50 } as Journey['legs'][number];
-  const late = list.map((journey) => ({ ...journey, legs: [leg] }));
+  const late = list.map((onTime) => ({ ...onTime, legs: [leg] }));
   expect(laterUrl(late, stations)).toBe(laterUrl(list, stations));
   expect(earlierUrl(late, stations)).toBe(earlierUrl(list, stations));
 });

@@ -25,7 +25,9 @@
 {/snippet}
 
 {#snippet name({ station, cancelled }: TrainStop)}
-  {#if cancelled}<s><BreakableName text={station.name} /></s>{:else}<BreakableName text={station.name} />{/if}
+  {#if cancelled}<s><BreakableName text={station.name} /></s>{:else}<BreakableName
+    text={station.name}
+  />{/if}
 {/snippet}
 
 <!-- The role is for Safari, which stops calling it a list when it has no numbers. -->
@@ -48,7 +50,9 @@
         {/if}
       </div>
       {#if i > 0}
-        <div class="arrival">{@render moment('Arrival', stop.arrival, stop.arrivalDelayMin, stop.cancelled)}</div>
+        <div class="arrival">
+          {@render moment('Arrival', stop.arrival, stop.arrivalDelayMin, stop.cancelled)}
+        </div>
       {/if}
       {#if i < stops.length - 1}
         <div class="departure">

@@ -25,11 +25,11 @@
   {:else if unknownTrain}
     This can't be the number of a train. Search for a station above to see its trains, or
   {:else if badDate}
-    The date in this address doesn't exist or can't be used. It should be the day the train starts, and
-    look like 2026-12-31. Search for a station above to see its trains, or
+    The date in this address doesn't exist or can't be used. It should be the day the train starts,
+    and look like 2026-12-31. Search for a station above to see its trains, or
   {:else if badMoment}
-    The date or time in this address doesn't exist or can't be used. They should look like 2026-12-31
-    and 09:05. To fill them in again,
+    The date or time in this address doesn't exist or can't be used. They should look like
+    2026-12-31 and 09:05. To fill them in again,
   {:else if page.status === 404}
     There is nothing at this address. Search for a station above, or
   {:else}

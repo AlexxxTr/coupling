@@ -4,7 +4,8 @@ import { mockAgent } from '../../../../test/network.ts';
 import { createIrail, NotFoundError } from './index.ts';
 
 /** The addresses that were asked, in order. */
-const requestedUrls = () => mockAgent.getCallHistory()!.calls().map(({ fullUrl }) => new URL(fullUrl));
+const requestedUrls = () => mockAgent().getCallHistory()!.calls()
+  .map(({ fullUrl }) => new URL(fullUrl));
 
 it('getBoard asks for one station, by id with prefix', async () => {
   askedFor('liveboard').reply(200, recorded('liveboard-ghent-arrivals'), { headers: JSON_HEADERS });

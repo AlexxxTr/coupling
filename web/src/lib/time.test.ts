@@ -2,7 +2,17 @@ import {
   afterEach, beforeEach, describe, expect, it, vi,
 } from 'vitest';
 import {
-  addDays, brusselsNow, dayNote, formatDate, formatDuration, formatTime, isDate, isTime, shift, toIrailDate, toIrailTime,
+  addDays,
+  brusselsNow,
+  dayNote,
+  formatDate,
+  formatDuration,
+  formatTime,
+  isDate,
+  isTime,
+  shift,
+  toIrailDate,
+  toIrailTime,
 } from './time.ts';
 
 const unix = (iso: string) => Date.parse(iso) / 1000;

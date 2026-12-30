@@ -19,7 +19,10 @@ import {
   recorded,
 } from '../../../../test/irail.ts';
 import { copyOf, mockAgent } from '../../../../test/network.ts';
-import { createClient, NotFoundError, UnavailableError } from './client.ts';
+import oneByOne from '../../../../test/one-by-one.ts';
+import { createClient } from './client.ts';
+import NotFoundError from './not-found-error.ts';
+import UnavailableError from './unavailable-error.ts';
 
 const START = Date.parse('2026-12-31T08:00:00Z');
 const START_SECONDS = START / 1000;
@@ -35,19 +38,28 @@ const liveboardUrl = (stationId: string) => `${IRAIL_ORIGIN}/v1/liveboard/?id=BE
 const stationAskedFor = (path: string) => new URL(path, IRAIL_ORIGIN).searchParams.get('id')!.replace('BE.NMBS.', '');
 
 /** Stands in for the real parsers: gives the id of the station that a liveboard is about. */
-const parseStationId = (body: unknown) => (body as { stationinfo: { id: string } }).stationinfo.id.replace('BE.NMBS.', '');
+const parseStationId = (body: unknown) => {
+  const { stationinfo } = body as { stationinfo: { id: string } };
+  return stationinfo.id.replace('BE.NMBS.', '');
+};
 
 /** A new client. `getBoard` asks it for a liveboard, and gives the station's id as data. */
 function setupClient() {
   const client = createClient();
 
   return {
-    getBoard: (stationId: string, cacheSeconds = 30) => client.get(liveboardUrl(stationId), cacheSeconds, parseStationId),
+    getBoard: (stationId: string, cacheSeconds = 30) => (
+      client.get(liveboardUrl(stationId), cacheSeconds, parseStationId)
+    ),
   };
 }
 
-/** A new client, and an iRail that answers every request at once with `status`, until `setStatus` changes it. */
-function setup({ status = 200 } = {}) {
+/**
+ * A new client, and an iRail that answers every request at once with `status`, until `setStatus`
+ * changes it.
+ */
+function setup({ status: firstStatus = 200 } = {}) {
+  let status = firstStatus;
   const origin = performance.now();
   const starts: number[] = [];
   const stationsAsked: string[] = [];
@@ -61,7 +73,11 @@ function setup({ status = 200 } = {}) {
 
       if (status !== 200) return errorAnswer(status);
 
-      return { statusCode: 200, data: emptyLiveboard(stationId), responseOptions: { headers: JSON_HEADERS } };
+      return {
+        statusCode: 200,
+        data: emptyLiveboard(stationId),
+        responseOptions: { headers: JSON_HEADERS },
+      };
     })
     .persist();
 
@@ -80,9 +96,22 @@ function setup({ status = 200 } = {}) {
 /** Settles a promise into a value, so that a later rejection is never unhandled. */
 const settle = (promise: Promise<unknown>) => promise.catch((error: unknown) => error);
 
-/** Answers still begin as prepared, but `atEnd` decides what happens instead of a normal end of the body. */
-function replaceEndOfBody(atEnd: (handler: Dispatcher.DispatchHandler, controller: Dispatcher.DispatchController) => void) {
-  const interceptor: Dispatcher.DispatcherComposeInterceptor = (dispatch) => (options, handler) => dispatch(options, { ...copyOf(handler), onResponseEnd: (controller) => atEnd(handler, controller) });
+type EndOfBody = (
+  handler: Dispatcher.DispatchHandler,
+  controller: Dispatcher.DispatchController,
+) => void;
+
+/**
+ * Answers still begin as prepared, but `atEnd` decides what happens instead of a normal end of the
+ * body.
+ */
+function replaceEndOfBody(atEnd: EndOfBody) {
+  const interceptor: Dispatcher.DispatcherComposeInterceptor = (
+    dispatch,
+  ) => (options, handler) => dispatch(options, {
+    ...copyOf(handler),
+    onResponseEnd: (controller) => atEnd(handler, controller),
+  });
 
   setGlobalDispatcher(getGlobalDispatcher().compose(interceptor));
 }
@@ -101,7 +130,7 @@ describe('requests', () => {
 
     await getBoard(GHENT);
 
-    const [request] = mockAgent.getCallHistory()!.calls();
+    const [request] = mockAgent().getCallHistory()!.calls();
     const headers = new Headers(request!.headers as HeadersInit);
     expect(headers.get('user-agent')).toBe(
       'Coupling/0.1 (https://github.com/AlexxxTr/coupling; alexander.truyaert@outlook.com)',
@@ -130,7 +159,7 @@ describe('requests', () => {
   it('follows a redirect', async () => {
     const newPath = '/v2/liveboard/ghent';
     askedFor('liveboard').reply(301, '', { headers: { location: newPath } });
-    mockAgent
+    mockAgent()
       .get(IRAIL_ORIGIN)
       .intercept({ path: newPath })
       .reply(200, emptyLiveboard(GHENT), { headers: JSON_HEADERS });
@@ -188,7 +217,9 @@ describe('requests', () => {
     askedFor('liveboard').reply(200, emptyLiveboard(GHENT), { headers: JSON_HEADERS }).delay(60_000);
 
     let outcome: unknown = 'pending';
-    void settle(setupClient().getBoard(GHENT)).then((value) => (outcome = value));
+    settle(setupClient().getBoard(GHENT)).then((value) => {
+      outcome = value;
+    });
 
     await vi.advanceTimersByTimeAsync(7999);
     expect(outcome).toBe('pending');
@@ -206,7 +237,9 @@ describe('requests', () => {
     });
 
     let outcome: unknown = 'pending';
-    void settle(setupClient().getBoard(GHENT)).then((value) => (outcome = value));
+    settle(setupClient().getBoard(GHENT)).then((value) => {
+      outcome = value;
+    });
 
     await vi.advanceTimersByTimeAsync(7999);
     expect(isBodyWaiting).toBe(true);
@@ -258,7 +291,12 @@ describe('shared requests', () => {
 
 describe('rate limit', () => {
   /** The most requests that started within any 1-second window. */
-  const busiestSecond = (starts: number[]) => Math.max(...starts.map((from) => starts.filter((start) => start >= from && start < from + 1000).length));
+  const busiestSecond = (starts: number[]) => {
+    const startsFrom = (from: number) => (
+      starts.filter((start) => start >= from && start < from + 1000).length
+    );
+    return Math.max(...starts.map(startsFrom));
+  };
 
   it('10 different calls never exceed 3 per second', async () => {
     const { getBoard, starts, stationsAsked } = setup();
@@ -328,7 +366,9 @@ describe('rate limit', () => {
   ])('holds when the wall clock is set %s', async (_, change) => {
     const { getBoard, starts } = setup();
     const stations = stationIds(7);
-    const getBoards = (some: string[]) => Promise.all(some.map((station) => settle(getBoard(station))));
+    const getBoards = (some: string[]) => (
+      Promise.all(some.map((station) => settle(getBoard(station))))
+    );
 
     await getBoards(stations.slice(0, 3));
     const askedBefore = getBoards(stations.slice(3, 5));
@@ -354,7 +394,10 @@ describe('cache', () => {
     expect(stationsAsked).toHaveLength(1);
 
     await vi.advanceTimersByTimeAsync(1);
-    expect(await getBoard(GHENT, 30)).toMatchObject({ fetchedAt: START_SECONDS + 30, stale: false });
+    expect(await getBoard(GHENT, 30)).toMatchObject({
+      fetchedAt: START_SECONDS + 30,
+      stale: false,
+    });
     expect(stationsAsked).toHaveLength(2);
   });
 
@@ -379,7 +422,11 @@ describe('cache', () => {
     setStatus(200);
     await vi.advanceTimersByTimeAsync(30_000);
 
-    expect(await getBoard(GHENT)).toEqual({ data: GHENT, fetchedAt: START_SECONDS + 90, stale: false });
+    expect(await getBoard(GHENT)).toEqual({
+      data: GHENT,
+      fetchedAt: START_SECONDS + 90,
+      stale: false,
+    });
   });
 
   it('for 30 s after a failed refresh the old data comes at once, without a request', async () => {
@@ -422,7 +469,10 @@ describe('cache', () => {
     vi.setSystemTime(START - 3600_000);
     await vi.advanceTimersByTimeAsync(30_000);
 
-    expect(await getBoard(GHENT)).toMatchObject({ fetchedAt: START_SECONDS - 3600 + 30, stale: false });
+    expect(await getBoard(GHENT)).toMatchObject({
+      fetchedAt: START_SECONDS - 3600 + 30,
+      stale: false,
+    });
     expect(stationsAsked).toHaveLength(2);
   });
 
@@ -464,10 +514,10 @@ describe('cache', () => {
     const { getBoard, stationsAsked } = setup();
     const stations = stationIds(501);
 
-    for (const station of stations) {
+    await oneByOne(stations, async (station) => {
       await getBoard(station, 3600);
       await vi.advanceTimersByTimeAsync(400);
-    }
+    });
     expect(stationsAsked).toHaveLength(501);
 
     await getBoard(stations[1]!, 3600);
@@ -483,10 +533,10 @@ describe('cache', () => {
     const [oldest, ...others] = stationIds(501);
     const newest = others.pop()!;
 
-    for (const station of [oldest!, ...others]) {
+    await oneByOne([oldest!, ...others], async (station) => {
       await getBoard(station, 3600);
       await vi.advanceTimersByTimeAsync(400);
-    }
+    });
 
     await getBoard(oldest!, 1);
     await vi.advanceTimersByTimeAsync(400);

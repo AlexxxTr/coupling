@@ -1,7 +1,7 @@
 <script lang="ts">
   import BreakableName from '#lib/components/BreakableName.svelte';
   import Moment from '#lib/components/Moment.svelte';
-  import { bookingUrl } from '#lib/booking.ts';
+  import bookingUrl from '#lib/booking.ts';
   import { changesBefore, type Change } from '#lib/journeys.ts';
   import { trainUrl } from '#lib/links.ts';
   import { JOURNEY_COLOURS } from '#lib/palette.ts';
@@ -28,9 +28,12 @@
   const cancelled = $derived(journey.legs.some((leg) => leg.cancelled));
   const changes = $derived(changesBefore(journey.legs));
 
+  function countChanges(count: number): string {
+    if (count === 0) return 'No changes';
+    return count === 1 ? '1 change' : `${count} changes`;
+  }
   const changesText = $derived.by(() => {
-    const count = journey.changes;
-    const text = count === 0 ? 'No changes' : count === 1 ? '1 change' : `${count} changes`;
+    const text = countChanges(journey.changes);
     return journey.legs.some((leg) => leg.type === 'WALK') ? `${text}, with a walk` : text;
   });
   const stopsBetween = (leg: Leg) => leg.stops.slice(1, -1);
@@ -40,24 +43,35 @@
   station, plannedMin, waitMin, atRisk,
 }: Change)}
   <p class="change">
-    Change at <BreakableName text={station.name} />{#if waitMin !== null && !atRisk}, {formatDuration(waitMin)}
+    Change at <BreakableName text={station.name} />{#if waitMin !== null && !atRisk}, {
+      formatDuration(waitMin)}
       {#if waitMin !== plannedMin}(planned {formatDuration(plannedMin)}){/if}
     {/if}
     {#if atRisk && waitMin !== null}
-      <br /><strong>Connection at risk</strong>: {waitMin === 0 ? 'no time left' : `${formatDuration(-waitMin)} too late`}
+      <br /><strong>Connection at risk</strong>: {
+        waitMin === 0 ? 'no time left' : `${formatDuration(-waitMin)} too late`}
     {/if}
   </p>
 {/snippet}
 
-{#snippet call(name: string, time: number, delayMin: number, platform: string | null, cancelled: boolean)}
+{#snippet call(
+  name: string,
+  time: number,
+  delayMin: number,
+  platform: string | null,
+  isCancelled: boolean,
+)}
   <div class="call">
-    <span><Moment {time} {delayMin} {cancelled} {date} /> <BreakableName text={name} /></span>
-    {#if platform && !cancelled}<span class="platform">Platform {platform}</span>{/if}
+    <span>
+      <Moment {time} {delayMin} cancelled={isCancelled} {date} />
+      <BreakableName text={name} />
+    </span>
+    {#if platform && !isCancelled}<span class="platform">Platform {platform}</span>{/if}
   </div>
 {/snippet}
 
-<!-- Only makes the journey stand out on the map, so there is nothing to announce. On a touch screen a tap
-     counts as the mouse coming over it. -->
+<!-- Only makes the journey stand out on the map, so there is nothing to announce. On a touch screen
+     a tap counts as the mouse coming over it. -->
 <!-- svelte-ignore a11y_no_static_element_interactions -->
 <div
   onmouseenter={() => onhover(true)}
@@ -72,11 +86,21 @@
       <span class="swatch" style:background-color={JOURNEY_COLOURS[index]}></span>
     </span>
     <span class="departure">
-      <Moment time={journey.departure} delayMin={first.departureDelayMin} cancelled={first.cancelled} {date} />
+      <Moment
+        time={journey.departure}
+        delayMin={first.departureDelayMin}
+        cancelled={first.cancelled}
+        {date}
+      />
     </span>
     –
     <span>
-      <Moment time={journey.arrival} delayMin={last.arrivalDelayMin} cancelled={last.cancelled} {date} />
+      <Moment
+        time={journey.arrival}
+        delayMin={last.arrivalDelayMin}
+        cancelled={last.cancelled}
+        {date}
+      />
     </span>
   </h2>
   <p class="summary">{formatDuration(journey.durationMin)} · {changesText}</p>
@@ -88,10 +112,17 @@
         {#if changes[i]}{@render changeOf(changes[i])}{/if}
         {#if leg.type === 'WALK'}
           <p>
-            Walk to <BreakableName text={leg.to.name} />, {formatDuration(Math.round((leg.arrival - leg.departure) / 60))}
+            Walk to <BreakableName text={leg.to.name} />, {
+              formatDuration(Math.round((leg.arrival - leg.departure) / 60))}
           </p>
         {:else}
-          {@render call(leg.from.name, leg.departure, leg.departureDelayMin, leg.departurePlatform, leg.cancelled)}
+          {@render call(
+            leg.from.name,
+            leg.departure,
+            leg.departureDelayMin,
+            leg.departurePlatform,
+            leg.cancelled,
+          )}
           <div class="ride">
             <a href={trainUrl(leg.trainId, leg.departure)}>{leg.trainName}</a>
             <span>towards <BreakableName text={leg.direction} /></span>
@@ -102,14 +133,20 @@
                   {stopsBetween(leg).length === 1 ? '1 stop' : `${stopsBetween(leg).length} stops`} in between
                 </summary>
                 <ul>
-                  {#each stopsBetween(leg) as stop, i (i)}
+                  {#each stopsBetween(leg) as stop, position (position)}
                     <li><BreakableName text={stop.name} /></li>
                   {/each}
                 </ul>
               </details>
             {/if}
           </div>
-          {@render call(leg.to.name, leg.arrival, leg.arrivalDelayMin, leg.arrivalPlatform, leg.cancelled)}
+          {@render call(
+            leg.to.name,
+            leg.arrival,
+            leg.arrivalDelayMin,
+            leg.arrivalPlatform,
+            leg.cancelled,
+          )}
         {/if}
       </li>
     {/each}

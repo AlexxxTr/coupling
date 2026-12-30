@@ -5,7 +5,10 @@ import { defineConfig } from 'vitest/config';
 
 const ENGINE = 'static/map/engine.wasm';
 
-/** The map engine is built from engine/, not kept in git. Without it the site would only say that the map is broken. */
+/**
+ * The map engine is built from engine/, not kept in git. Without it the site would only say that
+ * the map is broken.
+ */
 const needsEngine = {
   name: 'needs-engine',
   buildStart() {

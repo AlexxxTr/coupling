@@ -62,10 +62,18 @@
     if (byOwnLink && document.activeElement === document.body) heading.focus();
   });
 
-  /** A new journey in the same place is a new card, so that it doesn't start with its details open. */
-  const keyOf = (journey: Journey, i: number) => `${i} ${journey.legs.map((leg) => `${leg.trainId} ${leg.departure}`).join(' ')}`;
+  /**
+   * A new journey in the same place is a new card, so that it doesn't start with its details open.
+   */
+  const keyOf = (journey: Journey, i: number) => {
+    const trains = journey.legs.map((leg) => `${leg.trainId} ${leg.departure}`);
+    return `${i} ${trains.join(' ')}`;
+  };
 
-  /** The cards with the mouse and with the focus, by key: a card that is gone then doesn't count any more. */
+  /**
+   * The cards with the mouse and with the focus, by key: a card that is gone then doesn't count any
+   * more.
+   */
   let hovered = $state<string | null>(null);
   let focused = $state<string | null>(null);
   const emphasis = $derived.by(() => {
@@ -83,7 +91,14 @@
 </svelte:head>
 
 {#snippet form()}
-  <JourneyForm from={data.from} to={data.to} by={data.by} date={data.date} time={data.time} followsAddress />
+  <JourneyForm
+    from={data.from}
+    to={data.to}
+    by={data.by}
+    date={data.date}
+    time={data.time}
+    followsAddress
+  />
 {/snippet}
 
 <h1 bind:this={heading} tabindex="-1"><BreakableName text={title} /></h1>
@@ -100,7 +115,8 @@
     {@render form()}
   </details>
 
-  <!-- Only by hand: a list that changes by itself is hard to compare, and costs iRail a request each time. -->
+  <!-- Only by hand: a list that changes by itself is hard to compare, and costs iRail a request
+       each time. -->
   <RefreshBar
     dependency="coupling:journeys"
     fetched={data.journeys}
@@ -128,8 +144,12 @@
             {journey}
             index={i}
             date={data.date}
-            onhover={(on) => (hovered = on ? keyOf(journey, i) : null)}
-            onfocus={(on) => (focused = on ? keyOf(journey, i) : null)}
+            onhover={(on) => {
+              hovered = on ? keyOf(journey, i) : null;
+            }}
+            onfocus={(on) => {
+              focused = on ? keyOf(journey, i) : null;
+            }}
           />
         </li>
       {/each}

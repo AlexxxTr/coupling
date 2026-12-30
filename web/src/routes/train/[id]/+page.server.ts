@@ -54,7 +54,10 @@ export const load: PageServerLoad = async ({
     }
     const ids = train.data.stops.map((stop) => stop.station.id);
     return {
-      ...shared, train, withoutPage: ids.filter((id) => !stationById(id)), problem: null,
+      ...shared,
+      train,
+      withoutPage: ids.filter((stationId) => !stationById(stationId)),
+      problem: null,
     };
   } catch (cause) {
     if (!(cause instanceof UnavailableError)) throw cause;

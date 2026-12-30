@@ -53,14 +53,18 @@
   {:else if data.at === null}
     Start date: {formatDate(data.date)}
   {:else}
-    <!-- The day at the station the visitor came from. The train may have started the day before. -->
+    <!-- The day at the station the visitor came from. The train may have started the day
+         before. -->
     {formatDate(data.date)}
   {/if}
 </p>
 
 {#if cancelled}<p class="notice"><strong>This train is cancelled.</strong></p>{/if}
 {#if maybeDayTooLate}
-  <p>This train runs past midnight. For the one that started the day before, see {@render dayBeforeLink()}.</p>
+  <p>
+    This train runs past midnight. For the one that started the day before, see
+    {@render dayBeforeLink()}.
+  </p>
 {:else if notTheChosenOne}
   <p>This train starts later than the one you chose. iRail has no information about that one.</p>
 {/if}
@@ -78,7 +82,10 @@
 </RefreshBar>
 
 {#if data.problem === 'unknown'}
-  <p>iRail, where our train information comes from, doesn't have details for every international train.</p>
+  <p>
+    iRail, where our train information comes from, doesn't have details for every international
+    train.
+  </p>
   {#if data.at === null}
     <p>
       The date is the day the train starts. If it started before midnight, try the day before:

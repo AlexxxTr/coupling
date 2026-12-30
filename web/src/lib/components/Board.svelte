@@ -14,11 +14,11 @@
 
   /** Entries with a key that survives a refresh, and is unique even if iRail repeats itself. */
   const rows = $derived.by(() => {
-    const seen = new Map<string, number>();
+    const seen: Record<string, number> = {};
     return entries.map((entry) => {
       const train = `${entry.trainId} ${entry.time}`;
-      const count = seen.get(train) ?? 0;
-      seen.set(train, count + 1);
+      const count = seen[train] ?? 0;
+      seen[train] = count + 1;
       return { entry, key: `${train} ${count}` };
     });
   });
@@ -46,12 +46,15 @@
         <td class="other">{@render struck(entry.other.name, entry.cancelled)}</td>
         <td class="train">
           {#if entry.trainId}
-            <a href={trainUrl(entry.trainId, entry.time)}>{@render struck(entry.trainName, entry.cancelled)}</a>
+            <a href={trainUrl(entry.trainId, entry.time)}
+            >{@render struck(entry.trainName, entry.cancelled)}</a>
           {:else}
             {@render struck(entry.trainName, entry.cancelled)}
           {/if}
         </td>
-        <td class="platform">{@render struck(entry.platform ?? '', entry.cancelled && !!entry.platform)}</td>
+        <td class="platform">
+          {@render struck(entry.platform ?? '', entry.cancelled && !!entry.platform)}
+        </td>
         <td class="delay">
           {#if entry.cancelled}
             <strong>Cancelled</strong>

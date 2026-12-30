@@ -6,7 +6,9 @@ const TOLERANCE_S = 10 * 60;
 
 /** The first and the last scheduled time of a train, or null if it has no times. */
 function travelTimes(stops: TrainStop[]): { start: number; end: number } | null {
-  const times = stops.flatMap((stop) => [stop.arrival, stop.departure]).filter((time) => time !== null);
+  const times = stops
+    .flatMap((stop) => [stop.arrival, stop.departure])
+    .filter((time) => time !== null);
   return times.length === 0 ? null : { start: times[0]!, end: times.at(-1)! };
 }
 

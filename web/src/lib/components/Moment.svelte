@@ -1,4 +1,7 @@
-<!-- @component A time as scheduled, with a note if it's on another day than `date`, and its delay. -->
+<!--
+  @component
+  A time as scheduled, with a note if it's on another day than `date`, and its delay.
+-->
 <script lang="ts">
   import { dayNote, formatTime } from '#lib/time.ts';
 
@@ -15,7 +18,8 @@
   const day = $derived(date ? dayNote(time, date) : '');
 </script>
 
-{#if cancelled}<s class="time">{formatTime(time)}</s>{:else}<span class="time">{formatTime(time)}</span>{/if}
+{#if cancelled}<s class="time">{formatTime(time)}</s>{:else}<span class="time">{
+  formatTime(time)}</span>{/if}
 {#if day}<span class="day">{day}</span>{/if}
 {#if delayMin > 0 && !cancelled}<strong>+{delayMin} min</strong>{/if}
 

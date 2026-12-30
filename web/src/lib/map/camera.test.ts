@@ -48,7 +48,7 @@ describe('cameraFor', () => {
 
   it.each([DESKTOP, PHONE])('shows every stop of a route', (size) => {
     const view = camera(size, 'Oostende', 'Leuven', 'Eupen');
-    for (const name of ['Oostende', 'Leuven', 'Eupen']) expectInside(view, size, name, 48);
+    ['Oostende', 'Leuven', 'Eupen'].forEach((name) => expectInside(view, size, name, 48));
   });
 
   it.each([DESKTOP, PHONE])('leaves room at the sides for the longest names of large stations', (size) => {
@@ -61,7 +61,8 @@ describe('cameraFor', () => {
 
   it.each([DESKTOP, PHONE])('follows a route abroad only to the end of the map', (size) => {
     const view = camera(size, 'Brussels-South/Brussels-Midi', 'Liège-Guillemins', 'Köln Hbf', 'Frankfurt am Main Hbf');
-    for (const name of ['Brussels-South/Brussels-Midi', 'Liège-Guillemins']) expectInside(view, size, name, 48);
+    ['Brussels-South/Brussels-Midi', 'Liège-Guillemins']
+      .forEach((name) => expectInside(view, size, name, 48));
     expect(view.zoom).toBeGreaterThan(fitBelgium(size).zoom);
     expect(pixels(view, size, 'Frankfurt am Main Hbf').x).toBeGreaterThan(size.w);
   });
@@ -71,12 +72,15 @@ describe('cameraFor', () => {
     // Two journeys: the end of the first has nothing to do with the start of the second.
     const view = cameraFor([ice, ice], engine, PHONE)!;
     // The buttons end 108 px from the top. The line to Köln leaves the map below them.
-    for (const name of ['Aachen Hbf', 'Köln Hbf']) expect(pixels(view, PHONE, name).y).toBeGreaterThan(120);
+    ['Aachen Hbf', 'Köln Hbf'].forEach((name) => {
+      expect(pixels(view, PHONE, name).y).toBeGreaterThan(120);
+    });
   });
 
   it('shows Belgium and a station far away together, when that is possible', () => {
     const view = camera(DESKTOP, 'Frankfurt am Main Hbf');
-    for (const name of ['Frankfurt am Main Hbf', 'Oostende', 'Arlon']) expectInside(view, DESKTOP, name, 40);
+    ['Frankfurt am Main Hbf', 'Oostende', 'Arlon']
+      .forEach((name) => expectInside(view, DESKTOP, name, 40));
   });
 
   it('shows Belgium for a station that is too far away', () => {

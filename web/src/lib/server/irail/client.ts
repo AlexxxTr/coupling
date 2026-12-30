@@ -1,5 +1,7 @@
 import { fetch } from 'undici';
 import type { Fetched } from '../../types.ts';
+import NotFoundError from './not-found-error.ts';
+import UnavailableError from './unavailable-error.ts';
 
 const USER_AGENT = 'Coupling/0.1 (https://github.com/AlexxxTr/coupling; alexander.truyaert@outlook.com)';
 const TIMEOUT_MS = 8000;
@@ -9,16 +11,6 @@ const WINDOW_MS = 1050;
 const MAX_WAIT_MS = 5000;
 const MAX_CACHE_ENTRIES = 500;
 const RETRY_AFTER_MS = 30_000;
-
-/** iRail says that what we asked for does not exist. */
-export class NotFoundError extends Error {
-  override name = 'NotFoundError';
-}
-
-/** iRail is down, slow, too busy or gives nonsense, and there is no old data to show. */
-export class UnavailableError extends Error {
-  override name = 'UnavailableError';
-}
 
 export interface Client {
   /** Gets and parses JSON, from the cache when it is less than `ttl` seconds old. */
@@ -34,72 +26,6 @@ interface CacheEntry {
   receivedAt: number;
   /** When the last refresh failed, if it did. */
   failedAt?: number;
-}
-
-/** Every client has its own cache and rate limit. */
-export function createClient(): Client {
-  const waitForTurn = createLimiter();
-  const cache = new Map<string, CacheEntry>(); // oldest answer first
-  const inFlight = new Map<string, Promise<Fetched<unknown>>>();
-
-  async function request(url: string): Promise<unknown> {
-    await waitForTurn();
-    const abort = new AbortController();
-    const timer = setTimeout(() => abort.abort(new Error('timeout')), TIMEOUT_MS);
-    try {
-      const response = await fetch(url, {
-        headers: { 'User-Agent': USER_AGENT, Accept: 'application/json' },
-        signal: abort.signal,
-      });
-      if (response.ok) return await response.json();
-      await response.body?.cancel();
-      if (response.status === 400 || response.status === 404) {
-        throw new NotFoundError(`iRail answered ${response.status} for ${url}`);
-      }
-      throw new UnavailableError(`iRail answered ${response.status} for ${url}`);
-    } finally {
-      clearTimeout(timer);
-    }
-  }
-
-  async function refresh(url: string, parse: (body: unknown) => unknown): Promise<Fetched<unknown>> {
-    try {
-      const data = parse(await request(url));
-      const entry = { data, fetchedAt: Math.floor(Date.now() / 1000), receivedAt: performance.now() };
-      cache.delete(url); // so that it moves to the end
-      cache.set(url, entry);
-      if (cache.size > MAX_CACHE_ENTRIES) cache.delete(cache.keys().next().value!);
-      return toFetched(entry, false);
-    } catch (error) {
-      if (error instanceof NotFoundError) throw error;
-      const old = cache.get(url);
-      if (old) {
-        old.failedAt = performance.now();
-        return toFetched(old, true);
-      }
-      if (error instanceof UnavailableError) throw error;
-      throw new UnavailableError(`iRail request failed for ${url}`, { cause: error });
-    }
-  }
-
-  return {
-    get<T>(url: string, ttl: number, parse: (body: unknown) => T) {
-      const cached = cache.get(url);
-      if (cached && performance.now() - cached.receivedAt < ttl * 1000) {
-        return Promise.resolve(toFetched(cached, false) as Fetched<T>);
-      }
-      // During an outage, don't make every page view wait for a request that will likely fail.
-      if (cached?.failedAt !== undefined && performance.now() - cached.failedAt < RETRY_AFTER_MS) {
-        return Promise.resolve(toFetched(cached, true) as Fetched<T>);
-      }
-      let pending = inFlight.get(url);
-      if (!pending) {
-        pending = refresh(url, parse).finally(() => inFlight.delete(url));
-        inFlight.set(url, pending);
-      }
-      return pending as Promise<Fetched<T>>;
-    },
-  };
 }
 
 function toFetched(entry: CacheEntry, stale: boolean): Fetched<unknown> {
@@ -137,4 +63,77 @@ function createLimiter(): () => Promise<void> {
     queue.push({ since: performance.now(), go, fail });
     advance();
   });
+}
+
+/** Every client has its own cache and rate limit. */
+export function createClient(): Client {
+  const waitForTurn = createLimiter();
+  const cache = new Map<string, CacheEntry>(); // oldest answer first
+  const inFlight = new Map<string, Promise<Fetched<unknown>>>();
+
+  async function request(url: string): Promise<unknown> {
+    await waitForTurn();
+    const abort = new AbortController();
+    const timer = setTimeout(() => abort.abort(new Error('timeout')), TIMEOUT_MS);
+    try {
+      const response = await fetch(url, {
+        headers: { 'User-Agent': USER_AGENT, Accept: 'application/json' },
+        signal: abort.signal,
+      });
+      if (response.ok) return await response.json();
+      await response.body?.cancel();
+      if (response.status === 400 || response.status === 404) {
+        throw new NotFoundError(`iRail answered ${response.status} for ${url}`);
+      }
+      throw new UnavailableError(`iRail answered ${response.status} for ${url}`);
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  async function refresh(
+    url: string,
+    parse: (body: unknown) => unknown,
+  ): Promise<Fetched<unknown>> {
+    try {
+      const data = parse(await request(url));
+      const entry = {
+        data,
+        fetchedAt: Math.floor(Date.now() / 1000),
+        receivedAt: performance.now(),
+      };
+      cache.delete(url); // so that it moves to the end
+      cache.set(url, entry);
+      if (cache.size > MAX_CACHE_ENTRIES) cache.delete(cache.keys().next().value!);
+      return toFetched(entry, false);
+    } catch (error) {
+      if (error instanceof NotFoundError) throw error;
+      const old = cache.get(url);
+      if (old) {
+        old.failedAt = performance.now();
+        return toFetched(old, true);
+      }
+      if (error instanceof UnavailableError) throw error;
+      throw new UnavailableError(`iRail request failed for ${url}`, { cause: error });
+    }
+  }
+
+  return {
+    get<T>(url: string, ttl: number, parse: (body: unknown) => T) {
+      const cached = cache.get(url);
+      if (cached && performance.now() - cached.receivedAt < ttl * 1000) {
+        return Promise.resolve(toFetched(cached, false) as Fetched<T>);
+      }
+      // During an outage, don't make every page view wait for a request that will likely fail.
+      if (cached?.failedAt !== undefined && performance.now() - cached.failedAt < RETRY_AFTER_MS) {
+        return Promise.resolve(toFetched(cached, true) as Fetched<T>);
+      }
+      let pending = inFlight.get(url);
+      if (!pending) {
+        pending = refresh(url, parse).finally(() => inFlight.delete(url));
+        inFlight.set(url, pending);
+      }
+      return pending as Promise<Fetched<T>>;
+    },
+  };
 }

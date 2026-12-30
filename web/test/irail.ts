@@ -9,13 +9,17 @@ export const JSON_HEADERS: AnswerHeaders = { 'content-type': 'application/json;c
 const HTML_HEADERS: AnswerHeaders = { 'content-type': 'text/html' };
 
 /** The body of a recorded answer, as text. */
-export const recorded = (name: string): string => readFileSync(new URL(`./fixtures/${name}.json`, import.meta.url), 'utf8');
+export const recorded = (name: string): string => (
+  readFileSync(new URL(`./fixtures/${name}.json`, import.meta.url), 'utf8')
+);
 
 const EMPTY_LIVEBOARD = recorded('liveboard-empty');
 const EMPTY_LIVEBOARD_STATION = '008778127';
 
 /** The recorded board of a station without trains, for any station. */
-export const emptyLiveboard = (stationId: string): string => EMPTY_LIVEBOARD.replaceAll(EMPTY_LIVEBOARD_STATION, stationId);
+export const emptyLiveboard = (stationId: string): string => (
+  EMPTY_LIVEBOARD.replaceAll(EMPTY_LIVEBOARD_STATION, stationId)
+);
 
 /** Bodies of errors that iRail itself reports. */
 const RECORDED_ERRORS: Record<number, string> = {
@@ -23,7 +27,9 @@ const RECORDED_ERRORS: Record<number, string> = {
   404: recorded('error-404-unknown-vehicle'),
 };
 
-/** An error by status. All but 400 and 404 come from the web server before iRail, as a page of HTML. */
+/**
+ * An error by status. All but 400 and 404 come from the web server before iRail, as a page of HTML.
+ */
 export function errorAnswer(statusCode: number) {
   const recordedError = RECORDED_ERRORS[statusCode];
   if (recordedError) {
@@ -36,4 +42,9 @@ export function errorAnswer(statusCode: number) {
 }
 
 /** Any question to iRail about `subject`, still to be given an answer. */
-export const askedFor = (subject: 'liveboard' | 'vehicle' | 'connections', origin = IRAIL_ORIGIN) => mockAgent.get(origin).intercept({ path: (path) => path.startsWith(`/v1/${subject}/?`) });
+export const askedFor = (
+  subject: 'liveboard' | 'vehicle' | 'connections',
+  origin = IRAIL_ORIGIN,
+) => mockAgent()
+  .get(origin)
+  .intercept({ path: (path) => path.startsWith(`/v1/${subject}/?`) });

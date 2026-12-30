@@ -1,4 +1,5 @@
-// Checks the guard in network.ts. Its complaint comes after the test itself, so these tests must fail.
+// Checks the guard in network.ts. Its complaint comes after the test itself, so these tests must
+// fail.
 import { fetch } from 'undici';
 import { describe, expect, it } from 'vitest';
 import { mockAgent } from './network.ts';
@@ -18,12 +19,12 @@ describe('a test fails when', () => {
   });
 
   it.fails('nobody asks for its prepared answer', () => {
-    mockAgent.get('https://api.irail.be').intercept({ path: '/v1/stations/' }).reply(200, '{}');
+    mockAgent().get('https://api.irail.be').intercept({ path: '/v1/stations/' }).reply(200, '{}');
   });
 });
 
 it('starts clean after a test that failed', async () => {
-  mockAgent.get('https://api.irail.be').intercept({ path: '/v1/stations/' }).reply(200, '{}');
+  mockAgent().get('https://api.irail.be').intercept({ path: '/v1/stations/' }).reply(200, '{}');
 
   const response = await fetch(ADDRESS);
 

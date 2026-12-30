@@ -2,7 +2,9 @@ import { describe, expect, test } from 'vitest';
 import meta from '../../../static/map/map-meta.json';
 import { searchStations, stationById } from './stations.ts';
 
-const names = (query: string, limit?: number) => searchStations(query, limit).map(({ name }) => name);
+const names = (query: string, limit?: number) => (
+  searchStations(query, limit).map(({ name }) => name)
+);
 
 describe('stationById', () => {
   test('finds a station', () => {
@@ -101,9 +103,11 @@ describe('searchStations', () => {
 
   test('every full name finds its own station first', () => {
     expect(meta.stations).toHaveLength(715);
-    for (const { id, name, altNames } of meta.stations) {
-      for (const text of [name, ...altNames]) expect(searchStations(text, 1)[0]?.id, text).toBe(id);
-    }
+    meta.stations.forEach(({ id, name, altNames }) => {
+      [name, ...altNames].forEach((text) => {
+        expect(searchStations(text, 1)[0]?.id, text).toBe(id);
+      });
+    });
   });
 
   test('gives 8 stations unless told otherwise, each once', () => {

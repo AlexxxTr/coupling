@@ -44,7 +44,10 @@
   function changes(): Partial<Entries> {
     if (followsAddress) return {};
     const now = $state.snapshot(entries);
-    const isChanged = (name: string) => JSON.stringify(now[name as keyof Entries]) !== JSON.stringify(start[name as keyof Entries]);
+    const isChanged = (name: string) => {
+      const entry = name as keyof Entries;
+      return JSON.stringify(now[entry]) !== JSON.stringify(start[entry]);
+    };
     return Object.fromEntries(Object.entries(now).filter(([name]) => isChanged(name)));
   }
 
@@ -64,12 +67,28 @@
 
 <!-- Without JavaScript, `autocomplete` stops the browser from putting old values back itself. -->
 <form action="/journey" autocomplete={followsAddress ? 'off' : undefined}>
-  <StationSearch label="From" name="from" bind:text={entries.from.text} bind:chosen={entries.from.chosen} required />
-  <StationSearch label="To" name="to" bind:text={entries.to.text} bind:chosen={entries.to.chosen} required />
+  <StationSearch
+    label="From"
+    name="from"
+    bind:text={entries.from.text}
+    bind:chosen={entries.from.chosen}
+    required
+  />
+  <StationSearch
+    label="To"
+    name="to"
+    bind:text={entries.to.text}
+    bind:chosen={entries.to.chosen}
+    required
+  />
   <fieldset>
     <legend class="visually-hidden">Date and time are for</legend>
-    <label><input type="radio" name="by" value="departure" bind:group={entries.by} /> Depart at</label>
-    <label><input type="radio" name="by" value="arrival" bind:group={entries.by} /> Arrive by</label>
+    <label>
+      <input type="radio" name="by" value="departure" bind:group={entries.by} /> Depart at
+    </label>
+    <label>
+      <input type="radio" name="by" value="arrival" bind:group={entries.by} /> Arrive by
+    </label>
   </fieldset>
   <div class="when">
     <label>Date <input type="date" name="date" bind:value={entries.date} required /></label>

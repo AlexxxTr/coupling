@@ -22,13 +22,18 @@ describe('trainLayers', () => {
   const ids = ic508.stops.map((stop) => stop.station.id);
 
   it('a train gives one layer with style 10', () => {
-    expect(trainLayers(ic508)).toEqual([{ style: 10, legs: [{ allowRestricted: false, stations: ids }] }]);
+    const legs = [{ allowRestricted: false, stations: ids }];
+    expect(trainLayers(ic508)).toEqual([{ style: 10, legs }]);
   });
 
   it('types ICE EUR EUS TGV THA EST OUI NJ allow restricted lines and IC, EC, ECD do not', () => {
     const allows = (type: string) => trainLayers({ ...ic508, type })[0]!.legs[0]!.allowRestricted;
-    for (const type of ['ICE', 'EUR', 'EUS', 'TGV', 'THA', 'EST', 'OUI', 'NJ']) expect(allows(type), type).toBe(true);
-    for (const type of ['IC', 'EC', 'ECD', 'L', 'P', 'S1', '']) expect(allows(type), type).toBe(false);
+    ['ICE', 'EUR', 'EUS', 'TGV', 'THA', 'EST', 'OUI', 'NJ'].forEach((type) => {
+      expect(allows(type), type).toBe(true);
+    });
+    ['IC', 'EC', 'ECD', 'L', 'P', 'S1', ''].forEach((type) => {
+      expect(allows(type), type).toBe(false);
+    });
   });
 
   it('leaves out cancelled stops at the ends, but passes the ones in between', () => {
@@ -52,14 +57,18 @@ describe('journeyLayers', () => {
   it('gives one leg per train, with every stop', () => {
     const journey = found.find(({ changes }) => changes === 2)!;
     expect(journeyLayers([journey])[0]!.legs).toEqual(
-      journey.legs.map((leg) => ({ allowRestricted: false, stations: leg.stops.map(({ id }) => id) })),
+      journey.legs.map(({ stops }) => ({
+        allowRestricted: false,
+        stations: stops.map(({ id }) => id),
+      })),
     );
   });
 
   it('only the legs on a high-speed train allow restricted lines', () => {
     const [first, second] = found.find(({ changes }) => changes === 2)!.legs as [Leg, Leg];
     const journey = { ...found[0]!, legs: [first, { ...second, type: 'ICE' }] };
-    expect(journeyLayers([journey])[0]!.legs.map((leg) => leg.allowRestricted)).toEqual([false, true]);
+    const { legs } = journeyLayers([journey])[0]!;
+    expect(legs.map((leg) => leg.allowRestricted)).toEqual([false, true]);
   });
 
   it('leaves out walks', () => {
@@ -83,11 +92,16 @@ describe('toEngineLayers', () => {
 
   it('a stop missing from map-meta is skipped', () => {
     const layers = [{ style: 11, legs: [{ allowRestricted: true, stations: ['a', 'x', 'c'] }] }];
-    expect(toEngineLayers(layers, known)[0]!.legs).toEqual([{ allowRestricted: true, stations: [0, 3] }]);
+    const { legs } = toEngineLayers(layers, known)[0]!;
+    expect(legs).toEqual([{ allowRestricted: true, stations: [0, 3] }]);
   });
 
   it('a layer without any known stop stays, so that the others keep their number', () => {
-    const layer = (style: number, id: string) => ({ style, legs: [{ allowRestricted: false, stations: [id] }] });
-    expect(toEngineLayers([layer(11, 'x'), layer(12, 'a')], known).map(({ style }) => style)).toEqual([11, 12]);
+    const layer = (style: number, id: string) => ({
+      style,
+      legs: [{ allowRestricted: false, stations: [id] }],
+    });
+    const layers = toEngineLayers([layer(11, 'x'), layer(12, 'a')], known);
+    expect(layers.map(({ style }) => style)).toEqual([11, 12]);
   });
 });

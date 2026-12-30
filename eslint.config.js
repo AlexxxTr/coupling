@@ -116,6 +116,21 @@ export default defineConfig(
     },
   },
   {
+    files: ['web/src/**'],
+    rules: {
+      // Problems are reported there: on the server that is its log.
+      'no-console': ['error', { allow: ['warn', 'error'] }],
+    },
+  },
+  {
+    files: ['web/src/routes/**/+page.server.ts'],
+    rules: {
+      // SvelteKit's way to pass something on to hooks.server.ts is to change `locals`. Airbnb
+      // allows the same for the request objects of Express and Koa.
+      'no-param-reassign': ['error', { props: true, ignorePropertyModificationsFor: ['locals'] }],
+    },
+  },
+  {
     // SvelteKit looks for these exports by name.
     files: ['web/src/routes/**/+*.ts', 'web/src/hooks.server.ts'],
     rules: { 'import-x/prefer-default-export': 'off' },

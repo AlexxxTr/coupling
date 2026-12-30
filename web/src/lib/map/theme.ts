@@ -49,7 +49,7 @@ export function createTheme(variable: (name: string) => string): Theme {
     // Journeys on the same track are 4 px apart, so with its outline a line may be 4 px wide.
     routes[FIRST_JOURNEY + i] = { colour, width: 3, outline: ink };
   });
-  for (const [style, { colour, width, outline }] of Object.entries(routes)) {
+  Object.entries(routes).forEach(([style, { colour, width, outline }]) => {
     lines[Number(style)] = { colour, width, outline };
     // Not transparent: the outline would show through.
     lines[Number(style) + FADED] = {
@@ -57,7 +57,7 @@ export function createTheme(variable: (name: string) => string): Theme {
       width,
       outline: outline && mix(outline, land, 0.7),
     };
-  }
+  });
 
   return {
     background: variable('--map'),

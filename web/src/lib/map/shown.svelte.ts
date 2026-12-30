@@ -1,10 +1,13 @@
-// How a page tells the map in the layout what to show. It is a context, so on the server every visitor
-// has their own.
+// How a page tells the map in the layout what to show. It is a context, so on the server every
+// visitor has their own.
 import { getContext, setContext } from 'svelte';
 import type { RouteLayer } from './highlight.ts';
 
 export interface Shown {
-  /** What the page is about. The camera only moves when this changes, so not when the page refreshes. */
+  /**
+   * What the page is about. The camera only moves when this changes, so not when the page
+   * refreshes.
+   */
   place: string;
   /** The camera fits all their stations. If there are none it stays where it is. */
   layers: RouteLayer[];
@@ -17,7 +20,10 @@ export interface Shown {
 class Channel {
   shown = $state.raw<Shown | null>(null);
 
-  /** Goes up with every search: then the camera goes to the page's place again, even if it is the same. */
+  /**
+   * Goes up with every search: then the camera goes to the page's place again, even if it is the
+   * same.
+   */
   searches = $state(0);
 }
 

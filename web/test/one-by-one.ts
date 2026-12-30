@@ -1,0 +1,10 @@
+/** Does something for each item, and only starts the next one when that is done. */
+export default async function oneByOne<Item>(
+  items: readonly Item[],
+  step: (item: Item) => Promise<void>,
+): Promise<void> {
+  await items.reduce(async (previous, item) => {
+    await previous;
+    await step(item);
+  }, Promise.resolve());
+}

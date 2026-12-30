@@ -23,6 +23,7 @@
   /** How long the camera takes to go to another page's stations. */
   const TRAVEL_MS = 300;
   const LOAD_TIMEOUT_MS = 30_000;
+  const DESCRIPTION = 'Map of the Belgian railways. Arrow keys move it, plus and minus zoom. All information on it is also in the panel.';
 
   interface Props {
     /** What the page wants to see, or null when it has nothing for the map. */
@@ -52,9 +53,17 @@
 
   /** Each station's index in the engine, by its id. */
   let positions = new Map<string, number>();
-  /** What the engine draws now: the page's own layers, the stations of every leg and the layers as text. */
+  /** What the page wants to see since the last change. */
+  let wanted: { shown: Shown | null; searches: number } = { shown: null, searches: 0 };
+  /**
+   * What the engine draws now: the page's own layers, the stations of every leg and the layers as
+   * text.
+   */
   const drawn = {
-    from: null as Shown['layers'] | null, routes: [] as number[][], text: '[]', emphasis: null as number | null,
+    from: null as Shown['layers'] | null,
+    routes: [] as number[][],
+    text: '[]',
+    emphasis: null as number | null,
   };
   /** The page that the camera was last asked to go to, and after how many searches. */
   let place: string | null = null;
@@ -75,6 +84,23 @@
   let dirty = false;
   let frame = 0;
   let lastFrame = 0;
+
+  function fail(error: unknown) {
+    console.error(error);
+    engine = null;
+    status = 'failed';
+  }
+
+  function schedule() {
+    // eslint-disable-next-line @typescript-eslint/no-use-before-define -- a circle: it calls this
+    if (engine && !frame) frame = requestAnimationFrame(update);
+  }
+
+  /** Draws once, in the next frame. Everything that changes what the map shows calls this. */
+  function redraw() {
+    dirty = true;
+    schedule();
+  }
 
   onMount(() => {
     let gone = false;
@@ -113,7 +139,10 @@
       redraw();
     }
     status = 'loading';
-    const timeout = setTimeout(() => fail(new Error('Loading the map takes too long')), LOAD_TIMEOUT_MS);
+    const timeout = setTimeout(
+      () => fail(new Error('Loading the map takes too long')),
+      LOAD_TIMEOUT_MS,
+    );
     load()
       .catch(fail)
       .finally(() => clearTimeout(timeout));
@@ -127,77 +156,12 @@
     };
   });
 
-  function fail(error: unknown) {
-    console.error(error);
-    engine = null;
-    status = 'failed';
-  }
-
-  /** Draws once, in the next frame. Everything that changes what the map shows calls this. */
-  function redraw() {
-    dirty = true;
-    schedule();
-  }
-
-  function schedule() {
-    if (engine && !frame) frame = requestAnimationFrame(update);
-  }
-
-  function update(now: number) {
-    frame = 0;
-    try {
-      if (dirty) {
-        dirty = false;
-        draw(now);
-      }
-      // Also when the map moved and the mouse didn't.
-      overStation = !!mouse && !!stationAt(mouse);
-    } catch (error) {
-      fail(error);
-    }
-  }
-
   $effect(() => {
-    void shown;
-    void searches;
+    wanted = { shown, searches };
     redraw();
   });
 
-  /** Gives the engine what the page wants to see, and sends the camera there if it is another page. */
-  function follow(engine: MapEngine) {
-    const from = shown?.layers ?? null;
-    if (from !== drawn.from) {
-      const layers = toEngineLayers(from ?? [], positions);
-      const text = JSON.stringify(layers);
-      drawn.from = from;
-      drawn.routes = layers.flatMap(({ legs }) => legs.map((leg) => leg.stations));
-      // After a refresh, it is nearly always the same.
-      if (text !== drawn.text) {
-        engine.setHighlight(layers);
-        drawn.text = text;
-        drawn.emphasis = null;
-      }
-    }
-    const emphasis = shown?.emphasis ?? null;
-    if (emphasis !== drawn.emphasis) {
-      engine.setEmphasis(emphasis);
-      drawn.emphasis = emphasis;
-    }
-
-    if ((shown?.place ?? null) !== place || searches !== searched) {
-      place = shown?.place ?? null;
-      searched = searches;
-      due = true;
-    }
-    if (due && (shown?.country || drawn.routes.some((route) => route.length > 0))) {
-      due = false;
-      // Someone who looks around on the map keeps their place when they only go home.
-      if (shown?.country && touched) return;
-      target = drawn.routes;
-      touched = false;
-      goTo(cameraFor(target, engine, size));
-    }
-  }
+  const lessMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   function goTo(to: View | null) {
     if (!to) return;
@@ -206,13 +170,60 @@
     if (!travel) view = to;
   }
 
-  const lessMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
-
   /** From now on the visitor decides what the map shows, until the next page. */
   function takeOver() {
     travel = null;
     due = false;
     touched = true;
+  }
+
+  /**
+   * Gives the engine what the page wants to see, and sends the camera there if it is another page.
+   */
+  function follow(mapEngine: MapEngine) {
+    const { shown: page } = wanted;
+    const from = page?.layers ?? null;
+    if (from !== drawn.from) {
+      const layers = toEngineLayers(from ?? [], positions);
+      const text = JSON.stringify(layers);
+      drawn.from = from;
+      drawn.routes = layers.flatMap(({ legs }) => legs.map((leg) => leg.stations));
+      // After a refresh, it is nearly always the same.
+      if (text !== drawn.text) {
+        mapEngine.setHighlight(layers);
+        drawn.text = text;
+        drawn.emphasis = null;
+      }
+    }
+    const emphasis = page?.emphasis ?? null;
+    if (emphasis !== drawn.emphasis) {
+      mapEngine.setEmphasis(emphasis);
+      drawn.emphasis = emphasis;
+    }
+
+    if ((page?.place ?? null) !== place || wanted.searches !== searched) {
+      place = page?.place ?? null;
+      searched = wanted.searches;
+      due = true;
+    }
+    if (due && (page?.country || drawn.routes.some((route) => route.length > 0))) {
+      due = false;
+      // Someone who looks around on the map keeps their place when they only go home.
+      if (page?.country && touched) return;
+      target = drawn.routes;
+      touched = false;
+      goTo(cameraFor(target, mapEngine, size));
+    }
+  }
+
+  function zoomFurther(
+    from: View,
+    { at, zoom }: { at: Point; zoom: number },
+    elapsed: number,
+  ): View {
+    const left = (zoom - from.zoom) * Math.exp(-elapsed / ZOOM_EASE_MS);
+    const done = Math.abs(left) < 0.005 || lessMotion();
+    return move(from, size, at, at, done ? zoom : zoom - left);
   }
 
   function draw(now: number) {
@@ -238,23 +249,39 @@
     // Whole device pixels, and a CSS size that is exactly as large: so nothing is stretched.
     const ratio = devicePixelRatio;
     const [width, height] = [Math.round(size.w * ratio), Math.round(size.h * ratio)];
-    const { canvas } = ctx;
-    if (canvas.width !== width || canvas.height !== height) {
-      canvas.width = width;
-      canvas.height = height;
+    const { canvas: sheet } = ctx;
+    if (sheet.width !== width || sheet.height !== height) {
+      sheet.width = width;
+      sheet.height = height;
     }
-    canvas.style.width = `${width / ratio}px`;
-    canvas.style.height = `${height / ratio}px`;
+    sheet.style.width = `${width / ratio}px`;
+    sheet.style.height = `${height / ratio}px`;
     ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
 
     paint(ctx, engine.frame(view, size.w, size.h), engine.labels, theme);
     if (zooming || travel) redraw();
   }
 
-  function zoomFurther(from: View, { at, zoom }: { at: Point; zoom: number }, elapsed: number): View {
-    const left = (zoom - from.zoom) * Math.exp(-elapsed / ZOOM_EASE_MS);
-    const done = Math.abs(left) < 0.005 || lessMotion();
-    return move(from, size, at, at, done ? zoom : zoom - left);
+  const pointOf = (event: MouseEvent): Point => ({ x: event.offsetX, y: event.offsetY });
+
+  function stationAt({ x, y }: Point): StationRef | null {
+    if (!engine || !view) return null;
+    const index = engine.hitTest(view, size.w, size.h, x, y);
+    return index === null ? null : engine.stations[index]!;
+  }
+
+  function update(now: number) {
+    frame = 0;
+    try {
+      if (dirty) {
+        dirty = false;
+        draw(now);
+      }
+      // Also when the map moved and the mouse didn't.
+      overStation = !!mouse && !!stationAt(mouse);
+    } catch (error) {
+      fail(error);
+    }
   }
 
   function zoomBy(change: number, at: Point = { x: size.w / 2, y: size.h / 2 }) {
@@ -272,12 +299,9 @@
     redraw();
   }
 
-  const pointOf = (event: MouseEvent): Point => ({ x: event.offsetX, y: event.offsetY });
-
-  function stationAt({ x, y }: Point): StationRef | null {
-    if (!engine || !view) return null;
-    const index = engine.hitTest(view, size.w, size.h, x, y);
-    return index === null ? null : engine.stations[index]!;
+  function followMouse(event: PointerEvent) {
+    mouse = event.pointerType === 'mouse' && event.buttons === 0 ? pointOf(event) : null;
+    schedule();
   }
 
   function onpointerdown(event: PointerEvent) {
@@ -296,11 +320,6 @@
     takeOver();
     view = move(view, size, moved.from, moved.to, view.zoom + moved.zoom);
     redraw();
-  }
-
-  function followMouse(event: PointerEvent) {
-    mouse = event.pointerType === 'mouse' && event.buttons === 0 ? pointOf(event) : null;
-    schedule();
   }
 
   function onpointerup(event: PointerEvent) {
@@ -336,8 +355,8 @@
 
   /** On a narrow screen the sheet may lie over the map: scroll it away for keyboard users. */
   function onfocusin(event: FocusEvent) {
-    const covered = matchMedia('(max-width: 767px)').matches && scrollY > 0;
-    if (covered && (event.target as Element).matches(':focus-visible')) scrollTo({ top: 0 });
+    const covered = matchMedia('(max-width: 767px)').matches && window.scrollY > 0;
+    if (covered && (event.target as Element).matches(':focus-visible')) window.scrollTo({ top: 0 });
   }
 </script>
 
@@ -351,7 +370,7 @@
       hidden={status !== 'ready'}
       tabindex="0"
       role="application"
-      aria-label="Map of the Belgian railways. Arrow keys move it, plus and minus zoom. All information on it is also in the panel."
+      aria-label={DESCRIPTION}
       {onpointerdown}
       {onpointermove}
       {onpointerup}
@@ -369,14 +388,25 @@
   {#if status === 'ready'}
     <div class="zoom">
       <button class="quiet" type="button" aria-label="Zoom in" onclick={() => zoomBy(1)}>+</button>
-      <button class="quiet" type="button" aria-label="Zoom out" onclick={() => zoomBy(-1)}>−</button>
+      <button
+        class="quiet"
+        type="button"
+        aria-label="Zoom out"
+        onclick={() => zoomBy(-1)}
+      >−</button>
     </div>
   {/if}
 
   <div class="message" role="status">
-    {#if status === 'loading'}Loading map…{:else if status === 'failed'}The map could not be loaded{/if}
+    {#if status === 'loading'}
+      Loading map…
+    {:else if status === 'failed'}
+      The map could not be loaded
+    {/if}
   </div>
-  <noscript><p class="message">The map needs JavaScript. Everything on it is also in the panel.</p></noscript>
+  <noscript>
+    <p class="message">The map needs JavaScript. Everything on it is also in the panel.</p>
+  </noscript>
 
   <a class="credit" href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors</a>
 </div>
