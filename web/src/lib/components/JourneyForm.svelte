@@ -3,42 +3,57 @@
 	Sends /journey?from=&to=&date=&time=&by= (by: departure or arrival) as a plain GET form.
 
 	`from` and `to` are a station id when a station was chosen from the suggestions, and otherwise
-	(always so without JavaScript) the text as typed. So /journey has to try `stationById(value)`
-	first and then `searchStations(value, 1)`. Date and time are Belgian.
+	(always so without JavaScript) the text in the field. Date and time are Belgian.
 
-	The props are only what the form starts with: what the visitor fills in is never replaced, and
-	comes back with the browser's Back button.
+	The props are what the form starts with. What the visitor changes comes back with the browser's
+	Back button and after a reload; the rest is then as the props say, so an old time doesn't return.
 -->
 <script lang="ts">
 	import { untrack } from 'svelte';
 	import { snapshot } from '$app/navigation';
-	import type { StationRef } from '#lib/types.ts';
+	import type { JourneySearch, StationField } from '#lib/types.ts';
 	import StationSearch from './StationSearch.svelte';
 
 	interface Entries {
-		from: { text: string; chosen: StationRef | null };
-		to: { text: string; chosen: StationRef | null };
-		by: 'departure' | 'arrival';
+		from: StationField;
+		to: StationField;
+		by: JourneySearch['by'];
 		date: string;
 		time: string;
 	}
+	interface Props extends Partial<Entries> {
+		date: string;
+		time: string;
+		/** Take over the new props at every navigation, instead of keeping what the visitor filled in. */
+		followsAddress?: boolean;
+	}
+	let { from, to, by = 'departure', date, time, followsAddress = false }: Props = $props();
 
-	let { date, time }: { date: string; time: string } = $props();
+	const nothing: StationField = { text: '', chosen: null };
+	const fromProps = (): Entries => ({ from: from ?? nothing, to: to ?? nothing, by, date, time });
 
-	let entries = $state<Entries>(
-		untrack(() => ({
-			from: { text: '', chosen: null },
-			to: { text: '', chosen: null },
-			by: 'departure',
-			date,
-			time
-		}))
-	);
+	let start = untrack(fromProps);
+	let entries = $state<Entries>(untrack(fromProps));
 
-	snapshot<Entries>({
+	/** Only what the visitor changed. */
+	function changes(): Partial<Entries> {
+		const now = $state.snapshot(entries);
+		const isChanged = (name: string) =>
+			JSON.stringify(now[name as keyof Entries]) !== JSON.stringify(start[name as keyof Entries]);
+		return Object.fromEntries(Object.entries(now).filter(([name]) => isChanged(name)));
+	}
+
+	function startAgain(kept: Partial<Entries>) {
+		start = fromProps();
+		entries = { ...start, ...kept };
+	}
+
+	snapshot<Partial<Entries>>({
 		id: 'journey-form',
-		capture: () => $state.snapshot(entries),
-		restore: (value) => (entries = value)
+		capture: changes,
+		restore: startAgain,
+		// After a navigation to a new page in the history that also has this form.
+		reset: () => startAgain(followsAddress ? {} : changes())
 	});
 </script>
 

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { addDays, brusselsNow, formatDate, formatTime, isDate, shift, toIrailDate, toIrailTime } from './time.ts';
+import { addDays, brusselsNow, dayNote, formatDate, formatDuration, formatTime, isDate, isTime, shift, toIrailDate, toIrailTime } from './time.ts';
 
 const unix = (iso: string) => Date.parse(iso) / 1000;
 
@@ -61,6 +61,23 @@ describe.each([
 	it('knows which dates exist', () => {
 		expect(['2026-12-31', '2028-02-29'].map(isDate)).toEqual([true, true]);
 		expect(['2026-02-30', '2027-02-29', '2026-13-01', '1926-12-30', '2026-12-31\n', ''].some(isDate)).toBe(false);
+	});
+
+	it('knows which clock times exist', () => {
+		expect(['00:00', '09:05', '23:59'].every(isTime)).toBe(true);
+		expect(['24:00', '9:05', '09:60', '09:05:00', '0905', '09:05\n', '', 'noon'].some(isTime)).toBe(false);
+	});
+
+	it('writes a duration', () => {
+		expect([0, 45, 60, 125, 725].map(formatDuration)).toEqual(['0 min', '45 min', '1 h 00', '2 h 05', '12 h 05']);
+	});
+
+	it('says how a moment lies around a date', () => {
+		const at0012 = unix('2026-12-30T23:12:00Z');
+		expect(dayNote(at0012, '2026-12-31')).toBe('');
+		expect(dayNote(at0012, '2026-12-30')).toBe('next day');
+		expect(dayNote(at0012, '2027-01-01')).toBe('day before');
+		expect(dayNote(at0012, '2026-12-28')).toBe('Thursday 31 December 2026');
 	});
 
 	it('counts days over the end of a year and the change to summer time', () => {

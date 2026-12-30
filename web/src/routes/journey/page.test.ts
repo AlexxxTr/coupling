@@ -1,0 +1,239 @@
+import { render } from 'svelte/server';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import type { Fetched, Journey, Leg } from '#lib/types.ts';
+
+const getJourneys = vi.hoisted(() => vi.fn());
+vi.mock('#lib/server/irail/index.ts', async (original) => ({ ...(await original<object>()), getJourneys }));
+
+const { NotFoundError, UnavailableError } = await import('#lib/server/irail/index.ts');
+const { load } = await import('./+page.server.ts');
+const { default: Page } = await import('./+page.svelte');
+
+/** Belgian winter time on a day of December 2026. */
+const at = (day: number, hour: number, minute: number) => Date.UTC(2026, 11, day, hour - 1, minute) / 1000;
+
+const GHENT = { id: '008892007', name: 'Ghent-Sint-Pieters' };
+const BRUSSELS = { id: '008813003', name: 'Brussels-Central' };
+const LIEGE = { id: '008841004', name: 'Liège-Guillemins' };
+const FULL = '/journey?from=008892007&to=008841004&date=2026-12-31&time=09%3A00&by=departure';
+
+const leg = (more: Partial<Leg> = {}): Leg => ({
+	trainId: 'IC508', trainName: 'IC 508', type: 'IC', direction: 'Eupen', from: GHENT, to: LIEGE,
+	departure: at(31, 9, 26), arrival: at(31, 10, 59), departureDelayMin: 0, arrivalDelayMin: 0,
+	departurePlatform: '10', arrivalPlatform: '1', cancelled: false, stops: [GHENT, LIEGE], ...more
+});
+const journey = (legs: Leg[]): Journey => {
+	const { departure } = legs[0]!;
+	const { arrival } = legs.at(-1)!;
+	return {
+		departure, arrival, durationMin: (arrival - departure) / 60,
+		changes: Math.max(0, legs.filter(({ type }) => type !== 'WALK').length - 1), legs
+	};
+};
+const twoTrains = (first: Partial<Leg> = {}, second: Partial<Leg> = {}) =>
+	journey([
+		leg({ to: BRUSSELS, arrival: at(31, 10, 0), ...first }),
+		leg({ trainId: 'IC2', trainName: 'IC 2', from: BRUSSELS, departure: at(31, 10, 12), arrival: at(31, 11, 31), ...second })
+	]);
+const fetched = (data: Journey[], stale = false): Fetched<Journey[]> => ({ data, fetchedAt: at(30, 16, 37), stale });
+
+async function open(path: string) {
+	const url = new URL(path, 'http://localhost');
+	const locals: App.Locals = {};
+	const event = { params: {}, url, locals, depends() {}, setHeaders() {} };
+	const data = await load(event as unknown as Parameters<typeof load>[0]);
+	const { body } = render(Page, { props: { data, params: {} } as never });
+	const text = body.replace(/<!--.*?-->/g, '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
+	return { body, text, locals, data: data as { journeys: Fetched<Journey[]> | null } };
+}
+
+beforeEach(() => {
+	getJourneys.mockReset();
+	getJourneys.mockResolvedValue(fetched([journey([leg()])]));
+	vi.spyOn(console, 'warn').mockImplementation(() => {});
+});
+afterEach(() => vi.useRealTimers());
+
+describe('the address', () => {
+	test('asks iRail for exactly this search', async () => {
+		await open(FULL);
+		expect(getJourneys.mock.calls).toEqual([
+			[{ from: '008892007', to: '008841004', date: '2026-12-31', time: '09:00', by: 'departure' }]
+		]);
+	});
+
+	test.each([
+		['typed text', FULL.replace('008892007', 'gent+sint').replace('008841004', '%20Luik%20'), FULL],
+		['a full name', FULL.replace('008892007', 'Ghent-Sint-Pieters'), FULL],
+		['no by', FULL.replace('&by=departure', ''), FULL],
+		['an unknown by', FULL.replace('by=departure', 'by=banana'), FULL]
+	])('%s goes to the clean address, without asking iRail', async (_, path, location) => {
+		await expect(open(path)).rejects.toMatchObject({ status: 307, location });
+		expect(getJourneys).not.toHaveBeenCalled();
+	});
+
+	test('without date and time it is now in Belgium', async () => {
+		vi.useFakeTimers({ now: Date.UTC(2026, 11, 30, 23, 30) }); // 00:30 the next day in Belgium
+		await expect(open('/journey?from=008892007&to=008841004')).rejects.toMatchObject({
+			location: FULL.replace('09%3A00', '00%3A30')
+		});
+	});
+
+	test.each(['date=banana', 'date=', 'date=2026-02-30', 'time=25%3A00', 'time=', 'time=9%3A00'])(
+		'%s is a 400, without asking iRail',
+		async (bad) => {
+			const [name] = bad.split('=');
+			const path = FULL.replace(new RegExp(`${name}=[^&]*`), bad);
+			await expect(open(path)).rejects.toMatchObject({ status: 400 });
+			expect(getJourneys).not.toHaveBeenCalled();
+		}
+	);
+
+	test('without stations it asks for them, and that is not an error', async () => {
+		for (const path of ['/journey', '/journey?from=008892007', '/journey?to=+&from=']) {
+			const { text, body, locals } = await open(path);
+			expect(text).toContain('Choose a station to leave from and one to go to.');
+			expect(body).toContain('action="/journey"');
+			expect(locals.status).toBeUndefined();
+		}
+		expect(getJourneys).not.toHaveBeenCalled();
+	});
+
+	test('text that is no station names the field, and keeps the rest of the form', async () => {
+		const { text, body } = await open(
+			'/journey?from=gent+sint&to=%3Cb%3Exyz&date=2026-12-31&time=09%3A05&by=arrival'
+		);
+		expect(text).toContain('To: no station found for “&lt;b>xyz”');
+		expect(text).not.toContain('From: no station');
+		expect(body).toMatch(/<input[^>]* name="from"[^>]* value="Ghent-Sint-Pieters"/);
+		expect(body).toMatch(/<input[^>]* name="to"[^>]* value="&lt;b>xyz"/);
+		expect(body).toMatch(/<input[^>]* name="date"[^>]* value="2026-12-31"/);
+		expect(body).toMatch(/<input[^>]* name="time"[^>]* value="09:05"/);
+		expect(body).toMatch(/<input[^>]* value="arrival"[^>]* checked/);
+		expect(getJourneys).not.toHaveBeenCalled();
+	});
+
+	test('both fields can be wrong', async () => {
+		const { text } = await open('/journey?from=abcxyz&to=xyzabc');
+		expect(text).toContain('From: no station found for “abcxyz”');
+		expect(text).toContain('To: no station found for “xyzabc”');
+	});
+
+	test('the same station twice does not ask iRail', async () => {
+		const { text } = await open(FULL.replace('008841004', '008892007'));
+		expect(text).toContain('Choose two different stations');
+		expect(getJourneys).not.toHaveBeenCalled();
+	});
+});
+
+describe('the journeys', () => {
+	test('the page data has at most 6, in the order of the cards, for the map', async () => {
+		const list = Array.from({ length: 8 }, (_, i) =>
+			journey([leg({ departure: at(31, 9 + i, 26), arrival: at(31, 10 + i, 59) })])
+		);
+		getJourneys.mockResolvedValue(fetched(list));
+		const { data, text } = await open(FULL);
+		expect(data.journeys!.data).toEqual(list.slice(0, 6));
+		const positions = data.journeys!.data.map((_, i) => text.indexOf(`Journey ${i + 1}`));
+		expect(positions.every((position, i) => position > (positions[i - 1] ?? 0))).toBe(true);
+		expect(text).not.toContain('Journey 7');
+	});
+
+	test('shows times, delays, duration and changes', async () => {
+		getJourneys.mockResolvedValue(fetched([twoTrains({ departureDelayMin: 3 }, { arrivalDelayMin: 7 })]));
+		const { text } = await open(FULL);
+		expect(text).toMatch(/Journey 1 09:26 \+3 min.* 11:31 \+7 min/);
+		expect(text).toContain('2 h 05');
+		expect(text).toContain('1 change');
+		expect(text).toContain('towards Eupen');
+		expect(text).toContain('Platform 10');
+	});
+
+	test('a change shows its station and waiting time', async () => {
+		getJourneys.mockResolvedValue(fetched([twoTrains()]));
+		expect((await open(FULL)).text).toMatch(/Change at Brussels-Central\s*, 12 min/);
+		getJourneys.mockResolvedValue(fetched([twoTrains({ arrivalDelayMin: 8 })]));
+		expect((await open(FULL)).text).toMatch(/Change at Brussels-Central\s*, 4 min \(planned 12 min\)/);
+	});
+
+	test('a change that is lost through delay is marked', async () => {
+		getJourneys.mockResolvedValue(fetched([twoTrains({ arrivalDelayMin: 12 })]));
+		expect((await open(FULL)).text).toMatch(/Connection at risk : no time left/);
+		getJourneys.mockResolvedValue(fetched([twoTrains({ arrivalDelayMin: 15 })]));
+		expect((await open(FULL)).text).toMatch(/Connection at risk : 3 min too late/);
+	});
+
+	test('a cancelled train is marked at the top and in its part', async () => {
+		getJourneys.mockResolvedValue(fetched([twoTrains({ cancelled: true, departureDelayMin: 5 })]));
+		const { text, body } = await open(FULL);
+		expect(text).toContain('A train in this journey is cancelled');
+		expect(text).toMatch(/Cancelled/);
+		expect(text).not.toContain('+5 min');
+		expect(body).toMatch(/<s[ >].*?09:26/);
+		expect((await open(FULL)).text).not.toMatch(/Change at Brussels-Central\s*, \d/);
+	});
+
+	test('a walk has no train link and is not a change', async () => {
+		const walk = leg({ trainId: '', trainName: 'Walk', type: 'WALK', from: BRUSSELS, direction: '', departurePlatform: null, arrivalPlatform: null });
+		getJourneys.mockResolvedValue(fetched([journey([leg({ to: BRUSSELS }), walk])]));
+		const { text, body } = await open(FULL);
+		expect(text).toContain('No changes, with a walk');
+		expect(text).toMatch(/Walk to\s+Liège-Guillemins/);
+		expect(body.match(/href="\/train\//g)).toHaveLength(1);
+		expect(body).not.toContain('/train/?');
+	});
+
+	test('times on another day than the one asked for say so', async () => {
+		getJourneys.mockResolvedValue(
+			fetched([journey([leg({ departure: at(31, 23, 41), arrival: at(32, 0, 8) })])])
+		);
+		expect((await open(FULL)).text).toMatch(/23:41 –.* 00:08 next day/);
+		expect((await open(FULL.replace('2026-12-31', '2027-01-01'))).text).toMatch(/23:41 day before –.* 00:08/);
+	});
+
+	test('a night train gets its moment in the link', async () => {
+		const departure = at(31, 0, 25);
+		getJourneys.mockResolvedValue(fetched([journey([leg({ departure, arrival: at(31, 1, 0) })])]));
+		expect((await open(FULL)).body).toContain(`/train/IC508?date=2026-12-31&amp;at=${departure}`);
+	});
+});
+
+describe('when iRail has nothing', () => {
+	test.each([
+		['an empty list', () => getJourneys.mockResolvedValue(fetched([]))],
+		['not found', () => getJourneys.mockRejectedValue(new NotFoundError('secret detail'))]
+	])('%s says "No journeys found"', async (_, answer) => {
+		answer();
+		const { text, body, locals } = await open(FULL);
+		expect(text).toContain('No journeys found');
+		expect(text).not.toContain('secret detail');
+		expect(text).not.toContain('Earlier');
+		expect(body).toMatch(/<details[^>]* open/);
+		expect(locals.status).toBeUndefined();
+	});
+
+	test('iRail down', async () => {
+		getJourneys.mockRejectedValue(new UnavailableError('secret detail'));
+		const { text, body, locals } = await open(FULL);
+		expect(text).toContain('Train information is unavailable right now');
+		expect(text).not.toContain('No journeys found');
+		expect(text).not.toContain('secret detail');
+		expect(locals.status).toBe(503);
+		// Without JavaScript the button must send the whole search again.
+		for (const name of ['from', 'to', 'date', 'time', 'by']) {
+			expect(body).toMatch(new RegExp(`<input type="hidden" name="${name}"`));
+		}
+	});
+
+	test('old data says how old it is', async () => {
+		getJourneys.mockResolvedValue(fetched([journey([leg()])], true));
+		const { text } = await open(FULL);
+		expect(text).toContain('This is the information from 16:37');
+		expect(text).toContain('IC 508');
+	});
+
+	test('a bug is not mistaken for an outage', async () => {
+		getJourneys.mockRejectedValue(new TypeError('bug'));
+		await expect(open(FULL)).rejects.toThrow('bug');
+	});
+});

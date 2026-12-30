@@ -1,7 +1,7 @@
 <script lang="ts">
 	import BreakableName from '#lib/components/BreakableName.svelte';
+	import Moment from '#lib/components/Moment.svelte';
 	import { travelDates } from '#lib/stops.ts';
-	import { addDays, formatDate, formatTime, shift } from '#lib/time.ts';
 	import type { TrainStop } from '#lib/types.ts';
 
 	interface Props {
@@ -12,13 +12,6 @@
 	let { stops, withoutPage = [] }: Props = $props();
 
 	const startDate = $derived(travelDates(stops)?.first);
-
-	/** Nothing on the day the train starts, so that 00:12 can't be mistaken for that morning. */
-	function dayNote(time: number): string {
-		const { date } = shift(time, 0);
-		if (!startDate || date === startDate) return '';
-		return date === addDays(startDate, 1) ? 'next day' : formatDate(date);
-	}
 </script>
 
 {#snippet moment(label: string, time: number | null, delayMin: number, cancelled: boolean)}
@@ -27,9 +20,7 @@
 		{label} <strong>cancelled</strong>
 	{:else}
 		{label}
-		{#if cancelled}<s class="time">{formatTime(time)}</s>{:else}<span class="time">{formatTime(time)}</span>{/if}
-		{#if dayNote(time)}<span class="day">{dayNote(time)}</span>{/if}
-		{#if delayMin > 0 && !cancelled}<strong>+{delayMin} min</strong>{/if}
+		<Moment {time} {delayMin} {cancelled} date={startDate} />
 	{/if}
 {/snippet}
 
@@ -119,23 +110,9 @@
 		grid-column: 2;
 	}
 
-	.time {
-		font-variant-numeric: tabular-nums;
-	}
-
-	span.time {
-		color: var(--ink);
-		font-weight: 600;
-	}
-
-	.time,
-	.day,
-	strong {
-		white-space: nowrap;
-	}
-
 	strong {
 		color: var(--warning);
+		white-space: nowrap;
 	}
 
 	.cancelled a {

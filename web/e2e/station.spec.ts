@@ -78,9 +78,10 @@ test.describe('without JavaScript', () => {
 		await page.getByLabel('To', { exact: true }).fill('luik');
 		await page.getByLabel('Date').fill('2027-01-04');
 		await page.getByLabel('Time').fill('09:05');
+		const sent = page.waitForRequest(/\/journey\?/);
 		await page.getByRole('button', { name: 'Find journeys' }).click();
-		await expect(page).toHaveURL(
-			'/journey?from=gent+sint&to=luik&by=departure&date=2027-01-04&time=09%3A05'
+		expect(new URL((await sent).url()).search).toBe(
+			'?from=gent+sint&to=luik&by=departure&date=2027-01-04&time=09%3A05'
 		);
 	});
 
@@ -200,9 +201,9 @@ test.describe('journey form', () => {
 		await page.getByLabel('Date').fill('2027-01-04');
 		await page.getByLabel('Time').fill('09:05');
 		await page.getByLabel('Arrive by').check();
+		const sent = page.waitForRequest(/\/journey\b.*\?/);
 		await page.getByRole('button', { name: 'Find journeys' }).click();
-		await expect(page).toHaveURL(/\/journey\?/);
-		expect(Object.fromEntries(new URL(page.url()).searchParams)).toEqual({
+		expect(Object.fromEntries(new URL((await sent).url()).searchParams)).toMatchObject({
 			from: '008892007', to: 'luik', date: '2027-01-04', time: '09:05', by: 'arrival'
 		});
 	});
@@ -264,6 +265,50 @@ test.describe('journey form', () => {
 		await page.goBack();
 		await expect(page).toHaveURL('/');
 		await expectFilledIn(page);
+	});
+
+	test.describe('the time after coming back', () => {
+		/** From now on, the site says that it is 03:07 on 5 January 2027. */
+		async function setServerClock(page: Page) {
+			const [date, time] = [await page.getByLabel('Date').inputValue(), await page.getByLabel('Time').inputValue()];
+			await page.route(/\/(__data\.json.*)?$/, async (route) => {
+				const response = await route.fetch();
+				const body = (await response.text()).replaceAll(date, '2027-01-05').replaceAll(time, '03:07');
+				await route.fulfill({ response, body });
+			});
+		}
+
+		for (const how of ['Back', 'a reload'] as const) {
+			const comeBack = async (page: Page) => {
+				if (how === 'a reload') return void (await page.reload());
+				await search(page).fill('gent sint');
+				await page.getByRole('option', { name: 'Ghent-Sint-Pieters' }).click();
+				await expect(page).toHaveURL(GHENT);
+				await page.goBack();
+				await expect(page).toHaveURL('/');
+			};
+
+			test(`is the current one if it was not changed (${how})`, async ({ page }) => {
+				await open(page, '/');
+				await setServerClock(page);
+				await page.getByLabel('From').fill('luik');
+				await comeBack(page);
+				await expect(page.getByLabel('From')).toHaveValue('luik');
+				await expect(page.getByLabel('Time')).toHaveValue('03:07');
+				await expect(page.getByLabel('Date')).toHaveValue('2027-01-05');
+			});
+
+			test(`is what the visitor chose otherwise (${how})`, async ({ page }) => {
+				await open(page, '/');
+				await setServerClock(page);
+				await page.getByLabel('Date').fill('2027-02-01');
+				await page.getByLabel('Time').fill('09:05');
+				await comeBack(page);
+				await page.waitForLoadState('networkidle');
+				await expect(page.getByLabel('Time')).toHaveValue('09:05');
+				await expect(page.getByLabel('Date')).toHaveValue('2027-02-01');
+			});
+		}
 	});
 
 	test('starts empty again when the home page is opened anew', async ({ page }) => {

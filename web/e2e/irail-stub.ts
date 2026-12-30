@@ -48,7 +48,35 @@ const ANSWERS: Record<string, string | number | [status: number, fixture: string
 	// A train that iRail lists at stations but has no details of
 	'vehicle?id=BE.NMBS.EUR9423': [404, 'error-404-unknown-vehicle.json'],
 	// iRail is down
-	'vehicle?id=BE.NMBS.IC1': 503
+	'vehicle?id=BE.NMBS.IC1': 503,
+
+	// Ghent-Sint-Pieters to Liège-Guillemins on 31 December: 8 journeys each time, two per hour
+	'connections?from=BE.NMBS.008892007&to=BE.NMBS.008841004&date=311226&time=0900&timesel=departure':
+		'edited-connections-ghent-liege-from-0900.json',
+	'connections?from=BE.NMBS.008892007&to=BE.NMBS.008841004&date=311226&time=1142&timesel=departure':
+		'edited-connections-ghent-liege-from-1142.json',
+	'connections?from=BE.NMBS.008892007&to=BE.NMBS.008841004&date=311226&time=1058&timesel=arrival':
+		'edited-connections-ghent-liege-until-1058.json',
+	// Over midnight
+	'connections?from=BE.NMBS.008892007&to=BE.NMBS.008841004&date=311226&time=2330&timesel=departure':
+		'edited-connections-night.json',
+	// Nothing after the night train
+	'connections?from=BE.NMBS.008892007&to=BE.NMBS.008841004&date=311226&time=2342&timesel=departure':
+		'edited-connections-none.json',
+	// Any other time: 2 journeys on 31 December
+	'connections?from=BE.NMBS.008892007&to=BE.NMBS.008841004': 'connections-ghent-liege.json',
+	// From Brugge: the first train is too late for the second
+	'connections?from=BE.NMBS.008891009&to=BE.NMBS.008841004': 'edited-connections-missed-change.json',
+	// From Ghent-Dampoort: a cancelled train
+	'connections?from=BE.NMBS.008893120&to=BE.NMBS.008841004': 'edited-connections-cancelled-leg.json',
+	// From Oostende: the last part on foot
+	'connections?from=BE.NMBS.008891702&to=BE.NMBS.008841004': 'edited-connections-walking-leg.json',
+	// To Agde: no journeys
+	'connections?to=BE.NMBS.008778127': 'edited-connections-none.json',
+	// To Braine-Alliance: iRail doesn't know it
+	'connections?to=BE.NMBS.8814217': [400, 'error-400-unknown-station.json'],
+	// To Antwerp-Central: iRail is down
+	'connections?to=BE.NMBS.008821006': 503
 };
 
 const fixture = (name: string) =>

@@ -14,3 +14,9 @@ export interface Fetched<T> { data: T; fetchedAt: number; stale: boolean }
 
 /** A station as in map-meta.json. Its position there is the engine's station index. A higher rank is a busier station. */
 export interface StationMeta { id: string; name: string; altNames: string[]; lat: number; lon: number; onMap: boolean; rank: number }
+
+/** A question for journeys: station ids, and a Belgian date and time. `by`: is that the departure or the arrival? */
+export interface JourneySearch { from: string; to: string; date: string; time: string; by: 'departure' | 'arrival' }
+
+/** What is in a station field of the journey form, and the station it stands for, if known. */
+export interface StationField { text: string; chosen: StationRef | null }

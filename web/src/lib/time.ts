@@ -56,6 +56,11 @@ export function isDate(text: string): boolean {
 	return /^20\d\d-\d\d-\d\d$/.test(text) && addDays(text, 0) === text;
 }
 
+/** Whether the text is a clock time as HH:mm. */
+export function isTime(text: string): boolean {
+	return /^([01]\d|2[0-3]):[0-5]\d$/.test(text);
+}
+
 /** The date a number of days later, or '' if the first one doesn't exist. '2026-02-30' becomes March. */
 export function addDays(date: string, days: number): string {
 	const moment = new Date(`${date}T00:00:00Z`);
@@ -79,4 +84,18 @@ export function formatDate(date: string): string {
 		.filter(({ type }) => type !== 'literal')
 		.map(({ value }) => value)
 		.join(' ');
+}
+
+/** How the Belgian day of a moment differs from a date, so that 00:12 can't be mistaken for that morning. */
+export function dayNote(unix: number, date: string): string {
+	const day = shift(unix, 0).date;
+	if (day === date) return '';
+	if (day === addDays(date, 1)) return 'next day';
+	return day === addDays(date, -1) ? 'day before' : formatDate(day);
+}
+
+/** 125 becomes '2 h 05'. */
+export function formatDuration(minutes: number): string {
+	if (minutes < 60) return `${minutes} min`;
+	return `${Math.floor(minutes / 60)} h ${String(minutes % 60).padStart(2, '0')}`;
 }

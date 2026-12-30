@@ -1,5 +1,5 @@
 import { toIrailDate, toIrailTime } from '../../time.ts';
-import type { BoardEntry, Fetched, Journey, Train } from '../../types.ts';
+import type { BoardEntry, Fetched, Journey, JourneySearch, Train } from '../../types.ts';
 import { createClient, NotFoundError } from './client.ts';
 import { parseBoard, parseJourneys, parseTrain } from './parse.ts';
 
@@ -9,15 +9,6 @@ const DEFAULT_BASE_URL = 'https://api.irail.be/v1';
 const BOARD_TTL = 30;
 const TRAIN_TTL = 30;
 const JOURNEYS_TTL = 60;
-
-export interface JourneySearch {
-	from: string;
-	to: string;
-	date: string;
-	time: string;
-	/** Whether date and time are for the departure or the arrival. */
-	by: 'departure' | 'arrival';
-}
 
 /** For tests. The site uses the one shared instance below. */
 export function createIrail({

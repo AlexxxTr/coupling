@@ -4,10 +4,10 @@
 
 	With `onchoose`, it only reports the chosen station. Without it, it is a form field: once a
 	station is chosen, the form sends that station's id as `name`. Otherwise (nothing chosen, or no
-	JavaScript) the form sends the text as typed.
+	JavaScript, which could not forget the id when the text changes) the form sends the text.
 -->
 <script lang="ts">
-	import { onDestroy, tick } from 'svelte';
+	import { onDestroy, onMount, tick } from 'svelte';
 	import type { StationRef } from '#lib/types.ts';
 
 	interface Props {
@@ -39,6 +39,11 @@
 
 	let timer: ReturnType<typeof setTimeout> | undefined;
 	let request: AbortController | undefined;
+
+	let mounted = $state(false);
+	onMount(() => (mounted = true));
+	/** Not when the browser, or a visitor who was quicker than our script, has put other text in the field. */
+	const sendsId = $derived(mounted && chosen !== null && chosen.name === text);
 
 	const message = $derived.by(() => {
 		if (failed) return 'Search is not available right now';
@@ -134,7 +139,7 @@
 		<input
 			id="{id}-input"
 			type="text"
-			name={chosen ? undefined : name}
+			name={sendsId ? undefined : name}
 			bind:value={text}
 			{required}
 			maxlength="100"
@@ -151,7 +156,7 @@
 			{onkeydown}
 			onblur={close}
 		/>
-		{#if chosen}<input type="hidden" {name} value={chosen.id} />{/if}
+		{#if chosen && sendsId}<input type="hidden" {name} value={chosen.id} />{/if}
 
 		{#if found?.length}
 			<ul class="popup" id="{id}-list" role="listbox" aria-label="Stations">
