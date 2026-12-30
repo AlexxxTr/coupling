@@ -25,12 +25,16 @@ export function cameraFor(stations: number[], engine: Pick<MapEngine, 'stations'
 		if (!meta) return null;
 		places.push(worldAt(meta.lon, meta.lat));
 	}
-	const near = places.filter((place) => isSame(place, nearest(place)));
-	if (near.length === places.length) {
+	const isNear = (place?: Point) => !!place && isSame(place, nearest(place));
+	if (places.every(isNear)) {
 		const view = engine.fit(stations, inner.w, inner.h, padding);
 		return view && limit(view);
 	}
-	if (near.length > 0) return fitBox(places.map(nearest), inner, padding);
+	if (places.some(isNear)) {
+		// Only the first stop abroad gives the direction in which the line leaves the map.
+		const counted = places.filter((place, i) => [place, places[i - 1], places[i + 1]].some(isNear));
+		return fitBox(counted.map(nearest), inner, padding);
+	}
 
 	const together = fitBox([...BELGIUM, ...places], inner, padding);
 	return places.every((place) => isVisible(place, together, size)) ? together : fitBelgium(size);

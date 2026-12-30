@@ -62,6 +62,12 @@ describe('cameraFor', () => {
 		expect(pixels(view, size, 'Frankfurt am Main Hbf').x).toBeGreaterThan(size.w);
 	});
 
+	it('keeps the end of a route abroad away from the zoom buttons on a phone', () => {
+		const view = camera(PHONE, 'Brussels-South/Brussels-Midi', 'Liège-Guillemins', 'Aachen Hbf', 'Köln Hbf', 'Frankfurt am Main Hbf');
+		// The buttons end 108 px from the top. The line to Köln leaves the map below them.
+		for (const name of ['Aachen Hbf', 'Köln Hbf']) expect(pixels(view, PHONE, name).y).toBeGreaterThan(120);
+	});
+
 	it('shows Belgium and a station far away together, when that is possible', () => {
 		const view = camera(DESKTOP, 'Frankfurt am Main Hbf');
 		for (const name of ['Frankfurt am Main Hbf', 'Oostende', 'Arlon']) expectInside(view, DESKTOP, name, 40);
