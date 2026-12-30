@@ -1,6 +1,6 @@
 # Coupling — design
 
-Date: 2026-12-30 · Status: draft, awaiting approval
+Date: 2026-12-30 · Status: approved
 
 ## Intent
 
