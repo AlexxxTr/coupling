@@ -28,13 +28,18 @@ COPY engine .
 ENV BLOOD_TOOLCHAIN=local
 RUN /opt/blood/blood build . --target wasm32-unknown-unknown --emit cdylib -o /engine.wasm
 
-FROM oven/bun:1 AS site
+FROM oven/bun:1 AS packages
 WORKDIR /web
 COPY web/package.json web/bun.lock ./
 RUN bun install --frozen-lockfile
+
+# Builds with Node: bun has an undici of its own, so there Vite would leave undici out of the bundle.
+FROM node:22-slim AS site
+WORKDIR /web
+COPY --from=packages /web/node_modules node_modules
 COPY web .
 COPY --from=engine /engine.wasm static/map/engine.wasm
-RUN bun run build
+RUN npm run build
 
 FROM node:22-slim
 WORKDIR /app

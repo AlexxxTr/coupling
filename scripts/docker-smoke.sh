@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Builds the image, starts the site in its own compose project and checks it from the outside.
-# Never asks iRail anything: the pages it opens don't, and the address given here leads nowhere.
+# Never asks iRail anything: the address given here leads nowhere.
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
@@ -44,6 +44,11 @@ code=$(get '%{http_code}' /)
 [[ $code == 200 ]] || fail "/ gives $code"
 grep -q Coupling "$work/body" || fail "/ does not contain \"Coupling\""
 pass "/ contains \"Coupling\""
+
+# 503 and not 500: the code that asks iRail works, there is just nobody to answer.
+code=$(get '%{http_code}' /station/008892007)
+[[ $code == 503 ]] || fail "a station page without iRail gives $code"
+pass "a station page without iRail gives 503"
 
 answer=$(get '%{http_code} %{content_type}' /map/engine.wasm)
 [[ $answer == "200 application/wasm" ]] || fail "/map/engine.wasm gives $answer"
