@@ -98,7 +98,8 @@
 {#if data.problem === 'unknown'}
 	<p class="message">There is no train information for this station.</p>
 {:else}
-	<nav aria-label="Departures or arrivals" data-sveltekit-keepfocus data-sveltekit-noscroll>
+	<!-- Changing tab keeps the focus and the scroll position. -->
+	<nav aria-label="Departures or arrivals" data-sveltekit-reset="false">
 		<a href="/station/{data.station.id}" aria-current={arrivals ? undefined : 'page'}>Departures</a>
 		<a href="/station/{data.station.id}?show=arrivals" aria-current={arrivals ? 'page' : undefined}>Arrivals</a>
 	</nav>

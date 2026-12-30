@@ -14,15 +14,23 @@
 		label: string;
 		name: string;
 		text?: string;
+		/** The station whose id the form sends. */
+		chosen?: StationRef | null;
 		required?: boolean;
 		onchoose?: (station: StationRef) => void;
 	}
-	let { label, name, text = $bindable(''), required = false, onchoose }: Props = $props();
+	let {
+		label,
+		name,
+		text = $bindable(''),
+		chosen = $bindable(null),
+		required = false,
+		onchoose
+	}: Props = $props();
 
 	const PAUSE_MS = 200;
 	const id = $props.id();
 
-	let chosen = $state<StationRef | null>(null);
 	/** null: closed. */
 	let found = $state<StationRef[] | null>(null);
 	let active = $state(-1);
@@ -90,6 +98,11 @@
 		}
 	}
 
+	async function showActive() {
+		await tick();
+		root.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest' });
+	}
+
 	function onkeydown(event: KeyboardEvent) {
 		if (event.isComposing) return;
 		if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
@@ -97,6 +110,7 @@
 			if (found?.length) {
 				const step = event.key === 'ArrowDown' ? 1 : -1;
 				active = active === -1 && step === -1 ? found.length - 1 : (active + step + found.length) % found.length;
+				showActive();
 			} else if (!found && text.trim() !== '') {
 				close();
 				suggest();

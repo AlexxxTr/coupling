@@ -140,6 +140,21 @@ test.describe('search', () => {
 		await expect(search(page)).toHaveValue('');
 	});
 
+	for (const [width, height] of [[1280, 600], [844, 390], [320, 256]] as const) {
+		test(`the option chosen with the arrow keys is on screen at ${width}x${height}`, async ({ page }) => {
+			await page.setViewportSize({ width, height });
+			await open(page, '/');
+			await page.getByLabel('To', { exact: true }).pressSequentially('b');
+			const options = page.getByRole('option');
+			await expect(options).toHaveCount(8);
+			for (const key of ['ArrowUp', 'ArrowDown', ...Array(7).fill('ArrowDown')]) {
+				await page.keyboard.press(key);
+				await expect(page.getByRole('option', { selected: true })).toBeInViewport({ ratio: 0.95 });
+			}
+			await expect(options.last()).toHaveAttribute('aria-selected', 'true');
+		});
+	}
+
 	test('waits for a pause in typing, and ignores an answer that comes too late', async ({ page }) => {
 		const asked: string[] = [];
 		await page.route('**/search?*', async (route) => {
@@ -203,6 +218,67 @@ test.describe('journey form', () => {
 		await expect(page.locator('input[name=from]')).toHaveValue('luik');
 	});
 
+	/** Fills in everything, with a chosen station in From and typed text in To. */
+	async function fillIn(page: Page) {
+		await page.getByLabel('From').fill('gent sint');
+		await page.getByRole('option', { name: 'Ghent-Sint-Pieters' }).click();
+		await page.getByLabel('To', { exact: true }).fill('luik');
+		await page.getByLabel('Date').fill('2027-01-04');
+		await page.getByLabel('Time').fill('09:05');
+		await page.getByLabel('Arrive by').check();
+	}
+
+	async function expectFilledIn(page: Page) {
+		await expect(page.getByLabel('From')).toHaveValue('Ghent-Sint-Pieters');
+		await expect(page.locator('input[name=from]')).toHaveValue('008892007');
+		await expect(page.locator('input[name=to]')).toHaveValue('luik');
+		await expect(page.getByLabel('Date')).toHaveValue('2027-01-04');
+		await expect(page.getByLabel('Time')).toHaveValue('09:05');
+		await expect(page.getByLabel('Arrive by')).toBeChecked();
+	}
+
+	test('keeps what was filled in when the station search above it is used', async ({ page }) => {
+		await open(page, '/');
+		await fillIn(page);
+		await search(page).fill('namur');
+		await page.getByRole('button', { name: 'Search', exact: true }).click();
+		await expect(page).toHaveURL('/?q=namur');
+		await expect(page.getByRole('heading', { level: 1 })).toContainText('namur');
+		await expectFilledIn(page);
+	});
+
+	test('keeps what was filled in when coming back from a station page', async ({ page }) => {
+		await open(page, '/');
+		await fillIn(page);
+		await search(page).fill('gent sint');
+		await page.getByRole('option', { name: 'Ghent-Sint-Pieters' }).click();
+		await expect(page).toHaveURL(GHENT);
+		await page.goBack();
+		await expect(page).toHaveURL('/');
+		await expectFilledIn(page);
+		// Also when the station page was loaded again in between, so nothing is left in memory.
+		await page.goForward();
+		await expect(page).toHaveURL(GHENT);
+		await page.reload();
+		await page.waitForLoadState('networkidle');
+		await page.goBack();
+		await expect(page).toHaveURL('/');
+		await expectFilledIn(page);
+	});
+
+	test('starts empty again when the home page is opened anew', async ({ page }) => {
+		await open(page, '/');
+		await fillIn(page);
+		await search(page).fill('gent sint');
+		await page.getByRole('option', { name: 'Ghent-Sint-Pieters' }).click();
+		await expect(page).toHaveURL(GHENT);
+		await page.getByRole('link', { name: 'Coupling' }).click();
+		await expect(page).toHaveURL('/');
+		await expect(page.getByLabel('From')).toHaveValue('');
+		await expect(page.getByLabel('Depart at')).toBeChecked();
+		await expect(page.getByLabel('Date')).not.toHaveValue('2027-01-04');
+	});
+
 	test('starts at the current time in Belgium', async ({ page }) => {
 		const inBelgium = () =>
 			new Date().toLocaleString('sv-SE', { timeZone: 'Europe/Brussels' }).slice(0, 16);
@@ -214,6 +290,23 @@ test.describe('journey form', () => {
 });
 
 test.describe('station page', () => {
+	test('changing tab keeps the focus and the scroll position on a phone', async ({ page }) => {
+		await page.setViewportSize({ width: 390, height: 844 });
+		await open(page, GHENT);
+		const scrollY = () => page.evaluate(() => Math.round(window.scrollY));
+		for (const name of ['Arrivals', 'Departures']) {
+			const tab = page.getByRole('link', { name, exact: true });
+			await tab.focus();
+			await page.evaluate(() => window.scrollTo(0, 150));
+			await expect.poll(scrollY).toBe(150);
+			await page.keyboard.press('Enter');
+			await expect(tab).toHaveAttribute('aria-current', 'page');
+			await page.waitForLoadState('networkidle');
+			await expect(tab).toBeFocused();
+			expect(await scrollY()).toBe(150);
+		}
+	});
+
 	test('a cancelled train says "Cancelled"', async ({ page }) => {
 		await page.goto(GHENT_DAMPOORT);
 		const cancelled = rows(page).filter({ hasText: 'Oostende' });
