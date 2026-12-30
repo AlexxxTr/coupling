@@ -20,7 +20,7 @@ const index = (name: string) => {
 	expect(found, name).toBeGreaterThanOrEqual(0);
 	return found;
 };
-const camera = (size: Size, ...names: string[]) => cameraFor(names.map(index), engine, size)!;
+const camera = (size: Size, ...names: string[]) => cameraFor([names.map(index)], engine, size)!;
 
 /** Where a station is in the view, in pixels. */
 function pixels(view: View, { w, h }: Size, name: string) {
@@ -63,7 +63,9 @@ describe('cameraFor', () => {
 	});
 
 	it('keeps the end of a route abroad away from the zoom buttons on a phone', () => {
-		const view = camera(PHONE, 'Brussels-South/Brussels-Midi', 'Liège-Guillemins', 'Aachen Hbf', 'Köln Hbf', 'Frankfurt am Main Hbf');
+		const ice = ['Brussels-South/Brussels-Midi', 'Liège-Guillemins', 'Aachen Hbf', 'Köln Hbf', 'Frankfurt am Main Hbf'].map(index);
+		// Two journeys: the end of the first has nothing to do with the start of the second.
+		const view = cameraFor([ice, ice], engine, PHONE)!;
 		// The buttons end 108 px from the top. The line to Köln leaves the map below them.
 		for (const name of ['Aachen Hbf', 'Köln Hbf']) expect(pixels(view, PHONE, name).y).toBeGreaterThan(120);
 	});
@@ -83,7 +85,7 @@ describe('cameraFor', () => {
 	});
 
 	it('is null when a station does not exist', () => {
-		expect(cameraFor([99_999], engine, DESKTOP)).toBeNull();
+		expect(cameraFor([[99_999]], engine, DESKTOP)).toBeNull();
 	});
 
 	it('leaves room for the route in a very low window', () => {

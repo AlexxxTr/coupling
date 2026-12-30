@@ -8,10 +8,11 @@ const PADDING = 48;
 const SIDES = 76;
 
 /**
- * The closest view of these stations, or of Belgium when there are none. Far abroad the map is empty,
+ * The closest view of the stations along these routes, or of Belgium when there are none. Far abroad the map is empty,
  * so there it only shows in which direction a route goes on. null when a station doesn't exist.
  */
-export function cameraFor(stations: number[], engine: Pick<MapEngine, 'stations' | 'fit'>, size: Size): View | null {
+export function cameraFor(routes: number[][], engine: Pick<MapEngine, 'stations' | 'fit'>, size: Size): View | null {
+	const stations = routes.flat();
 	if (stations.length === 0) return fitBelgium(size);
 	// In a very low window, the padding may not take all the room.
 	const padding = Math.min(PADDING, size.w / 5, size.h / 5);
@@ -19,12 +20,9 @@ export function cameraFor(stations: number[], engine: Pick<MapEngine, 'stations'
 	// Leaving out the extra room at the sides gives the same centre and zoom.
 	const inner = { w: size.w - 2 * (sides - padding), h: size.h };
 
-	const places: Point[] = [];
-	for (const station of stations) {
-		const meta = engine.stations[station];
-		if (!meta) return null;
-		places.push(worldAt(meta.lon, meta.lat));
-	}
+	if (stations.some((station) => !engine.stations[station])) return null;
+	const placeOf = (station: number) => worldAt(engine.stations[station]!.lon, engine.stations[station]!.lat);
+	const places = stations.map(placeOf);
 	const isNear = (place?: Point) => !!place && isSame(place, nearest(place));
 	if (places.every(isNear)) {
 		const view = engine.fit(stations, inner.w, inner.h, padding);
@@ -32,7 +30,9 @@ export function cameraFor(stations: number[], engine: Pick<MapEngine, 'stations'
 	}
 	if (places.some(isNear)) {
 		// Only the first stop abroad gives the direction in which the line leaves the map.
-		const counted = places.filter((place, i) => [place, places[i - 1], places[i + 1]].some(isNear));
+		const counted = routes.flatMap((route) =>
+			route.map(placeOf).filter((place, i, along) => [place, along[i - 1], along[i + 1]].some(isNear))
+		);
 		return fitBox(counted.map(nearest), inner, padding);
 	}
 

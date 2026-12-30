@@ -50,15 +50,15 @@
 
 	/** Each station's index in the engine, by its id. */
 	let positions = new Map<string, number>();
-	/** What the engine draws now: the page's own layers, their stations and the same as text. */
-	let drawn = { from: null as Shown['layers'] | null, stations: [] as number[], text: '[]', emphasis: null as number | null };
+	/** What the engine draws now: the page's own layers, the stations of every leg and the layers as text. */
+	let drawn = { from: null as Shown['layers'] | null, routes: [] as number[][], text: '[]', emphasis: null as number | null };
 	/** The page that the camera was last asked to go to, and after how many searches. */
 	let place: string | null = null;
 	let searched = 0;
 	/** The camera still has to go to that page. It has to wait when the page has no stations yet. */
 	let due = false;
-	/** The stations the camera shows; all of Belgium when there are none. */
-	let target: number[] = [];
+	/** The stations the camera shows, per leg; all of Belgium when there are none. */
+	let target: number[][] = [];
 	/** The visitor moved the map after the camera did. */
 	let touched = false;
 	let resized = false;
@@ -166,7 +166,7 @@
 			const layers = toEngineLayers(from ?? [], positions);
 			const text = JSON.stringify(layers);
 			drawn.from = from;
-			drawn.stations = layers.flatMap(({ legs }) => legs.flatMap((leg) => leg.stations));
+			drawn.routes = layers.flatMap(({ legs }) => legs.map((leg) => leg.stations));
 			// After a refresh, it is nearly always the same.
 			if (text !== drawn.text) {
 				engine.setHighlight(layers);
@@ -185,11 +185,11 @@
 			searched = searches;
 			due = true;
 		}
-		if (due && (shown?.country || drawn.stations.length > 0)) {
+		if (due && (shown?.country || drawn.routes.some((route) => route.length > 0))) {
 			due = false;
 			// Someone who looks around on the map keeps their place when they only go home.
 			if (shown?.country && touched) return;
-			target = drawn.stations;
+			target = drawn.routes;
 			touched = false;
 			goTo(cameraFor(target, engine, size));
 		}
