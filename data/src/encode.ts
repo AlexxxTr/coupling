@@ -1,6 +1,6 @@
-import type { Border } from "./fetch";
-import type { LonLat } from "./geo";
-import type { Edge, Link } from "./graph";
+import type { Border } from "./fetch.ts";
+import type { LonLat } from "./geo.ts";
+import type { Edge, Link } from "./graph.ts";
 
 /** Station flag: the station has at least one link. */
 export const ON_MAP = 1;

@@ -1,4 +1,4 @@
-import { closestOnSegment, haversine, isWithin, lineLength, simplify, type LonLat, type Ring } from "./geo";
+import { closestOnSegment, haversine, isWithin, lineLength, simplify, type LonLat, type Ring } from "./geo.ts";
 
 export interface OsmWay {
   id: number;

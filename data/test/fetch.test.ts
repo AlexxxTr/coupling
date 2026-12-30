@@ -1,75 +1,163 @@
-import { afterEach, describe, expect, test } from "bun:test";
-import { mkdtemp, readdir, rm } from "node:fs/promises";
+import { readFileSync } from "node:fs";
+import { mkdtemp, readdir, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { fetchRaw, parseBelgium, parseBorders, parseTowns, parseWays, USER_AGENT } from "../src/fetch";
+import { setTimeout as sleep } from "node:timers/promises";
+import { gzipSync } from "node:zlib";
+import { errors, Headers, type HeadersInit } from "undici";
+import { afterEach, describe, expect, test } from "vitest";
+import { fetchRaw, parseBelgium, parseBorders, parseTowns, parseWays, USER_AGENT } from "../src/fetch.ts";
+import { mockAgent } from "./network.ts";
 
-const dirs: string[] = [];
-async function tempDir() {
-  const dir = await mkdtemp(join(tmpdir(), "coupling-"));
-  dirs.push(dir);
-  return dir;
+const directories: string[] = [];
+
+async function tempDirectory(): Promise<string> {
+  const directory = await mkdtemp(join(tmpdir(), "coupling-"));
+  directories.push(directory);
+
+  return directory;
 }
+
 afterEach(async () => {
-  for (const dir of dirs.splice(0)) await rm(dir, { recursive: true });
+  for (const directory of directories.splice(0)) await rm(directory, { recursive: true });
 });
 
-const overpassOk = () => Response.json({ elements: [{ type: "way", id: 1 }] });
-const other = (url: string) =>
-  url.endsWith(".csv") ? new Response("URI,name\nx,y\n") : Response.json({ station: [{ id: "BE.NMBS.008892007" }] });
-const isOverpass = (url: string) => url.includes("interpreter");
+/** A recorded answer, with most of its items left out. */
+const recorded = (name: string) => readFileSync(new URL(`./fixtures/${name}`, import.meta.url), "utf8");
+
+const JSON_ANSWER = { headers: { "content-type": "application/json" } };
+const HTML_ANSWER = { headers: { "content-type": "text/html; charset=utf-8" } };
+const TEXT_ANSWER = { headers: { "content-type": "text/plain; charset=utf-8" } };
+
+/** What only that query has in it. */
+const RAIL_QUERY = "way[railway=rail]";
+const BORDERS_QUERY = "rel[boundary=administrative]";
+const TOWNS_QUERY = "node(area)[place";
+
+/** Overpass has one address; the query in the form says what is asked. */
+const overpass = (query: string) =>
+  mockAgent.get("https://overpass-api.de").intercept({
+    path: "/api/interpreter",
+    method: "POST",
+    body: (form) => new URLSearchParams(form).get("data")?.includes(query) ?? false,
+  });
+const irailStations = () =>
+  mockAgent.get("https://api.irail.be").intercept({ path: "/v1/stations/?format=json&lang=en" });
+const stationsCsv = () =>
+  mockAgent.get("https://raw.githubusercontent.com").intercept({ path: "/iRail/stations/master/stations.csv" });
+
+/** Every address gives its recorded answer, once. */
+function answerEverything(): void {
+  overpass(RAIL_QUERY).reply(200, recorded("overpass-rail.json"), JSON_ANSWER);
+  answerAllButRail();
+}
+
+function answerAllButRail(): void {
+  overpass(BORDERS_QUERY).reply(200, recorded("overpass-borders.json"), JSON_ANSWER);
+  overpass(TOWNS_QUERY).reply(200, recorded("overpass-towns.json"), JSON_ANSWER);
+  irailStations().reply(200, recorded("irail-stations.json"), JSON_ANSWER);
+  stationsCsv().reply(200, recorded("stations.csv"), TEXT_ANSWER);
+}
+
+const requests = () => mockAgent.getCallHistory()!.calls();
 
 describe("fetchRaw", () => {
   test("saves every file once and skips files that exist", async () => {
-    const dir = await tempDir();
-    let running = 0;
-    const agents = new Set<string | null>();
-    const urls: string[] = [];
-    const get = async (url: string, init: RequestInit) => {
-      expect(++running).toBe(1); // one query at a time
-      await Bun.sleep(1);
-      running--;
-      urls.push(url);
-      agents.add(new Headers(init.headers).get("user-agent"));
-      return isOverpass(url) ? overpassOk() : other(url);
+    const directory = await tempDirectory();
+    answerEverything();
+
+    await fetchRaw(directory, { pauseMs: 0 });
+
+    const saved = {
+      "borders.json": "overpass-borders.json",
+      "rail.json": "overpass-rail.json",
+      "stations.csv": "stations.csv",
+      "stations.json": "irail-stations.json",
+      "towns.json": "overpass-towns.json",
     };
-    await fetchRaw(dir, { get, pauseMs: 0 });
-    expect((await readdir(dir)).sort()).toEqual(
-      ["borders.json", "rail.json", "stations.csv", "stations.json", "towns.json"]);
-    expect([...agents]).toEqual([USER_AGENT]);
-    expect(urls).toHaveLength(5);
-    await fetchRaw(dir, { get, pauseMs: 0 });
-    expect(urls).toHaveLength(5);
-  });
-
-  test("tries again after 429, 504 and an answer cut short by an error remark", async () => {
-    const dir = await tempDir();
-    const bad = [
-      new Response("busy", { status: 429 }),
-      new Response("timeout", { status: 504 }),
-      Response.json({ elements: [{ type: "way", id: 9 }], remark: "runtime error: Query timed out" }),
-    ];
-    await fetchRaw(dir, {
-      get: async (url) => (isOverpass(url) ? (bad.shift() ?? overpassOk()) : other(url)),
-      pauseMs: 0,
-    });
-    expect(bad).toHaveLength(0);
-    expect(await Bun.file(join(dir, "rail.json")).json()).toEqual({ elements: [{ type: "way", id: 1 }] });
-  });
-
-  test("an answer that stays bad is never saved", async () => {
-    for (const body of ['{"elements":[],"remark":"runtime error: out of memory"}', '{"elements":[]}', "<html>", '{"elements":[{']) {
-      const dir = await tempDir();
-      await expect(fetchRaw(dir, { get: async () => new Response(body), pauseMs: 0 })).rejects.toThrow("rail.json");
-      expect(await readdir(dir)).toEqual([]);
+    expect((await readdir(directory)).sort()).toEqual(Object.keys(saved));
+    for (const [name, fixture] of Object.entries(saved)) {
+      expect(await readFile(join(directory, name), "utf8"), name).toBe(recorded(fixture));
     }
+
+    const agents = requests().map(({ headers }) => new Headers(headers as HeadersInit).get("user-agent"));
+    expect(agents).toEqual(Array(5).fill(USER_AGENT));
+
+    await fetchRaw(directory, { pauseMs: 0 });
+    expect(requests()).toHaveLength(5);
+  });
+
+  test("asks one question at a time", async () => {
+    let running = 0;
+    let mostAtOnce = 0;
+    /** Takes a moment, so that a second question would overlap. */
+    const slowly = (fixture: string) => async () => {
+      running++;
+      mostAtOnce = Math.max(mostAtOnce, running);
+      await sleep(1);
+      running--;
+
+      return recorded(fixture);
+    };
+    overpass(RAIL_QUERY).reply(200, slowly("overpass-rail.json"), JSON_ANSWER);
+    overpass(BORDERS_QUERY).reply(200, slowly("overpass-borders.json"), JSON_ANSWER);
+    overpass(TOWNS_QUERY).reply(200, slowly("overpass-towns.json"), JSON_ANSWER);
+    irailStations().reply(200, slowly("irail-stations.json"), JSON_ANSWER);
+    stationsCsv().reply(200, slowly("stations.csv"), TEXT_ANSWER);
+
+    await fetchRaw(await tempDirectory(), { pauseMs: 0 });
+
+    expect(mostAtOnce).toBe(1);
+  });
+
+  test("tries again after 429, 504, a broken connection and an answer cut short by an error remark", async () => {
+    const directory = await tempDirectory();
+    const cutShort = { ...JSON.parse(recorded("overpass-rail.json")), remark: "runtime error: Query timed out" };
+    cutShort.elements[0].id = 9;
+    overpass(RAIL_QUERY).reply(429, "<html>Too Many Requests</html>", HTML_ANSWER);
+    overpass(RAIL_QUERY).reply(504, "<html>Gateway Timeout</html>", HTML_ANSWER);
+    overpass(RAIL_QUERY).replyWithError(new errors.SocketError("other side closed"));
+    overpass(RAIL_QUERY).reply(200, cutShort, JSON_ANSWER);
+    answerEverything();
+
+    await fetchRaw(directory, { pauseMs: 0 });
+
+    expect(await readFile(join(directory, "rail.json"), "utf8")).toBe(recorded("overpass-rail.json"));
+    expect(requests()).toHaveLength(9);
+  });
+
+  test.each([
+    ["an error remark", '{"elements":[],"remark":"runtime error: out of memory"}'],
+    ["no elements", '{"elements":[]}'],
+    ["HTML", "<html>"],
+    ["half an answer", '{"elements":[{'],
+  ])("an answer that stays bad is never saved: %s", async (_, body) => {
+    const directory = await tempDirectory();
+    overpass(RAIL_QUERY).reply(200, body, JSON_ANSWER).times(5);
+
+    await expect(fetchRaw(directory, { pauseMs: 0 })).rejects.toThrow("rail.json");
+
+    expect(await readdir(directory)).toEqual([]);
   });
 
   test("a refused request is not repeated", async () => {
-    let calls = 0;
-    const get = async () => (calls++, new Response("no", { status: 403 }));
-    await expect(fetchRaw(await tempDir(), { get, pauseMs: 0 })).rejects.toThrow("403");
-    expect(calls).toBe(1);
+    overpass(RAIL_QUERY).reply(403, "<html>Forbidden</html>", HTML_ANSWER);
+
+    await expect(fetchRaw(await tempDirectory(), { pauseMs: 0 })).rejects.toThrow("403");
+
+    expect(requests()).toHaveLength(1);
+  });
+
+  test("reads a compressed answer", async () => {
+    const directory = await tempDirectory();
+    overpass(RAIL_QUERY).reply(200, gzipSync(recorded("overpass-rail.json")), {
+      headers: { ...JSON_ANSWER.headers, "content-encoding": "gzip" },
+    });
+    answerAllButRail();
+
+    await fetchRaw(directory, { pauseMs: 0 });
+
+    expect(await readFile(join(directory, "rail.json"), "utf8")).toBe(recorded("overpass-rail.json"));
   });
 });
 

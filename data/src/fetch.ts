@@ -1,7 +1,10 @@
-import { mkdir, rename } from "node:fs/promises";
+import { existsSync } from "node:fs";
+import { mkdir, rename, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import type { LonLat, Ring } from "./geo";
-import type { OsmWay } from "./graph";
+import { setTimeout as sleep } from "node:timers/promises";
+import { fetch } from "undici";
+import type { LonLat, Ring } from "./geo.ts";
+import type { OsmWay } from "./graph.ts";
 
 export const USER_AGENT = "Coupling/0.1 (https://github.com/AlexxxTr/coupling; alexander.truyaert@outlook.com)";
 const OVERPASS_URL = "https://overpass-api.de/api/interpreter";
@@ -25,69 +28,95 @@ const QUERIES = {
 };
 
 const ATTEMPTS = 5;
-const TIMEOUT_MS = 6 * 60_000;
+/** Overpass itself may work on a question for 5 minutes. */
+export const TIMEOUT_MS = 6 * 60_000;
+
+interface Download {
+  /** The name of the file, also for messages. */
+  name: string;
+  url: string;
+  /** Throws when the answer is not what we asked for. */
+  check: (text: string) => void;
+  /** Sent with POST. Without a form the request is a GET. */
+  form?: Record<string, string>;
+}
+
+const DOWNLOADS: Download[] = [
+  ...Object.entries(QUERIES).map(([name, query]) => ({
+    name,
+    url: OVERPASS_URL,
+    check: checkOverpass,
+    form: { data: `[out:json][timeout:300];${query}` },
+  })),
+  { name: "stations.json", url: `${IRAIL_BASE_URL}/stations/?format=json&lang=en`, check: checkStations },
+  { name: "stations.csv", url: STATIONS_CSV_URL, check: checkStationsCsv },
+];
 
 interface FetchOptions {
-  get?: (url: string, init: RequestInit) => Promise<Response>;
   /** Wait between requests. Retries wait 6, 12, 24… times as long. */
   pauseMs?: number;
 }
 
-/** Downloads everything the build needs into `dir`. Files that already exist are kept; delete one to refresh it. */
-export async function fetchRaw(dir: string, { get = fetch, pauseMs = 5000 }: FetchOptions = {}): Promise<void> {
-  await mkdir(dir, { recursive: true });
-  const save = async (name: string, url: string, check: (text: string) => void, form?: Record<string, string>) => {
-    const path = join(dir, name);
-    if (await Bun.file(path).exists()) return;
-    const text = await download(name, url, check, form, get, pauseMs);
-    await Bun.write(`${path}.part`, text);
-    await rename(`${path}.part`, path);
-    await Bun.sleep(pauseMs);
-  };
+/** Downloads everything the build needs into `directory`. Files that already exist are kept; delete one to refresh it. */
+export async function fetchRaw(directory: string, { pauseMs = 5000 }: FetchOptions = {}): Promise<void> {
+  await mkdir(directory, { recursive: true });
 
-  for (const [name, query] of Object.entries(QUERIES)) {
-    await save(name, OVERPASS_URL, checkOverpass, { data: `[out:json][timeout:300];${query}` });
+  for (const download of DOWNLOADS) {
+    const path = join(directory, download.name);
+    if (existsSync(path)) continue;
+
+    const text = await getText(download, pauseMs);
+    await writeFile(`${path}.part`, text);
+    await rename(`${path}.part`, path);
+
+    await sleep(pauseMs);
   }
-  await save("stations.json", `${IRAIL_BASE_URL}/stations/?format=json&lang=en`, (text) => {
-    if (!JSON.parse(text).station?.length) throw new Error("no stations in the answer");
-  });
-  await save("stations.csv", STATIONS_CSV_URL, (text) => {
-    if (!text.startsWith("URI,name")) throw new Error("not the stations CSV");
-  });
 }
 
 /** Overpass answers 200 even when a query ran out of time or memory; only the remark tells. */
 function checkOverpass(text: string): void {
   const answer = JSON.parse(text);
+
   if (answer.remark) throw new Error(answer.remark);
   if (!answer.elements?.length) throw new Error("no elements in the answer");
 }
 
-async function download(
-  name: string, url: string, check: (text: string) => void, form: Record<string, string> | undefined,
-  get: NonNullable<FetchOptions["get"]>, pauseMs: number,
-): Promise<string> {
+function checkStations(text: string): void {
+  if (!JSON.parse(text).station?.length) throw new Error("no stations in the answer");
+}
+
+function checkStationsCsv(text: string): void {
+  if (!text.startsWith("URI,name")) throw new Error("not the stations CSV");
+}
+
+async function getText({ name, url, check, form }: Download, pauseMs: number): Promise<string> {
   for (let attempt = 1; ; attempt++) {
     let problem: string;
-    let retry = true;
+    let canRetry = true;
+
     try {
-      const response = await get(url, {
+      const response = await fetch(url, {
         headers: { "User-Agent": USER_AGENT },
         signal: AbortSignal.timeout(TIMEOUT_MS),
         ...(form && { method: "POST", body: new URLSearchParams(form) }),
       });
+
       if (response.ok) {
         const text = await response.text();
         check(text);
+
         return text;
       }
+
       problem = `HTTP ${response.status}`;
-      retry = response.status === 429 || response.status >= 500;
+      canRetry = response.status === 429 || response.status >= 500;
     } catch (error) {
       problem = String(error);
     }
-    if (!retry || attempt === ATTEMPTS) throw new Error(`Could not download ${name}: ${problem}`);
-    await Bun.sleep(pauseMs * 6 * 2 ** (attempt - 1));
+
+    if (!canRetry || attempt === ATTEMPTS) throw new Error(`Could not download ${name}: ${problem}`);
+
+    await sleep(pauseMs * 6 * 2 ** (attempt - 1));
   }
 }
 

@@ -1,0 +1,60 @@
+{
+  "version": 0.6,
+  "generator": "Overpass API via overpass-rust v.0.5.0",
+  "osm3s": {
+    "timestamp_osm_base": "2026-12-30T15:47:35Z",
+    "copyright": "The data included in this document is from www.openstreetmap.org. The data is made available under ODbL."
+  },
+  "elements": [
+    {
+      "type": "way",
+      "id": 4020614,
+      "bounds": {
+        "minlat": 49.7905939,
+        "minlon": 2.3888192,
+        "maxlat": 49.7906708,
+        "maxlon": 2.3888537
+      },
+      "nodes": [
+        2660177332,
+        2660177338
+      ],
+      "geometry": [
+        {
+          "lat": 49.7905939,
+          "lon": 2.3888192
+        },
+        {
+          "lat": 49.7906708,
+          "lon": 2.3888537
+        }
+      ],
+      "tags": {
+        "bridge": "yes",
+        "electrified": "contact_line",
+        "frequency": "50",
+        "gauge": "1435",
+        "importance": "regional",
+        "layer": "1",
+        "loading_gauge": "TSI_GB1",
+        "maxspeed": "160",
+        "name": "Ligne de Paris-Nord à Lille",
+        "operator": "SNCF Réseau",
+        "passenger_lines": "2",
+        "railway": "rail",
+        "railway:kvb": "yes",
+        "railway:maximum_current": "320",
+        "railway:preferred_direction": "forward",
+        "railway:radio": "gsm-r",
+        "railway:track_capacity": "850",
+        "railway:track_class": "D4",
+        "railway:track_ref": "1",
+        "ref": "272000",
+        "ref:FR:SNCF_Reseau": "272000,1,V1,0.742,250.908",
+        "ref:FR:SNCF_Reseau:GAIA": "e8653782-6667-11e3-a7ff-01f464e0362d",
+        "usage": "main",
+        "voltage": "25000"
+      }
+    }
+  ]
+}

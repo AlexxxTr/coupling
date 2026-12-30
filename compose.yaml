@@ -18,21 +18,18 @@ services:
       start_period: 30s
       start_interval: 1s
 
-  # Makes the map files again: docker compose run --rm data
+  # Makes the map files again: docker compose run --build --rm data
   # Downloads what is missing in data/raw. The map is part of the web image, so build that again afterwards.
   data:
     profiles: ["data"]
-    image: oven/bun:1
-    working_dir: /app/data
+    build: data
     volumes:
       - ./data:/app/data
       - ./web/static/map:/app/web/static/map
     environment:
       - IRAIL_BASE_URL
-      - HOME=/tmp
     # Runs as the owner of data/, so that the new files belong to them and not to root.
-    # The script only uses what bun has built in, so there is nothing to install.
     command:
       - sh
       - -c
-      - exec setpriv --reuid="$$(stat -c %u .)" --regid="$$(stat -c %g .)" --clear-groups bun run build
+      - exec setpriv --reuid="$$(stat -c %u .)" --regid="$$(stat -c %g .)" --clear-groups node src/build.ts

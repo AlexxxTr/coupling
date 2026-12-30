@@ -11,12 +11,9 @@ const TRAIN_TTL = 30;
 const JOURNEYS_TTL = 60;
 
 /** For tests. The site uses the one shared instance below. */
-export function createIrail({
-	baseUrl,
-	...clientOptions
-}: { baseUrl?: string } & Parameters<typeof createClient>[0] = {}) {
+export function createIrail({ baseUrl }: { baseUrl?: string } = {}) {
 	const base = (baseUrl || DEFAULT_BASE_URL).replace(/\/+$/, '');
-	const client = createClient(clientOptions);
+	const client = createClient();
 	const url = (path: string, params: Record<string, string>) =>
 		`${base}/${path}/?${new URLSearchParams({ ...params, format: 'json', lang: 'en' })}`;
 	const prefixed = (id: string) => `BE.NMBS.${id}`;

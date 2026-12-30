@@ -1,0 +1,4 @@
+# Only what the Dockerfile copies.
+*
+!package.json
+!bun.lock

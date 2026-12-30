@@ -1,6 +1,6 @@
-import { describe, expect, test } from "bun:test";
-import { haversine, simplify, type LonLat, type Ring } from "../src/geo";
-import { buildGraph, snapStations, type Edge, type Graph, type OsmWay } from "../src/graph";
+import { describe, expect, test } from "vitest";
+import { haversine, simplify, type LonLat, type Ring } from "../src/geo.ts";
+import { buildGraph, snapStations, type Edge, type Graph, type OsmWay } from "../src/graph.ts";
 
 // A square "Belgium": lon 3..5, lat 50..51.
 const belgium: Ring[] = [[[3, 50], [5, 50], [5, 51], [3, 51], [3, 50]]];

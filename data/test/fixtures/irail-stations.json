@@ -1,0 +1,22 @@
+{
+  "version": "1.4",
+  "timestamp": "1798645763",
+  "station": [
+    {
+      "@id": "http://irail.be/stations/NMBS/008892007",
+      "id": "BE.NMBS.008892007",
+      "name": "Ghent-Sint-Pieters",
+      "locationX": "3.710675",
+      "locationY": "51.035896",
+      "standardname": "Gent-Sint-Pieters"
+    },
+    {
+      "@id": "http://irail.be/stations/NMBS/008841004",
+      "id": "BE.NMBS.008841004",
+      "name": "Liège-Guillemins",
+      "locationX": "5.566695",
+      "locationY": "50.62455",
+      "standardname": "Liège-Guillemins"
+    }
+  ]
+}

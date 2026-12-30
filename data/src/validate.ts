@@ -1,6 +1,6 @@
-import { ON_MAP, type MapInput } from "./encode";
-import { haversine } from "./geo";
-import { HIGH_SPEED, RESTRICTED } from "./graph";
+import { ON_MAP, type MapInput } from "./encode.ts";
+import { haversine } from "./geo.ts";
+import { HIGH_SPEED, RESTRICTED } from "./graph.ts";
 
 export interface StationMeta { id: string; name: string; altNames: string[]; lat: number; lon: number; onMap: boolean; rank: number }
 /** `map-meta.json`. Both lists are in the same order as in `map.bin`. */

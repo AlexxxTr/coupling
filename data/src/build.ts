@@ -1,10 +1,11 @@
-import { mkdir, rename } from "node:fs/promises";
+import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { decodeMap, encodeMap, ON_MAP, type MapInput } from "./encode";
-import { fetchRaw, parseBelgium, parseBorders, parseTowns, parseWays, type OsmJson } from "./fetch";
-import { lineLength, simplify, type LonLat } from "./geo";
-import { buildGraph, snapStations } from "./graph";
-import { BELGIUM, validate, type MapMeta, type Rules } from "./validate";
+import { Agent, setGlobalDispatcher } from "undici";
+import { decodeMap, encodeMap, ON_MAP, type MapInput } from "./encode.ts";
+import { fetchRaw, parseBelgium, parseBorders, parseTowns, parseWays, TIMEOUT_MS, type OsmJson } from "./fetch.ts";
+import { lineLength, simplify, type LonLat } from "./geo.ts";
+import { buildGraph, snapStations } from "./graph.ts";
+import { BELGIUM, validate, type MapMeta, type Rules } from "./validate.ts";
 
 interface IrailStation { id: string; name: string; standardname: string; locationX: string; locationY: string }
 /** What `fetchRaw` saved. */
@@ -87,21 +88,28 @@ export async function writeMap({ map, meta }: { map: MapInput; meta: MapMeta }, 
 
   await mkdir(dir, { recursive: true });
   const files = { "map.bin": bytes, "map-meta.json": `${JSON.stringify(meta)}\n` };
-  for (const [name, content] of Object.entries(files)) await Bun.write(join(dir, `${name}.part`), content);
+  for (const [name, content] of Object.entries(files)) await writeFile(join(dir, `${name}.part`), content);
   for (const name of Object.keys(files)) await rename(join(dir, `${name}.part`), join(dir, name));
   return [...report, `map.bin: ${bytes.length} bytes`];
 }
 
 if (import.meta.main) {
-  const rawDir = join(import.meta.dir, "../raw");
-  await fetchRaw(rawDir);
-  const file = (name: string) => Bun.file(join(rawDir, name));
+  // Undici gives up after 5 minutes without an answer, which is sooner than fetchRaw does.
+  setGlobalDispatcher(new Agent({ headersTimeout: TIMEOUT_MS, bodyTimeout: TIMEOUT_MS }));
+
+  const rawDirectory = join(import.meta.dirname, "../raw");
+  await fetchRaw(rawDirectory);
+
+  const readText = (name: string) => readFile(join(rawDirectory, name), "utf8");
+  const readJson = async (name: string) => JSON.parse(await readText(name));
   const built = buildMap({
-    rail: await file("rail.json").json(),
-    borders: await file("borders.json").json(),
-    towns: await file("towns.json").json(),
-    stations: await file("stations.json").json(),
-    stationsCsv: await file("stations.csv").text(),
+    rail: await readJson("rail.json"),
+    borders: await readJson("borders.json"),
+    towns: await readJson("towns.json"),
+    stations: await readJson("stations.json"),
+    stationsCsv: await readText("stations.csv"),
   });
-  console.log((await writeMap(built, join(import.meta.dir, "../../web/static/map"), BELGIUM)).join("\n"));
+
+  const report = await writeMap(built, join(import.meta.dirname, "../../web/static/map"), BELGIUM);
+  console.log(report.join("\n"));
 }

@@ -1,7 +1,7 @@
-import { describe, expect, test } from "bun:test";
-import type { MapInput } from "../src/encode";
-import type { Edge } from "../src/graph";
-import { findRoute, validate, type MapMeta, type Rules } from "../src/validate";
+import { describe, expect, test } from "vitest";
+import type { MapInput } from "../src/encode.ts";
+import type { Edge } from "../src/graph.ts";
+import { findRoute, validate, type MapMeta, type Rules } from "../src/validate.ts";
 
 const edge = (from: number, to: number, lengthM: number, flags = 0): Edge =>
   ({ from, to, flags, lengthM, points: [[4, 50], [4.1, 50]] });

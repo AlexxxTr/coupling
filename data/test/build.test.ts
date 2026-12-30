@@ -1,11 +1,11 @@
-import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { mkdtemp, readdir, rm } from "node:fs/promises";
+import { afterEach, beforeEach, describe, expect, test } from "vitest";
+import { mkdtemp, readdir, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { buildMap, writeMap, type RawFiles } from "../src/build";
-import { decodeMap } from "../src/encode";
-import { lineLength, type LonLat } from "../src/geo";
-import type { Rules } from "../src/validate";
+import { buildMap, writeMap, type RawFiles } from "../src/build.ts";
+import { decodeMap } from "../src/encode.ts";
+import { lineLength, type LonLat } from "../src/geo.ts";
+import type { Rules } from "../src/validate.ts";
 
 const geometry = (...points: LonLat[]) => points.map(([lon, lat]) => ({ lon, lat }));
 const relation = (admin_level: string, members: Record<string, LonLat[]>) => ({
@@ -100,7 +100,7 @@ describe("writeMap", () => {
   let dir: string;
   beforeEach(async () => { dir = await mkdtemp(join(tmpdir(), "coupling-")); });
   afterEach(() => rm(dir, { recursive: true }));
-  const read = async (name: string) => new Uint8Array(await Bun.file(join(dir, name)).arrayBuffer());
+  const read = (name: string) => readFile(join(dir, name));
 
   test("writes both files, the same bytes every time", async () => {
     const files = ["map-meta.json", "map.bin"];

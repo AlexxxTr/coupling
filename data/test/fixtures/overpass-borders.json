@@ -1,0 +1,44 @@
+{
+  "version": 0.6,
+  "generator": "Overpass API via overpass-rust v.0.5.0",
+  "osm3s": {
+    "timestamp_osm_base": "2026-12-30T15:47:35Z",
+    "copyright": "The data included in this document is from www.openstreetmap.org. The data is made available under ODbL."
+  },
+  "elements": [
+    {
+      "type": "relation",
+      "id": 54094,
+      "bounds": {
+        "minlat": 50.7636799,
+        "minlon": 4.2437658,
+        "maxlat": 50.9139045,
+        "maxlon": 4.482271
+      },
+      "members": [
+        {
+          "type": "way",
+          "ref": 1215732983,
+          "role": "outer",
+          "geometry": [
+            {
+              "lat": 50.8734892,
+              "lon": 4.2887399
+            },
+            {
+              "lat": 50.8734435,
+              "lon": 4.2886264
+            }
+          ]
+        }
+      ],
+      "tags": {
+        "ISO3166-2": "BE-BRU",
+        "admin_level": "4",
+        "boundary": "administrative",
+        "name": "Région de Bruxelles-Capitale - Brussels Hoofdstedelijk Gewest",
+        "type": "boundary"
+      }
+    }
+  ]
+}

@@ -25,9 +25,9 @@ To stop it: `docker compose down`.
 Tracks, stations, towns and borders are stored in `web/static/map`. To make them again from the newest data:
 
 ```sh
-rm -rf data/raw                    # or only the files to download again
-docker compose run --rm data       # downloads, checks and writes map.bin and map-meta.json
-docker compose up --build --detach # the map is part of the image, so build that again
+rm -rf data/raw                      # or only the files to download again
+docker compose run --build --rm data # downloads, checks and writes map.bin and map-meta.json
+docker compose up --build --detach   # the map is part of the image, so build that again
 ```
 
 If a check fails, the old map files stay as they are.
@@ -36,11 +36,11 @@ If a check fails, the old map files stay as they are.
 
 | Folder | What is in it |
 |---|---|
-| `data/` | Script that turns OpenStreetMap and iRail data into the map files (TypeScript, bun) |
+| `data/` | Script that turns OpenStreetMap and iRail data into the map files (TypeScript, Node) |
 | `engine/` | Map engine: decides what to draw and finds the routes (Blood, compiled to WebAssembly). `src/` has one folder per concern; `exports.blood` is what the website calls |
 | `web/` | The website (SvelteKit) |
 
-You need [bun](https://bun.sh) and Node 22.17 or newer.
+You need Node 22.19 or newer, and [bun](https://bun.sh) to install the packages and start the scripts.
 
 The map engine, `web/static/map/engine.wasm`, isn't in git. Build it first, and again after a change in `engine/`. This needs [Blood 0.0.28](https://github.com/anomalyco/blood/releases/tag/v0.0.28) and Clang 16 or newer:
 
@@ -65,7 +65,7 @@ bun run dev
 ### Tests
 
 ```sh
-(cd data && bun install && bun test)
+(cd data && bun install && bun run check && bun run test)
 (cd engine && blood test .)
 cd web
 bun run check
@@ -74,6 +74,8 @@ bunx playwright install chromium # once
 bun run test:e2e                 # in a browser, with a stand-in for iRail
 ../scripts/docker-smoke.sh       # builds the image and checks that it works
 ```
+
+Unit tests never use the network. Requests go through [undici](https://undici.nodejs.org), whose `MockAgent` gives the answers. A request that a test has no answer for makes it fail, and so does a call to Node's built-in `fetch`: see `test/network.ts` in `data/` and `web/`.
 
 ## Credits
 

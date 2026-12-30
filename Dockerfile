@@ -39,7 +39,7 @@ RUN bun run build
 FROM node:22-slim
 WORKDIR /app
 ENV NODE_ENV=production
-# adapter-node bundles every dependency, so there are no node_modules here.
+# adapter-node bundles everything in devDependencies, so there are no node_modules here.
 COPY --from=site /web/build .
 # Tells Node that the .js files are modules.
 COPY web/package.json .

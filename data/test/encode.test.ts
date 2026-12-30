@@ -1,5 +1,5 @@
-import { describe, expect, test } from "bun:test";
-import { decodeMap, encodeMap, type MapInput } from "../src/encode";
+import { describe, expect, test } from "vitest";
+import { decodeMap, encodeMap, type MapInput } from "../src/encode.ts";
 
 // Every number here fits a 32-bit float exactly, so decoding gives back the same values.
 const sample = (): MapInput => ({

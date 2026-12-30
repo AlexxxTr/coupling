@@ -1,3 +1,4 @@
+import { fetch } from 'undici';
 import type { Fetched } from '../../types.ts';
 
 const USER_AGENT = 'Coupling/0.1 (https://github.com/AlexxxTr/coupling; alexander.truyaert@outlook.com)';
@@ -36,9 +37,7 @@ interface CacheEntry {
 }
 
 /** Every client has its own cache and rate limit. */
-export function createClient({
-	fetch = globalThis.fetch
-}: { fetch?: typeof globalThis.fetch } = {}): Client {
+export function createClient(): Client {
 	const waitForTurn = createLimiter();
 	const cache = new Map<string, CacheEntry>(); // oldest answer first
 	const inFlight = new Map<string, Promise<Fetched<unknown>>>();

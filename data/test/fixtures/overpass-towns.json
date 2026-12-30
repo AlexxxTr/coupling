@@ -1,0 +1,22 @@
+{
+  "version": 0.6,
+  "generator": "Overpass API via overpass-rust v.0.5.0",
+  "osm3s": {
+    "timestamp_osm_base": "2026-12-30T15:47:35Z",
+    "timestamp_areas_base": "2026-12-30T15:47:35Z",
+    "copyright": "The data included in this document is from www.openstreetmap.org. The data is made available under ODbL."
+  },
+  "elements": [
+    {
+      "type": "node",
+      "id": 9002746,
+      "lat": 50.4116233,
+      "lon": 4.444528,
+      "tags": {
+        "name": "Charleroi",
+        "place": "city",
+        "population": "202730"
+      }
+    }
+  ]
+}
