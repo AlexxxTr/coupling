@@ -5,7 +5,9 @@
 	import JourneyCard from '#lib/components/JourneyCard.svelte';
 	import JourneyForm from '#lib/components/JourneyForm.svelte';
 	import RefreshBar from '#lib/components/RefreshBar.svelte';
-	import { earlierUrl, laterUrl } from '#lib/journey-links.ts';
+	import { earlierUrl, journeyUrl, laterUrl } from '#lib/journey-links.ts';
+	import { journeyLayers } from '#lib/map/highlight.ts';
+	import { showOnMap } from '#lib/map/shown.svelte.ts';
 	import { formatDate, formatTime } from '#lib/time.ts';
 	import type { Journey } from '#lib/types.ts';
 	import type { PageProps } from './$types';
@@ -59,6 +61,18 @@
 	/** A new journey in the same place is a new card, so that it doesn't start with its details open. */
 	const keyOf = (journey: Journey, i: number) =>
 		`${i} ${journey.legs.map((leg) => `${leg.trainId} ${leg.departure}`).join(' ')}`;
+
+	/** The cards with the mouse and with the focus, by key: a card that is gone then doesn't count any more. */
+	let hovered = $state<string | null>(null);
+	let focused = $state<string | null>(null);
+	const emphasis = $derived.by(() => {
+		const keys = journeys.map(keyOf);
+		const found = [hovered, focused].map((key) => (key === null ? -1 : keys.indexOf(key)));
+		return found.find((i) => i >= 0) ?? null;
+	});
+
+	const layers = $derived(journeyLayers(journeys));
+	showOnMap(() => ({ place: search ? journeyUrl(search) : 'journey', layers, emphasis }));
 </script>
 
 <svelte:head>
@@ -106,7 +120,15 @@
 		<!-- The role is for Safari, which stops calling it a list when it has no numbers. -->
 		<ol role="list">
 			{#each journeys as journey, i (keyOf(journey, i))}
-				<li><JourneyCard {journey} index={i} date={data.date} /></li>
+				<li>
+					<JourneyCard
+						{journey}
+						index={i}
+						date={data.date}
+						onhover={(on) => (hovered = on ? keyOf(journey, i) : null)}
+						onfocus={(on) => (focused = on ? keyOf(journey, i) : null)}
+					/>
+				</li>
 			{/each}
 		</ol>
 	{/if}

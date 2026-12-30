@@ -1,8 +1,11 @@
 <script lang="ts">
 	import JourneyForm from '#lib/components/JourneyForm.svelte';
+	import { showOnMap } from '#lib/map/shown.svelte.ts';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
+
+	showOnMap(() => ({ place: 'home', layers: [], country: true }));
 </script>
 
 <svelte:head>

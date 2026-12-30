@@ -1,0 +1,57 @@
+// What the pages want to see on the map, in station ids: they don't know the engine's station numbers.
+import { JOURNEY_COLOURS } from '#lib/palette.ts';
+import { ends } from '#lib/stops.ts';
+import type { Journey, Train } from '#lib/types.ts';
+import type { HighlightLayer } from './engine.ts';
+
+/** A HighlightLayer with station ids. */
+export interface RouteLayer { style: number; legs: { allowRestricted: boolean; stations: string[] }[] }
+
+const TRAIN = 10;
+const FIRST_JOURNEY = 11;
+
+/** The trains that may use the high-speed lines L1 and L3. The others go around them. */
+const HIGH_SPEED_TYPES = new Set(['ICE', 'EUR', 'EUS', 'TGV', 'THA', 'EST', 'OUI', 'NJ']);
+
+/**
+ * From where the train really starts to where it ends. In between, cancelled stops stay: the train
+ * usually still passes there, and without them the route could take another line.
+ */
+export function trainLayers({ type, stops }: Train): RouteLayer[] {
+	const { first, last } = ends(stops);
+	const running = stops.slice(stops.indexOf(first), stops.lastIndexOf(last) + 1);
+	const stations = running.map((stop) => stop.station.id);
+	return [{ style: TRAIN, legs: [{ allowRestricted: HIGH_SPEED_TYPES.has(type), stations }] }];
+}
+
+/**
+ * One layer per journey, in the same order. A walk is not drawn, as it doesn't follow the tracks. The
+ * stations at both ends of a walk between trains get the ring of a change.
+ */
+export function journeyLayers(journeys: Journey[]): RouteLayer[] {
+	return journeys.slice(0, JOURNEY_COLOURS.length).map(({ legs }, i) => ({
+		style: FIRST_JOURNEY + i,
+		legs: legs
+			.filter((leg) => leg.type !== 'WALK')
+			.map((leg) => ({
+				allowRestricted: HIGH_SPEED_TYPES.has(leg.type),
+				stations: leg.stops.map(({ id }) => id)
+			}))
+	}));
+}
+
+/** Only the dot and the name of a station, also when it is not on the map itself. There is no line, so no red. */
+export function stationLayers(id: string): RouteLayer[] {
+	return [{ style: TRAIN, legs: [{ allowRestricted: false, stations: [id] }] }];
+}
+
+/** `positions` gives each station's place in map-meta.json by its id. Stations that aren't there are left out. */
+export function toEngineLayers(layers: RouteLayer[], positions: Map<string, number>): HighlightLayer[] {
+	return layers.map(({ style, legs }) => ({
+		style,
+		legs: legs.map(({ allowRestricted, stations }) => ({
+			allowRestricted,
+			stations: stations.map((id) => positions.get(id)).filter((position) => position !== undefined)
+		}))
+	}));
+}

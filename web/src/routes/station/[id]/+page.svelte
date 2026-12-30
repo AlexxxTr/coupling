@@ -1,6 +1,8 @@
 <script lang="ts">
 	import Board from '#lib/components/Board.svelte';
 	import RefreshBar from '#lib/components/RefreshBar.svelte';
+	import { stationLayers } from '#lib/map/highlight.ts';
+	import { showOnMap } from '#lib/map/shown.svelte.ts';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
@@ -8,6 +10,8 @@
 	const arrivals = $derived(data.show === 'arrivals');
 	const heading = $derived(arrivals ? 'Arrivals' : 'Departures');
 	const title = $derived(`${heading} ${arrivals ? 'at' : 'from'} ${data.station.name}`);
+
+	showOnMap(() => ({ place: `station ${data.station.id}`, layers: stationLayers(data.station.id) }));
 </script>
 
 <svelte:head>

@@ -14,8 +14,12 @@
 		index: number;
 		/** The date that was asked for. Times on another day say so. */
 		date: string;
+		/** The mouse comes over the card, or leaves it. */
+		onhover: (on: boolean) => void;
+		/** The focus comes into the card, or leaves it. */
+		onfocus: (on: boolean) => void;
 	}
-	let { journey, index, date }: Props = $props();
+	let { journey, index, date, onhover, onfocus }: Props = $props();
 
 	const first = $derived(journey.legs[0]!);
 	const last = $derived(journey.legs.at(-1)!);
@@ -48,61 +52,71 @@
 	</div>
 {/snippet}
 
-<h2>
-	<span class="number">
-		<span class="visually-hidden">Journey</span>
-		{index + 1}
-		<span class="swatch" style:background-color={JOURNEY_COLOURS[index]}></span>
-	</span>
-	<span class="departure">
-		<Moment time={journey.departure} delayMin={first.departureDelayMin} cancelled={first.cancelled} {date} />
-	</span>
-	–
-	<span>
-		<Moment time={journey.arrival} delayMin={last.arrivalDelayMin} cancelled={last.cancelled} {date} />
-	</span>
-</h2>
-<p class="summary">{formatDuration(journey.durationMin)} · {changesText}</p>
-{#if cancelled}<p class="notice"><strong>A train in this journey is cancelled.</strong></p>{/if}
+<!-- Only makes the journey stand out on the map, so there is nothing to announce. On a touch screen a tap
+     counts as the mouse coming over it. -->
+<!-- svelte-ignore a11y_no_static_element_interactions -->
+<div
+	onmouseenter={() => onhover(true)}
+	onmouseleave={() => onhover(false)}
+	onfocusin={() => onfocus(true)}
+	onfocusout={() => onfocus(false)}
+>
+	<h2>
+		<span class="number">
+			<span class="visually-hidden">Journey</span>
+			{index + 1}
+			<span class="swatch" style:background-color={JOURNEY_COLOURS[index]}></span>
+		</span>
+		<span class="departure">
+			<Moment time={journey.departure} delayMin={first.departureDelayMin} cancelled={first.cancelled} {date} />
+		</span>
+		–
+		<span>
+			<Moment time={journey.arrival} delayMin={last.arrivalDelayMin} cancelled={last.cancelled} {date} />
+		</span>
+	</h2>
+	<p class="summary">{formatDuration(journey.durationMin)} · {changesText}</p>
+	{#if cancelled}<p class="notice"><strong>A train in this journey is cancelled.</strong></p>{/if}
 
-<ol role="list">
-	{#each journey.legs as leg, i (i)}
-		<li>
-			{#if changes[i]}{@render changeOf(changes[i])}{/if}
-			{#if leg.type === 'WALK'}
-				<p>
-					Walk to <BreakableName text={leg.to.name} />, {formatDuration(Math.round((leg.arrival - leg.departure) / 60))}
-				</p>
-			{:else}
-				{@render call(leg.from.name, leg.departure, leg.departureDelayMin, leg.departurePlatform, leg.cancelled)}
-				<div class="ride">
-					<a href={trainUrl(leg.trainId, leg.departure)}>{leg.trainName}</a>
-					<span>towards <BreakableName text={leg.direction} /></span>
-					{#if leg.cancelled}<strong>Cancelled</strong>{/if}
-					{#if stopsBetween(leg).length}
-						<details>
-							<summary>
-								{stopsBetween(leg).length === 1 ? '1 stop' : `${stopsBetween(leg).length} stops`} in between
-							</summary>
-							<ul>
-								{#each stopsBetween(leg) as stop, i (i)}
-									<li><BreakableName text={stop.name} /></li>
-								{/each}
-							</ul>
-						</details>
-					{/if}
-				</div>
-				{@render call(leg.to.name, leg.arrival, leg.arrivalDelayMin, leg.arrivalPlatform, leg.cancelled)}
-			{/if}
-		</li>
-	{/each}
-</ol>
+	<ol role="list">
+		{#each journey.legs as leg, i (i)}
+			<li>
+				{#if changes[i]}{@render changeOf(changes[i])}{/if}
+				{#if leg.type === 'WALK'}
+					<p>
+						Walk to <BreakableName text={leg.to.name} />, {formatDuration(Math.round((leg.arrival - leg.departure) / 60))}
+					</p>
+				{:else}
+					{@render call(leg.from.name, leg.departure, leg.departureDelayMin, leg.departurePlatform, leg.cancelled)}
+					<div class="ride">
+						<a href={trainUrl(leg.trainId, leg.departure)}>{leg.trainName}</a>
+						<span>towards <BreakableName text={leg.direction} /></span>
+						{#if leg.cancelled}<strong>Cancelled</strong>{/if}
+						{#if stopsBetween(leg).length}
+							<details>
+								<summary>
+									{stopsBetween(leg).length === 1 ? '1 stop' : `${stopsBetween(leg).length} stops`} in between
+								</summary>
+								<ul>
+									{#each stopsBetween(leg) as stop, i (i)}
+										<li><BreakableName text={stop.name} /></li>
+									{/each}
+								</ul>
+							</details>
+						{/if}
+					</div>
+					{@render call(leg.to.name, leg.arrival, leg.arrivalDelayMin, leg.arrivalPlatform, leg.cancelled)}
+				{/if}
+			</li>
+		{/each}
+	</ol>
 
-<p>
-	<a href={bookingUrl(journey)} target="_blank" rel="noopener noreferrer"
-		>Book at NMBS<span class="visually-hidden"> (opens in a new tab)</span></a
-	>
-</p>
+	<p>
+		<a href={bookingUrl(journey)} target="_blank" rel="noopener noreferrer"
+			>Book at NMBS<span class="visually-hidden"> (opens in a new tab)</span></a
+		>
+	</p>
+</div>
 
 <style>
 	h2 {

@@ -32,6 +32,8 @@ const ANSWERS: Record<string, string | number | [status: number, fixture: string
 	'vehicle?id=BE.NMBS.EC9246': 'vehicle-ec9246.json',
 	// IC 508 again, now with cancelled stops
 	'vehicle?id=BE.NMBS.IC509': 'edited-vehicle-cancelled-stops.json',
+	// And now completely cancelled
+	'vehicle?id=BE.NMBS.IC510': 'edited-vehicle-cancelled.json',
 	// To Frankfurt. Made by hand: the real iRail doesn't know it.
 	'vehicle?id=BE.NMBS.ICE15': 'edited-vehicle-ice15.json',
 	// Night trains. iRail's date is the day the train starts, so here the date matters.

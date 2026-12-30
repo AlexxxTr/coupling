@@ -5,8 +5,16 @@
 	import { navigating, page } from '$app/state';
 	import MapView from '#lib/components/MapView.svelte';
 	import StationSearch from '#lib/components/StationSearch.svelte';
+	import { createMapChannel } from '#lib/map/shown.svelte.ts';
 
 	let { children }: { children: Snippet } = $props();
+
+	const map = createMapChannel();
+	const openStation = ({ id }: { id: string }) => goto(`/station/${id}`);
+	/** On the map, the station of this very page can be clicked too. That shouldn't add a step to go back. */
+	const openFromMap = (station: { id: string }) => {
+		if (page.url.pathname !== `/station/${station.id}`) openStation(station);
+	};
 
 	const query = () => page.url.searchParams.get('q') ?? '';
 	let text = $state(untrack(query));
@@ -26,12 +34,7 @@
 	<header>
 		<a class="brand" href="/">Coupling</a>
 		<form action="/" role="search">
-			<StationSearch
-				label="Find a station"
-				name="q"
-				bind:text
-				onchoose={({ id }) => goto(`/station/${id}`)}
-			/>
+			<StationSearch label="Find a station" name="q" bind:text onchoose={openStation} />
 			<button>Search</button>
 		</form>
 	</header>
@@ -45,7 +48,7 @@
 </div>
 
 <!-- Last, so that the keyboard reaches the panel first: that has all the information. -->
-<div id="map-slot"><MapView /></div>
+<div id="map-slot"><MapView shown={map.shown} onchoose={openFromMap} /></div>
 
 <style>
 	/*

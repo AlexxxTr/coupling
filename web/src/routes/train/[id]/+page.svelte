@@ -2,6 +2,8 @@
 	import BreakableName from '#lib/components/BreakableName.svelte';
 	import RefreshBar from '#lib/components/RefreshBar.svelte';
 	import StopList from '#lib/components/StopList.svelte';
+	import { trainLayers } from '#lib/map/highlight.ts';
+	import { showOnMap } from '#lib/map/shown.svelte.ts';
 	import { endWithDelay, ends, startsAfter, travelDates } from '#lib/stops.ts';
 	import { addDays, formatDate } from '#lib/time.ts';
 	import type { PageProps } from './$types';
@@ -27,6 +29,11 @@
 	);
 	/** The visitor chose a train that was already on its way, and iRail doesn't have that one. */
 	const notTheChosenOne = $derived(data.at !== null && startsAfter(stops, data.at));
+
+	showOnMap(() => ({
+		place: `train ${data.id} ${data.date}`,
+		layers: data.train ? trainLayers(data.train.data) : []
+	}));
 </script>
 
 <svelte:head>

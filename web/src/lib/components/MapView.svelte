@@ -5,17 +5,33 @@
 -->
 <script lang="ts">
 	import { onMount } from 'svelte';
+	import { between, cameraFor } from '#lib/map/camera.ts';
 	import { MapEngine } from '#lib/map/engine.ts';
+	import { toEngineLayers } from '#lib/map/highlight.ts';
 	import { paint } from '#lib/map/painter.ts';
+	import type { Shown } from '#lib/map/shown.svelte.ts';
 	import { readTheme, type Theme } from '#lib/map/theme.ts';
-	import { fitBelgium, Gesture, limit, move, wheelZoom, type Point, type Size, type View } from '#lib/map/view.ts';
+	import { Gesture, limit, move, wheelZoom, type Point, type Size, type View } from '#lib/map/view.ts';
+	import type { StationRef } from '#lib/types.ts';
 
 	/** How far an arrow key moves the map, in pixels. */
 	const STEP = 80;
 	/** After this time, about two thirds of a zoom is done. */
 	const ZOOM_EASE_MS = 60;
+	/** How long the camera takes to go to another page's stations. */
+	const TRAVEL_MS = 300;
+	const LOAD_TIMEOUT_MS = 30_000;
 
-	let status = $state<'loading' | 'ready' | 'failed'>('loading');
+	interface Props {
+		/** What the page wants to see, or null when it has nothing for the map. */
+		shown: Shown | null;
+		/** The visitor clicked or tapped a station. */
+		onchoose: (station: StationRef) => void;
+	}
+	let { shown, onchoose }: Props = $props();
+
+	/** 'waiting' is for the server, and for browsers without JavaScript. */
+	let status = $state<'waiting' | 'loading' | 'ready' | 'failed'>('waiting');
 	let root: HTMLElement;
 	let canvas = $state<HTMLCanvasElement>();
 
@@ -26,8 +42,30 @@
 	let view: View | null = null;
 	/** The zoom the map is on its way to, around the point `at`. */
 	let zooming: { at: Point; zoom: number } | null = null;
+	/** The camera on its way to a page's stations. It starts with the first frame. */
+	let travel: { from: View; to: View; start: number | null } | null = null;
 	const gesture = new Gesture();
 
+	/** Each station's index in the engine, by its id. */
+	let positions = new Map<string, number>();
+	/** What the engine draws now. */
+	let drawn = { layers: '[]', emphasis: null as number | null };
+	/** The page that the camera was last asked to go to. */
+	let place: string | null = null;
+	/** The camera still has to go to that page. It has to wait when the page has no stations yet. */
+	let due = false;
+	/** The stations the camera shows; all of Belgium when there are none. */
+	let target: number[] = [];
+	/** The visitor moved the map after the camera did. */
+	let touched = false;
+	let resized = false;
+
+	/** Where the mouse is on the map, when no button is pressed. */
+	let mouse: Point | null = null;
+	let overStation = $state(false);
+
+	/** Something changed since the last time the map was drawn. */
+	let dirty = false;
 	let frame = 0;
 	let lastFrame = 0;
 
@@ -36,6 +74,7 @@
 
 		const observer = new ResizeObserver(() => {
 			size = { w: root.clientWidth, h: root.clientHeight };
+			resized = true;
 			redraw();
 		});
 		observer.observe(root);
@@ -60,15 +99,21 @@
 			ctx.canvas.addEventListener('contextrestored', redraw);
 			theme = readTheme();
 			const loaded = await MapEngine.load();
-			if (gone) return;
+			if (gone || status === 'failed') return;
 			engine = loaded;
+			positions = new Map(engine.stations.map(({ id }, i) => [id, i]));
 			status = 'ready';
 			redraw();
 		}
-		load().catch(fail);
+		status = 'loading';
+		const timeout = setTimeout(() => fail(new Error('Loading the map takes too long')), LOAD_TIMEOUT_MS);
+		load()
+			.catch(fail)
+			.finally(() => clearTimeout(timeout));
 
 		return () => {
 			gone = true;
+			clearTimeout(timeout);
 			observer.disconnect();
 			ratio.removeEventListener('change', onratio);
 			cancelAnimationFrame(frame);
@@ -83,13 +128,93 @@
 
 	/** Draws once, in the next frame. Everything that changes what the map shows calls this. */
 	function redraw() {
-		if (engine && !frame) frame = requestAnimationFrame(draw);
+		dirty = true;
+		schedule();
+	}
+
+	function schedule() {
+		if (engine && !frame) frame = requestAnimationFrame(update);
+	}
+
+	function update(now: number) {
+		frame = 0;
+		try {
+			if (dirty) {
+				dirty = false;
+				draw(now);
+			}
+			// Also when the map moved and the mouse didn't.
+			overStation = !!mouse && !!stationAt(mouse);
+		} catch (error) {
+			fail(error);
+		}
+	}
+
+	$effect(() => {
+		void shown;
+		redraw();
+	});
+
+	/** Gives the engine what the page wants to see, and sends the camera there if it is another page. */
+	function follow(engine: MapEngine) {
+		const layers = toEngineLayers(shown?.layers ?? [], positions);
+		const text = JSON.stringify(layers);
+		// After a refresh, it is nearly always the same.
+		if (text !== drawn.layers) {
+			engine.setHighlight(layers);
+			drawn = { layers: text, emphasis: null };
+		}
+		const emphasis = shown?.emphasis ?? null;
+		if (emphasis !== drawn.emphasis) {
+			engine.setEmphasis(emphasis);
+			drawn.emphasis = emphasis;
+		}
+
+		if ((shown?.place ?? null) !== place) {
+			place = shown?.place ?? null;
+			due = true;
+		}
+		const stations = layers.flatMap(({ legs }) => legs.flatMap((leg) => leg.stations));
+		if (due && (shown?.country || stations.length > 0)) {
+			due = false;
+			// Someone who looks around on the map keeps their place when they only go home.
+			if (shown?.country && touched) return;
+			target = stations;
+			touched = false;
+			goTo(cameraFor(target, engine, size));
+		}
+	}
+
+	function goTo(to: View | null) {
+		if (!to) return;
+		zooming = null;
+		travel = view && !lessMotion() ? { from: view, to, start: null } : null;
+		if (!travel) view = to;
+	}
+
+	const lessMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+	/** From now on the visitor decides what the map shows, until the next page. */
+	function takeOver() {
+		travel = null;
+		due = false;
+		touched = true;
 	}
 
 	function draw(now: number) {
-		frame = 0;
 		if (!engine || !ctx || size.w === 0 || size.h === 0) return;
-		view ??= fitBelgium(size);
+		follow(engine);
+		if (!view || (resized && !touched)) {
+			travel = null;
+			view = cameraFor(target, engine, size) ?? view ?? cameraFor([], engine, size)!;
+		}
+		resized = false;
+		if (travel) {
+			travel.start ??= now;
+			const share = Math.min((now - travel.start) / TRAVEL_MS, 1);
+			view = between(travel.from, travel.to, 1 - (1 - share) ** 3);
+			if (share === 1) travel = null;
+		}
 		if (zooming) {
 			view = zoomFurther(view, zooming, lastFrame ? now - lastFrame : 16);
 			if (view.zoom === zooming.zoom) zooming = null;
@@ -108,22 +233,19 @@
 		canvas.style.height = `${height / ratio}px`;
 		ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
 
-		try {
-			paint(ctx, engine.frame(view, size.w, size.h), engine.labels, theme);
-		} catch (error) {
-			return fail(error);
-		}
-		if (zooming) redraw();
+		paint(ctx, engine.frame(view, size.w, size.h), engine.labels, theme);
+		if (zooming || travel) redraw();
 	}
 
 	function zoomFurther(from: View, { at, zoom }: { at: Point; zoom: number }, elapsed: number): View {
 		const left = (zoom - from.zoom) * Math.exp(-elapsed / ZOOM_EASE_MS);
-		const done = Math.abs(left) < 0.005 || matchMedia('(prefers-reduced-motion: reduce)').matches;
+		const done = Math.abs(left) < 0.005 || lessMotion();
 		return move(from, size, at, at, done ? zoom : zoom - left);
 	}
 
 	function zoomBy(change: number, at: Point = { x: size.w / 2, y: size.h / 2 }) {
 		if (!view) return;
+		takeOver();
 		const { zoom } = limit({ ...view, zoom: (zooming?.zoom ?? view.zoom) + change });
 		zooming = { at, zoom };
 		redraw();
@@ -131,29 +253,52 @@
 
 	function moveBy(x: number, y: number) {
 		if (!view) return;
+		takeOver();
 		view = move(view, size, { x: 0, y: 0 }, { x, y });
 		redraw();
 	}
 
 	const pointOf = (event: MouseEvent): Point => ({ x: event.offsetX, y: event.offsetY });
 
+	function stationAt({ x, y }: Point): StationRef | null {
+		if (!engine || !view) return null;
+		const index = engine.hitTest(view, size.w, size.h, x, y);
+		return index === null ? null : engine.stations[index]!;
+	}
+
 	function onpointerdown(event: PointerEvent) {
 		if (event.button !== 0) return;
 		canvas?.setPointerCapture(event.pointerId);
 		gesture.down(event.pointerId, pointOf(event));
 		zooming = null;
+		// Pressing also stops the camera on its way. Only then does a press count as moving the map.
+		if (travel) takeOver();
 	}
 
 	function onpointermove(event: PointerEvent) {
+		followMouse(event);
 		const moved = gesture.move(event.pointerId, pointOf(event));
 		if (!moved || !view) return;
+		takeOver();
 		view = move(view, size, moved.from, moved.to, view.zoom + moved.zoom);
 		redraw();
 	}
 
+	function followMouse(event: PointerEvent) {
+		mouse = event.pointerType === 'mouse' && event.buttons === 0 ? pointOf(event) : null;
+		schedule();
+	}
+
 	function onpointerup(event: PointerEvent) {
-		// This returns the point when it was a tap and not a drag. Taps don't do anything yet.
-		gesture.up(event.pointerId);
+		followMouse(event);
+		const tap = gesture.up(event.pointerId);
+		if (!tap) return;
+		try {
+			const station = stationAt(tap);
+			if (station) onchoose(station);
+		} catch (error) {
+			fail(error);
+		}
 	}
 
 	function onwheel(event: WheelEvent) {
@@ -188,6 +333,7 @@
 		<!-- svelte-ignore a11y_no_interactive_element_to_noninteractive_role -->
 		<canvas
 			bind:this={canvas}
+			class={{ clickable: overStation }}
 			hidden={status !== 'ready'}
 			tabindex="0"
 			role="application"
@@ -196,6 +342,11 @@
 			{onpointermove}
 			{onpointerup}
 			onpointercancel={({ pointerId }) => gesture.cancel(pointerId)}
+			onlostpointercapture={({ pointerId }) => gesture.cancel(pointerId)}
+			onpointerleave={() => {
+				mouse = null;
+				schedule();
+			}}
 			{onwheel}
 			{onkeydown}
 		></canvas>
@@ -208,7 +359,9 @@
 		</div>
 	{/if}
 
-	<div class="message" role="status">{status === 'failed' ? 'The map could not be loaded' : ''}</div>
+	<div class="message" role="status">
+		{#if status === 'loading'}Loading map…{:else if status === 'failed'}The map could not be loaded{/if}
+	</div>
 	<noscript><p class="message">The map needs JavaScript. Everything on it is also in the panel.</p></noscript>
 
 	<a class="credit" href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors</a>
@@ -232,6 +385,10 @@
 
 	canvas[hidden] {
 		display: none;
+	}
+
+	canvas.clickable {
+		cursor: pointer;
 	}
 
 	canvas:active {
@@ -276,7 +433,7 @@
 		bottom: 0;
 		padding: 0.15rem 0.5rem;
 		border-top-left-radius: var(--radius);
-		background: rgb(255 255 255 / 0.85);
+		background: var(--map-credit);
 		color: var(--ink);
 		font-size: 0.75rem;
 	}

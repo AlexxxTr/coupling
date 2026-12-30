@@ -1,31 +1,8 @@
 import { expect, test, type Page } from '@playwright/test';
+import { map, open, settled } from './map-page.ts';
 
 const FAILED = 'The map could not be loaded';
-const map = (page: Page) => page.getByRole('application');
 const credit = (page: Page) => page.getByRole('link', { name: '© OpenStreetMap contributors' });
-
-/** Opens a page and waits until the map is drawn. */
-async function open(page: Page, url = '/') {
-	await page.goto(url);
-	await expect(map(page)).toBeVisible();
-	await settled(page);
-}
-
-/** The picture itself, to see whether it changed. */
-const picture = (page: Page) => map(page).evaluate((canvas: HTMLCanvasElement) => canvas.toDataURL());
-
-/** Waits until two pictures, some frames apart, are the same. */
-async function settled(page: Page) {
-	let last = '';
-	await expect
-		.poll(async () => {
-			const before = last;
-			last = await picture(page);
-			return last === before;
-		}, { intervals: [100] })
-		.toBe(true);
-	return last;
-}
 
 /** Which part of the map has the colour of Belgian land: more of it means closer, or better centred. */
 const landShare = (page: Page) =>
@@ -182,19 +159,40 @@ test('nothing runs while the map stands still', async ({ page }) => {
 	expect(await frames()).toBe(before);
 });
 
-test('the map stays as it is when going to another page', async ({ page }) => {
+test('the map is loaded once for all pages', async ({ page }) => {
 	const loads: string[] = [];
 	page.on('request', (request) => {
 		if (request.url().includes('/map/')) loads.push(request.url());
 	});
 	await open(page);
-	await page.getByRole('button', { name: 'Zoom in' }).click();
-	const before = await settled(page);
 	await page.getByRole('combobox', { name: 'Find a station' }).fill('agde');
 	await page.getByRole('option').first().click();
 	await expect(page).toHaveURL(/station/);
-	expect(await settled(page)).toBe(before);
+	await expect(map(page)).toBeVisible();
 	expect(loads).toHaveLength(3);
+});
+
+test('until the visitor moves the map, it fits every window size', async ({ page }) => {
+	await open(page);
+	const large = await settled(page);
+	await page.setViewportSize({ width: 1000, height: 600 });
+	await open(page);
+	await page.setViewportSize({ width: 1280, height: 720 });
+	await expect.poll(() => map(page).evaluate((canvas: HTMLCanvasElement) => canvas.width)).toBe(880);
+	expect(await settled(page)).toBe(large);
+});
+
+test('a drag ends when the browser takes the pointer away', async ({ page }) => {
+	await open(page);
+	const { x, y } = await centre(page);
+	await page.mouse.move(x, y);
+	await page.mouse.down();
+	await page.mouse.move(x + 60, y, { steps: 3 });
+	const dropped = await settled(page);
+	// Without a pointerup, as when a dialog opens in between.
+	await map(page).evaluate((canvas: HTMLCanvasElement) => canvas.releasePointerCapture(1));
+	await page.mouse.move(x + 120, y + 50, { steps: 3 });
+	expect(await settled(page)).toBe(dropped);
 });
 
 test('another window size keeps the centre and a sharp picture', async ({ page }) => {
@@ -303,6 +301,16 @@ test.describe('the map area says so and the panel still works', () => {
 		await expectFailure(page);
 	});
 
+	test('when loading takes too long', async ({ page }) => {
+		await page.clock.install();
+		await page.route('**/map.bin', () => {}); // no answer
+		await page.goto('/');
+		await expect(page.getByRole('status').filter({ hasText: 'Loading map…' })).toBeVisible();
+		await page.clock.fastForward(31_000);
+		await page.clock.resume();
+		await expectFailure(page);
+	});
+
 	test('when map.bin does not exist', async ({ page }) => {
 		await page.route('**/map.bin', (route) => route.fulfill({ status: 404, body: 'Not found' }));
 		await page.goto('/');
@@ -368,6 +376,7 @@ test.describe('without JavaScript', () => {
 		await expect(page.locator('noscript p')).toHaveText(/^The map needs JavaScript/);
 		await expect(credit(page)).toBeVisible();
 		await expect(page.getByRole('button', { name: /^Zoom/ })).toHaveCount(0);
+		await expect(page.getByText('Loading map')).toHaveCount(0);
 	});
 });
 

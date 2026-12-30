@@ -16,8 +16,8 @@ export function worldAt(lon: number, lat: number): Point {
 }
 
 /** The boxes around the country's border, and around everything in map.bin: [north-west, south-east]. */
-const BELGIUM = [worldAt(2.541, 51.506), worldAt(6.409, 49.496)] as const;
-const SURROUNDINGS = [worldAt(2.356, 51.633), worldAt(6.618, 49.374)] as const;
+export const BELGIUM = [worldAt(2.541, 51.506), worldAt(6.409, 49.496)] as const;
+export const SURROUNDINGS = [worldAt(2.356, 51.633), worldAt(6.618, 49.374)] as const;
 
 /** Between Belgium and the sides, when all of it is shown. */
 const MARGIN = 24;
@@ -49,12 +49,18 @@ export function move(view: View, { w, h }: Size, from: Point, to: Point, zoom = 
 
 /** All of Belgium, as large as possible. */
 export function fitBelgium({ w, h }: Size): View {
-	const [first, last] = BELGIUM;
+	return fitBox(BELGIUM, { w, h }, MARGIN);
+}
+
+/** The closest view with all these places at least `padding` from the sides. */
+export function fitBox(places: readonly Point[], { w, h }: Size, padding: number): View {
+	const [xs, ys] = [places.map(({ x }) => x), places.map(({ y }) => y)];
+	const [west, east, north, south] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
 	const across = Math.min(
-		Math.max(w - 2 * MARGIN, 1) / (last.x - first.x),
-		Math.max(h - 2 * MARGIN, 1) / (last.y - first.y)
+		Math.max(w - 2 * padding, 1) / (east - west),
+		Math.max(h - 2 * padding, 1) / (south - north)
 	);
-	return limit({ cx: (first.x + last.x) / 2, cy: (first.y + last.y) / 2, zoom: Math.log2(across / 256) });
+	return limit({ cx: (west + east) / 2, cy: (north + south) / 2, zoom: Math.log2(across / 256) });
 }
 
 /** How much one wheel event zooms. A trackpad pinch arrives as a wheel with ctrlKey, in small steps. */

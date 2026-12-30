@@ -95,7 +95,7 @@ describe('MapEngine', () => {
 		const before = memory();
 		for (let i = 0; i < 5000; i++) round(i);
 		expect(memory()).toBe(before);
-	});
+	}, 60_000); // takes about 4 s, and longer on a busy machine
 
 	it('finds the station at a point', async () => {
 		const engine = await load();
