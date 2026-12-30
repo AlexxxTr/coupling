@@ -2,6 +2,7 @@
 *
 !engine
 !web
+**/.env*
 **/node_modules
 web/.svelte-kit
 web/build

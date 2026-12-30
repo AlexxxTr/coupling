@@ -328,7 +328,15 @@ describe('malformed answers throw UnavailableError, never a TypeError', () => {
 	});
 
 	// None of these may pass for "no items": that would show an empty board or a wrong direct journey.
-	const notLists: unknown[] = ['oops', 7, true, {}, { number: '2' }];
+	const notLists: unknown[] = [
+		'oops',
+		7,
+		true,
+		{},
+		{ number: '2' },
+		{ number: '2', departure: [], via: [], stop: [] },
+		{ number: '1', departure: null, via: '', stop: null }
+	];
 	describe.each(notLists.map((value) => [JSON.stringify(value), value]))('%s instead of a list', (_, value) => {
 		it('departures', () => {
 			expect(() => parseBoard({ version: '1.4', departures: value }, 'departure')).toThrow(UnavailableError);

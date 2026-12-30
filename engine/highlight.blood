@@ -50,7 +50,8 @@ pub fn Highlight.none(map: Map) -> Highlight {
 }
 
 /// How far to the right of its travel direction a line lies, in pixels. Layers are placed as seen
-/// by the first one, so trains in opposite directions don't swap sides.
+/// by the first one, so two trains in opposite directions don't swap sides. Three or more can: where
+/// the first one leaves, the next one becomes the first, and it may travel the other way.
 pub fn Highlight.offset(h: Highlight, lane: Lane) -> f64 {
     let lanes = h.lanes[lane.index]
     let offset = (lane.rank.to_f64() - (lanes.count.to_f64() - 1.0) / 2.0) * LANE_WIDTH

@@ -1,5 +1,6 @@
 .chunkhound/
 .superpowers/
+.env*
 node_modules/
 data/raw/
 web/build/

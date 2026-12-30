@@ -165,13 +165,16 @@ function toObject(value: unknown, what: string): Raw {
 
 /**
  * The items of a list such as `{ number: '2', stop: [...] }`, or of just the array.
- * An object without the items is only a list if it says that it has none.
+ * Without items, `number` has to agree: a number above 0 means that they got lost. An object that
+ * doesn't even have the key is only a list if it says that it has none.
  */
 function toList(parent: unknown, key: string): Raw[] {
 	const list = asObject(parent);
 	if (!list) return toItems(parent, key);
-	if (!(key in list) && Number(list.number) !== 0) throw malformed(`a list without ${key}`);
-	return toItems(list[key], key);
+	const items = toItems(list[key], key);
+	const number = Number(list.number); // NaN when it isn't there
+	if (items.length === 0 && (number > 0 || (!(key in list) && number !== 0))) throw malformed(`a list without ${key}`);
+	return items;
 }
 
 /** Absent, null and '' are no items, and one bare object is one item. */
