@@ -71,7 +71,7 @@ function crossesToTheEast(position: LonLat, start: LonLat, end: LonLat): boolean
 }
 
 /** Even-odd rule over all rings together, so holes count as outside. */
-export function isInside(position: LonLat, rings: Ring[]): boolean {
+function isInside(position: LonLat, rings: Ring[]): boolean {
   let isInsideSoFar = false;
 
   rings.forEach((ring) => {
