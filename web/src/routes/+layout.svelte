@@ -3,6 +3,7 @@
 	import { untrack, type Snippet } from 'svelte';
 	import { afterNavigate, goto } from '$app/navigation';
 	import { navigating, page } from '$app/state';
+	import MapView from '#lib/components/MapView.svelte';
 	import StationSearch from '#lib/components/StationSearch.svelte';
 
 	let { children }: { children: Snippet } = $props();
@@ -17,9 +18,6 @@
 </script>
 
 <a class="skip" href="#content">Skip to content</a>
-
-<!-- The map comes here (client only). -->
-<div id="map-slot"></div>
 
 <div class="panel">
 	{#if navigating.to}<div class="progress"></div>{/if}
@@ -46,6 +44,9 @@
 	</footer>
 </div>
 
+<!-- Last, so that the keyboard reaches the panel first: that has all the information. -->
+<div id="map-slot"><MapView /></div>
+
 <style>
 	/*
 	 * The page itself scrolls and the map stays put behind it. So on a narrow screen the panel is a
@@ -59,6 +60,7 @@
 
 	.panel {
 		position: relative;
+		z-index: 1; /* over the map */
 		display: flex;
 		flex-direction: column;
 		width: var(--panel-width);
@@ -144,15 +146,17 @@
 	}
 
 	@media (max-width: 767px) {
+		/* What shows above the sheet, and behind its round corners. */
 		#map-slot {
-			right: 0;
+			inset: 0 0 auto;
+			height: calc(var(--map-peek) + var(--sheet-radius));
 		}
 
 		.panel {
 			width: 100%;
 			margin-top: var(--map-peek);
 			padding: 1rem;
-			border-radius: 16px 16px 0 0;
+			border-radius: var(--sheet-radius) var(--sheet-radius) 0 0;
 		}
 
 		.progress {
