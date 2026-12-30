@@ -287,10 +287,9 @@ test.describe('journey form', () => {
 	test.describe('the time after coming back', () => {
 		/** From now on, the site says that it is 03:07 on 5 January 2027. */
 		async function setServerClock(page: Page) {
-			const [date, time] = [await page.getByLabel('Date').inputValue(), await page.getByLabel('Time').inputValue()];
 			await page.route(/\/(__data\.json.*)?$/, async (route) => {
 				const response = await route.fetch();
-				const body = (await response.text()).replaceAll(date, '2027-01-05').replaceAll(time, '03:07');
+				const body = (await response.text()).replace(/\b20\d\d-\d\d-\d\d\b/g, '2027-01-05').replace(/\b\d\d:\d\d\b/g, '03:07');
 				await route.fulfill({ response, body });
 			});
 		}
