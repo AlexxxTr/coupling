@@ -52,6 +52,15 @@ test "huge counts give handle 0" {
     assert handle_for(words) == 0
 }
 
+test "more nodes than the edges can have gives handle 0" {
+    // Five edges have ten ends.
+    let hd = handle_for(changed(2, 10))
+    assert hd != 0
+    close_map(hd)
+    assert handle_for(changed(2, 11)) == 0
+    assert handle_for(changed(2, std.u32.MAX)) == 0
+}
+
 test "an index or range outside the file gives handle 0" {
     assert handle_for(changed(EDGES_AT, 5)) == 0                  // from node
     assert handle_for(changed(EDGES_AT + 1, 5)) == 0              // to node

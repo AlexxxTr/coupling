@@ -24,3 +24,9 @@ pub fn eng_hit_test(hd: u64, cx: f64, cy: f64, zoom: f64, w: f64, h: f64, x: f64
 pub fn eng_fit(hd: u64, stations: [u32], w: f64, h: f64, padding: f64, mut out: [f64]) -> u32 {
     fit_stations(hd, stations, w, h, padding, mut out)
 }
+
+@export("eng_set_highlight")
+pub fn eng_set_highlight(hd: u64, words: [u32]) -> u32 { set_highlight(hd, words) }
+
+@export("eng_set_emphasis")
+pub fn eng_set_emphasis(hd: u64, layer: i32) -> u32 { set_emphasis(hd, layer) }

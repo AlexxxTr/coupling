@@ -14,6 +14,16 @@ pub fn Point.from_degrees(lon: f64, lat: f64) -> Point {
 /// Where Web Mercator stops: the latitude that makes the world a square.
 pub const MAX_LATITUDE: f64 = 85.0512
 
+/// The equator in metres.
+const WORLD_WIDTH: f64 = 40075016.7
+
+/// The distance to a place nearby: within 0.1% for a few hundred kilometres.
+pub fn Point.metres_to(a: Point, b: Point) -> f64 {
+    // The projection stretches the world by cosh at this height.
+    let stretch = std.f64.cosh(std.f64.PI * (1.0 - a.y - b.y))
+    std.f64.hypot(a.x - b.x, a.y - b.y) * WORLD_WIDTH / stretch
+}
+
 /// The part of the world on screen. `left` and `top` are its corner in pixels from the world's corner.
 @derive(Copy) pub struct View {
     pub zoom: f64

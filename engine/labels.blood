@@ -1,7 +1,7 @@
 namespace eng
 
 // Which names are drawn, and where. Names are placed one by one, the most important first, and
-// a name that would overlap an earlier one is left out.
+// a name that would overlap an earlier one is left out. The stops of a route go before all others.
 
 const LABEL: f32 = 3.0
 const TOWN_LABEL: f32 = 5.0
@@ -39,10 +39,16 @@ fn largest_first(a: f32, b: f32) -> Ordering {
     if a > b { .Less } else if a < b { .Greater } else { .Equal }
 }
 
-pub fn draw_labels(map: Map, view: View, mut out: [f32], mut at: u64) fails { BufferFull } {
+pub fn draw_labels(map: Map, highlight: Highlight, view: View, mut out: [f32], mut at: u64) fails { BufferFull } {
     let taken: Vec<LabelBox> = []
+    let town_count = map.towns.len()
+    for station in highlight.stops {
+        place_label(map, highlight, view, town_count.to_u32() + station, mut taken, mut out, mut at)?
+    }
     for index in map.label_order {
-        if may_be_named(map, index, view.zoom) { place_label(map, view, index, mut taken, mut out, mut at)? }
+        let is_stop = index.to_u64() >= town_count && highlight.roles[index.to_u64() - town_count] != .None
+        if is_stop || !may_be_named(map, index, view.zoom) { continue }
+        place_label(map, highlight, view, index, mut taken, mut out, mut at)?
     }
 }
 
@@ -53,7 +59,7 @@ fn may_be_named(map: Map, index: u32, zoom: f64) -> bool {
 
 /// Draws the label if its box is still free. Labels out of view take their place too: if they
 /// didn't, names near the edge would come and go while the map is dragged.
-fn place_label(map: Map, view: View, index: u32, mut taken: Vec<LabelBox>, mut out: [f32], mut at: u64) fails { BufferFull } {
+fn place_label(map: Map, highlight: Highlight, view: View, index: u32, mut taken: Vec<LabelBox>, mut out: [f32], mut at: u64) fails { BufferFull } {
     let i = index.to_u64()
     let is_town = i < map.towns.len()
     let place = if is_town { map.towns[i].at } else { map.stations[i - map.towns.len()].at }
@@ -62,7 +68,7 @@ fn place_label(map: Map, view: View, index: u32, mut taken: Vec<LabelBox>, mut o
     let baseline = if is_town {
         view.y(place) + (ABOVE_BASELINE - BELOW_BASELINE) / 2.0
     } else {
-        view.y(place) - station_radius(view.zoom) - DOT_GAP - BELOW_BASELINE
+        view.y(place) - dot_radius(highlight.roles[i - map.towns.len()], view.zoom) - DOT_GAP - BELOW_BASELINE
     }
     let half = map.label_widths[i].to_f64() / 2.0
     let box = LabelBox { left: x - half, right: x + half, top: baseline - ABOVE_BASELINE, bottom: baseline + BELOW_BASELINE }

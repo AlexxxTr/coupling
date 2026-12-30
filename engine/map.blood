@@ -7,6 +7,7 @@ const VERSION: u32 = 1
 const HEADER_WORDS: u64 = 10
 
 pub const HIGH_SPEED: u32 = 1
+pub const RESTRICTED: u32 = 2
 pub const ROUTING_ONLY: u32 = 4
 pub const ON_MAP: u32 = 1
 
@@ -35,19 +36,23 @@ pub struct Map {
     pub borders: Vec<Border>
     pub label_widths: Vec<f32>      // towns, then stations
     pub label_order: Vec<u32>       // label indexes, the most important first
+    pub graph: Graph
 }
+
+/// What a handle refers to.
+pub struct Engine { pub map: Map, pub highlight: Highlight }
 
 /// Keeps the map in memory and returns its handle, or 0 when the file is not valid.
 pub fn open_map(words: [u32], floats: [f32], label_widths: [f32]) -> u64 {
     let .Some(map) = Map.from_file(words, floats, label_widths) else { return 0 }
-    match std.hot.try_box_new(move map) {
+    match std.hot.try_box_new(Engine { highlight: Highlight.none(map), map }) {
         .Ok(hd) => hd,
         .Err(_) => 0,
     }
 }
 
 pub fn close_map(hd: u64) {
-    let _ = std.hot.try_box_drop<Map>(hd)
+    let _ = std.hot.try_box_drop<Engine>(hd)
 }
 
 /// Checks every count, index, range and number, so that nothing after this can trap on a bad file.
@@ -72,6 +77,8 @@ pub fn Map.from_file(words: [u32], floats: [f32], label_widths: [f32]) -> Option
     let borders_at = towns_at + town_count * 3
     let border_points_at = borders_at + border_count * 3
     if words.len() != border_points_at + border_point_count * 2 { return .None }
+    // Every node is the end of an edge. This also keeps memory per node within the size of the file.
+    if node_count.to_u64() > edge_count * 2 { return .None }
     if label_widths.len() != town_count + station_count { return .None }
     for width in label_widths {
         if !is_amount(width) { return .None }
@@ -136,7 +143,8 @@ pub fn Map.from_file(words: [u32], floats: [f32], label_widths: [f32]) -> Option
     }
 
     let label_order = label_order(towns, stations)
-    .Some(Map { node_count, points, edges, stations, links, towns, borders, label_widths: label_widths.to_vec(), label_order })
+    let graph = Graph.from_tracks(node_count.to_u64(), station_count, points, edges, links)
+    .Some(Map { node_count, points, edges, stations, links, towns, borders, label_widths: label_widths.to_vec(), label_order, graph })
 }
 
 fn is_amount(x: f32) -> bool { std.f32.is_finite(x) && x >= 0.0 }

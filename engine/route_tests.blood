@@ -1,0 +1,124 @@
+namespace eng
+
+// The tiny map's edges: 0 = A-B, 1 = B-C, 2 = the second track A-B, 3 = A-C directly (high-speed,
+// restricted), 4 = the crossover at B. Its links go to node 0 and 3 (A), 1 and 4 (B) and 2 (C).
+
+fn map_of(words: [u32]) -> Map fails { std.NotFound } {
+    let .Some(map) = Map.from_file(words, floats_of(words), tiny_widths()) else { fail std.NotFound {} }
+    map
+}
+
+fn no_edges_shared(map: Map) -> Vec<bool> { Vec.filled(map.edges.len(), false) }
+
+/// The edges of the best path, in order. Edges travelled against their stored direction get 100 added.
+fn edges_between(words: [u32], from: u32, to: u32, restricted: bool) -> Option<Vec<u32>> fails { std.NotFound } {
+    let map = map_of(words)?
+    let search = Search.new(map)
+    let .Some(hops) = search.path(map, no_edges_shared(map), restricted, from, to) else { return .None }
+    .Some(numbers(hops))
+}
+
+fn numbers(hops: [Hop]) -> Vec<u32> {
+    let found: Vec<u32> = []
+    for hop in hops { found.push(if hop.forward { hop.edge } else { hop.edge + 100 }) }
+    found
+}
+
+fn path_is(found: Option<Vec<u32>>, wanted: [u32]) -> bool {
+    let .Some(edges) = found else { return false }
+    edges.view_of() == wanted
+}
+
+test "A to C goes through B, or takes the shortcut when restricted track is allowed" {
+    let (words, _) = tiny_map()
+    assert path_is(edges_between(words, 0, 2, false)?, [0u32, 1])
+    assert path_is(edges_between(words, 0, 2, true)?, [3u32])
+}
+
+test "the way back uses the same edges against their direction" {
+    let (words, _) = tiny_map()
+    assert path_is(edges_between(words, 2, 0, false)?, [101u32, 100])
+    assert path_is(edges_between(words, 2, 0, true)?, [103u32])
+}
+
+test "high-speed track counts as 0.9 of its length" {
+    let (words, _) = tiny_map()
+    words[EDGES_AT + 3 * 6 + 2] = HIGH_SPEED
+    // Via B is 14 300 m.
+    words[EDGES_AT + 3 * 6 + 3] = std.f32.to_bits(15800.0)
+    assert path_is(edges_between(words, 0, 2, false)?, [3u32])
+    words[EDGES_AT + 3 * 6 + 3] = std.f32.to_bits(15950.0)
+    assert path_is(edges_between(words, 0, 2, false)?, [0u32, 1])
+}
+
+test "a path may change track through the links of a station on the way" {
+    let (words, _) = tiny_map()
+    // Without the crossover, and with A linked to the second track only.
+    words[EDGES_AT + 4 * 6] = 4
+    words[LINKS_AT + 1] = 3
+    assert path_is(edges_between(words, 0, 2, false)?, [2u32, 1])
+}
+
+test "shared track counts as 0.95 of its length" {
+    let (words, _) = tiny_map()
+    let map = map_of(words)?
+    let search = Search.new(map)
+    let shared = no_edges_shared(map)
+    shared[2] = true
+    // The second track's links are 22 m longer. 5% of 7150 m is more than that.
+    let .Some(hops) = search.path(map, shared, false, 0, 1) else { assert false; return }
+    assert numbers(hops) == [2u32]
+    let .Some(plain) = search.path(map, no_edges_shared(map), false, 0, 1) else { assert false; return }
+    assert numbers(plain) == [0u32]
+}
+
+test "a station without links has no path, and a station has an empty path to itself" {
+    let (words, _) = tiny_map()
+    assert edges_between(words, 0, 3, true)?.is_none()
+    assert edges_between(words, 3, 0, true)?.is_none()
+    assert path_is(edges_between(words, 1, 1, false)?, [])
+}
+
+/// The exit node on the way from a station to the off-map station D, and the edges to it.
+fn way_out(words: [u32], from: u32) -> Option<(u32, Vec<u32>)> fails { std.NotFound } {
+    let map = map_of(words)?
+    let search = Search.new(map)
+    let .Some((exit, hops)) = search.way_out(map, no_edges_shared(map), false, from, map.stations[3].at) else { return .None }
+    .Some((exit, numbers(hops)))
+}
+
+test "the way out follows the tracks to the end nearest to the foreign station" {
+    let (words, _) = tiny_map()
+    let .Some((exit, edges)) = way_out(words, 0)? else { assert false; return }
+    assert exit == 2 && edges == [0u32, 1]
+    // D in the west instead.
+    words[STATIONS_AT + 3 * 4] = std.f32.to_bits(3.5)
+    let .Some((west, back)) = way_out(words, 2)? else { assert false; return }
+    assert west == 0 && back == [101u32, 100]
+}
+
+test "there is no way out when the tracks do not lead closer" {
+    let (words, _) = tiny_map()
+    // C is the last station before D.
+    assert way_out(words, 2)?.is_none()
+    // D far north: following the tracks east or west doesn't help.
+    words[STATIONS_AT + 3 * 4] = std.f32.to_bits(4.1)
+    words[STATIONS_AT + 3 * 4 + 1] = std.f32.to_bits(52.0)
+    assert way_out(words, 1)?.is_none()
+}
+
+test "the way out does not make a big detour for a small gain" {
+    let (words, _) = tiny_map()
+    // B to C now takes 16 km of track to get 7 km closer.
+    words[EDGES_AT + 6 + 3] = std.f32.to_bits(16000.0)
+    let .Some((exit, _)) = way_out(words, 0)? else { assert false; return }
+    assert exit == 1
+}
+
+test "a distance in metres" {
+    let a = Point.from_degrees(4.0, 50.0)
+    // One degree of longitude at 50 degrees north is 71.7 km, one of latitude 111.2 km.
+    assert is_close(a.metres_to(Point.from_degrees(5.0, 50.0)), 71700.0, 200.0)
+    assert is_close(a.metres_to(Point.from_degrees(4.0, 51.0)), 111300.0, 300.0)
+    assert a.metres_to(a) == 0.0
+}

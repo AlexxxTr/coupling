@@ -8,12 +8,17 @@ pub const TOO_SMALL: u32 = 0xFFFFFFFF
 
 const LINE: f32 = 1.0
 const CIRCLE: f32 = 2.0
+const DASHED_LINE: f32 = 4.0
 
 const COUNTRY_BORDER: f32 = 0.0
 const PROVINCE_BORDER: f32 = 1.0
 const RAIL: f32 = 2.0
 const HIGH_SPEED_RAIL: f32 = 3.0
 const STATION_DOT: f32 = 4.0
+const CHANGE_RING: f32 = 7.0
+const ROUTE_STOP: f32 = 8.0
+/// Added to a route's style when another route is emphasised.
+const FADED: u32 = 20
 
 /// Lines just off screen are drawn too: half their thickness can still show.
 const LINE_MARGIN: f64 = 4.0
@@ -24,14 +29,14 @@ const LINE_MARGIN: f64 = 4.0
 /// 0 for a dead handle or a view without a size, `TOO_SMALL` when `out` is too small.
 pub fn draw_frame(hd: u64, cx: f64, cy: f64, zoom: f64, w: f64, h: f64, mut out: [f32]) -> u32 {
     let .Some(view) = View.from_centre(cx, cy, zoom, w, h) else { return 0 }
-    let .Some(map) = std.hot.try_box_take<Map>(hd) else { return 0 }
-    let written = try { render(map, view, mut out)? } catch { BufferFull { .. } => TOO_SMALL }
-    std.hot.box_put(hd, move map)
+    let .Some(engine) = std.hot.try_box_take<Engine>(hd) else { return 0 }
+    let written = try { render(engine.map, engine.highlight, view, mut out)? } catch { BufferFull { .. } => TOO_SMALL }
+    std.hot.box_put(hd, move engine)
     written
 }
 
 /// Paint order: what comes first ends up underneath.
-fn render(map: Map, view: View, mut out: [f32]) -> u32 fails { BufferFull } {
+fn render(map: Map, highlight: Highlight, view: View, mut out: [f32]) -> u32 fails { BufferFull } {
     let at: u64 = 0
     for border in map.borders {
         if !(border.kind is .Country) { draw_line(map, view, border.line, PROVINCE_BORDER, mut out, mut at)? }
@@ -45,16 +50,17 @@ fn render(map: Map, view: View, mut out: [f32]) -> u32 fails { BufferFull } {
     for edge in map.edges {
         if edge.flags & (ROUTING_ONLY | HIGH_SPEED) == HIGH_SPEED { draw_line(map, view, edge.line, HIGH_SPEED_RAIL, mut out, mut at)? }
     }
-    draw_stations(map, view, mut out, mut at)?
-    draw_labels(map, view, mut out, mut at)?
+    draw_stations(map, highlight, view, mut out, mut at)?
+    draw_routes(map, highlight, view, mut out, mut at)?
+    draw_stops(map, highlight, view, mut out, mut at)?
+    draw_labels(map, highlight, view, mut out, mut at)?
     at.to_u32()
 }
 
 /// Draws the whole line when any of it can be on screen. Points within 1 px of the last one drawn
 /// are skipped, but the first and last always stay, so short edges don't leave gaps.
 fn draw_line(map: Map, view: View, line: Line, style: f32, mut out: [f32], mut at: u64) fails { BufferFull } {
-    if view.x(line.max) < -LINE_MARGIN || view.x(line.min) > view.w + LINE_MARGIN { return }
-    if view.y(line.max) < -LINE_MARGIN || view.y(line.min) > view.h + LINE_MARGIN { return }
+    if !may_show(view, line.min, line.max, LINE_MARGIN) { return }
     put(LINE, mut out, mut at)?
     put(style, mut out, mut at)?
     let count_at = at
@@ -78,19 +84,142 @@ fn draw_line(map: Map, view: View, line: Line, style: f32, mut out: [f32], mut a
     out[count_at] = count.to_f32()
 }
 
-fn draw_stations(map: Map, view: View, mut out: [f32], mut at: u64) fails { BufferFull } {
+/// Whether the box between two corners comes within `margin` pixels of the view.
+fn may_show(view: View, min: Point, max: Point, margin: f64) -> bool {
+    view.x(max) >= -margin && view.x(min) <= view.w + margin && view.y(max) >= -margin && view.y(min) <= view.h + margin
+}
+
+/// The dots of the stations that no route stops at.
+fn draw_stations(map: Map, highlight: Highlight, view: View, mut out: [f32], mut at: u64) fails { BufferFull } {
     let radius = station_radius(view.zoom)
-    for station in map.stations {
-        if !is_shown(station, view.zoom) { continue }
-        let x = view.x(station.at)
-        let y = view.y(station.at)
-        if x < -radius || x > view.w + radius || y < -radius || y > view.h + radius { continue }
-        put(CIRCLE, mut out, mut at)?
-        put(STATION_DOT, mut out, mut at)?
-        put(x.to_f32(), mut out, mut at)?
-        put(y.to_f32(), mut out, mut at)?
-        put(radius.to_f32(), mut out, mut at)?
+    for i in 0..map.stations.len() {
+        if highlight.roles[i] != .None || !is_shown(map.stations[i], view.zoom) { continue }
+        draw_circle(view, map.stations[i].at, STATION_DOT, radius, mut out, mut at)?
     }
+}
+
+/// Rings go first, so that a dot stays visible inside its ring.
+fn draw_stops(map: Map, highlight: Highlight, view: View, mut out: [f32], mut at: u64) fails { BufferFull } {
+    for station in highlight.stops {
+        if highlight.roles[station.to_u64()] == .Change {
+            draw_circle(view, map.stations[station.to_u64()].at, CHANGE_RING, dot_radius(.Change, view.zoom), mut out, mut at)?
+        }
+    }
+    for station in highlight.stops {
+        draw_circle(view, map.stations[station.to_u64()].at, ROUTE_STOP, dot_radius(.Stop, view.zoom), mut out, mut at)?
+    }
+}
+
+fn draw_circle(view: View, place: Point, style: f32, radius: f64, mut out: [f32], mut at: u64) fails { BufferFull } {
+    if !may_show(view, place, place, radius) { return }
+    for word in [CIRCLE, style, view.x(place).to_f32(), view.y(place).to_f32(), radius.to_f32()] {
+        put(word, mut out, mut at)?
+    }
+}
+
+/// The emphasised route goes last, on top of the others.
+fn draw_routes(map: Map, highlight: Highlight, view: View, mut out: [f32], mut at: u64) fails { BufferFull } {
+    let top = highlight.emphasis ?? highlight.layers.len()
+    for i in 0..highlight.layers.len() {
+        if i == top { continue }
+        let style = highlight.layers[i].style
+        draw_route(map, highlight, view, i, if highlight.emphasis.is_some() { style + FADED } else { style }, mut out, mut at)?
+    }
+    if top < highlight.layers.len() { draw_route(map, highlight, view, top, highlight.layers[top].style, mut out, mut at)? }
+}
+
+fn draw_route(map: Map, highlight: Highlight, view: View, layer: u64, style: u32, mut out: [f32], mut at: u64) fails { BufferFull } {
+    // Tracks that follow each other become one line, as far as they are in view.
+    let line: Vec<Corner> = []
+    for track in highlight.layers[layer].tracks {
+        let edge = map.edges[track.edge.to_u64()].line
+        let offset = highlight.offset(track.lane)
+        let shows = may_show(view, edge.min, edge.max, LINE_MARGIN + std.f64.abs(offset))
+        if !track.joined || !shows { draw_beside(mut line, LINE, style, mut out, mut at)? }
+        if !shows { continue }
+        for i in 0..edge.end - edge.start {
+            let p = map.points[if track.lane.forward { edge.start + i } else { edge.end - 1 - i }]
+            add_corner(mut line, Corner { x: view.x(p), y: view.y(p), offset })
+        }
+    }
+    draw_beside(mut line, LINE, style, mut out, mut at)?
+    for dash in highlight.layers[layer].dashes {
+        let (a, b) = (dash.from, dash.to)
+        let offset = highlight.offset(dash.lane)
+        let min = Point { x: std.f64.min(a.x, b.x), y: std.f64.min(a.y, b.y) }
+        let max = Point { x: std.f64.max(a.x, b.x), y: std.f64.max(a.y, b.y) }
+        if !may_show(view, min, max, LINE_MARGIN + std.f64.abs(offset)) { continue }
+        for p in [a, b] { line.push(Corner { x: view.x(p), y: view.y(p), offset }) }
+        draw_beside(mut line, DASHED_LINE, style, mut out, mut at)?
+    }
+}
+
+/// A point of a line on screen, and how far to the right of it the piece that ends here is drawn.
+@derive(Copy) struct Corner { x: f64, y: f64, offset: f64 }
+
+/// Closer corners than this are left out: tiny pieces point in all directions, which shows when
+/// the line is drawn beside them.
+const CORNER_GAP: f64 = 3.0
+
+/// Adds a corner. The last one stays for now, however near, because the line may end there.
+fn add_corner(mut line: Vec<Corner>, corner: Corner) {
+    let n = line.len()
+    if n >= 2 && is_short(line[n - 2], line[n - 1]) { line[n - 1] = corner } else { line.push(corner) }
+}
+
+fn is_short(a: Corner, b: Corner) -> bool {
+    let dx = b.x - a.x
+    let dy = b.y - a.y
+    dx * dx + dy * dy < CORNER_GAP * CORNER_GAP
+}
+
+/// Draws the line, moved sideways by its offsets, and empties `line`.
+fn draw_beside(mut line: Vec<Corner>, kind: f32, style: u32, mut out: [f32], mut at: u64) fails { BufferFull } {
+    let n = line.len()
+    if n > 2 && is_short(line[n - 2], line[n - 1]) {
+        line[n - 2] = line[n - 1]
+        line.truncate(n - 1)
+        n = n - 1
+    }
+    if n < 2 { line.clear(); return }
+    put(kind, mut out, mut at)?
+    put(style.to_f32(), mut out, mut at)?
+    let count_at = at
+    put(0.0, mut out, mut at)?
+    let (first_x, first_y) = direction(line[0], line[1])
+    put_beside(line[0], first_x, first_y, line[1].offset, mut out, mut at)?
+    for i in 1..n - 1 {
+        let (ax, ay) = direction(line[i - 1], line[i])
+        let (bx, by) = direction(line[i], line[i + 1])
+        let before = line[i].offset
+        let after = line[i + 1].offset
+        let along = ax * bx + ay * by       // cosine of the turn
+        if before == after && (along > 0.0 || before == 0.0) {
+            // One corner where the two moved lines meet.
+            let reach = before / (1.0 + std.f64.max(along, 0.0))
+            put_beside(line[i], ax + bx, ay + by, reach, mut out, mut at)?
+        } else {
+            // A step to another lane, or a sharp turn whose moved lines meet far away.
+            put_beside(line[i], ax, ay, before, mut out, mut at)?
+            put_beside(line[i], bx, by, after, mut out, mut at)?
+        }
+    }
+    let (last_x, last_y) = direction(line[n - 2], line[n - 1])
+    put_beside(line[n - 1], last_x, last_y, line[n - 1].offset, mut out, mut at)?
+    out[count_at] = ((at - count_at - 1) / 2).to_f32()
+    line.clear()
+}
+
+/// From a to b with length 1, or no direction at all when they are the same.
+fn direction(a: Corner, b: Corner) -> (f64, f64) {
+    let length = std.f64.hypot(b.x - a.x, b.y - a.y)
+    if length > 0.0 { ((b.x - a.x) / length, (b.y - a.y) / length) } else { (0.0, 0.0) }
+}
+
+/// Writes the corner, moved `offset` times the direction (dx, dy) turned to the right.
+fn put_beside(corner: Corner, dx: f64, dy: f64, offset: f64, mut out: [f32], mut at: u64) fails { BufferFull } {
+    put((corner.x - dy * offset).to_f32(), mut out, mut at)?
+    put((corner.y + dx * offset).to_f32(), mut out, mut at)?
 }
 
 /// From this zoom on, every station on the map has a dot.
@@ -108,6 +237,15 @@ pub fn is_shown(station: Station, zoom: f64) -> bool {
 /// 2 px for the whole country, growing to 5 px at zoom 13.5.
 fn station_radius(zoom: f64) -> f64 {
     std.f64.clamp(2.0 + (zoom - 7.5) * 0.5, 1.5, 5.0)
+}
+
+/// The size of what is drawn at a station, from its centre.
+pub fn dot_radius(role: Role, zoom: f64) -> f64 {
+    station_radius(zoom) + match role {
+        .None => 0.0,
+        .Stop => 1.0,
+        .Change => 4.0,
+    }
 }
 
 fn put(word: f32, mut out: [f32], mut at: u64) fails { BufferFull } {

@@ -14,14 +14,15 @@ const PLACE_ZOOM: f64 = 12.0
 /// equally near. -1 when no dot is within reach, for a dead handle and for a view without a size.
 pub fn station_near(hd: u64, cx: f64, cy: f64, zoom: f64, w: f64, h: f64, x: f64, y: f64) -> i32 {
     let .Some(view) = View.from_centre(cx, cy, zoom, w, h) else { return -1 }
-    std.hot.try_with_box(hd) { (map: Map) -> i32 => nearest_dot(map.stations, view, x, y) } ?? -1
+    std.hot.try_with_box(hd) { (engine: Engine) -> i32 => nearest_dot(engine, view, x, y) } ?? -1
 }
 
-fn nearest_dot(stations: [Station], view: View, x: f64, y: f64) -> i32 {
+fn nearest_dot(engine: Engine, view: View, x: f64, y: f64) -> i32 {
+    let stations = engine.map.stations.view_of()
     let found: i32 = -1
     let best = CLICK_RADIUS * CLICK_RADIUS
     for i in 0..stations.len() {
-        if !is_shown(stations[i], view.zoom) { continue }
+        if engine.highlight.roles[i] == .None && !is_shown(stations[i], view.zoom) { continue }
         let dx = view.x(stations[i].at) - x
         let dy = view.y(stations[i].at) - y
         let distance = dx * dx + dy * dy
@@ -41,7 +42,7 @@ fn nearest_dot(stations: [Station], view: View, x: f64, y: f64) -> i32 {
 pub fn fit_stations(hd: u64, stations: [u32], w: f64, h: f64, padding: f64, mut out: [f64]) -> u32 {
     if !(std.f64.is_finite(w) && std.f64.is_finite(h) && std.f64.is_finite(padding)) { return 0 }
     if w <= 0.0 || h <= 0.0 || out.len() < 3 { return 0 }
-    let bounds = std.hot.try_with_box(hd) { (map: Map) -> Option<(Point, Point)> => bounds_of(map.stations, stations) } ?? .None
+    let bounds = std.hot.try_with_box(hd) { (engine: Engine) -> Option<(Point, Point)> => bounds_of(engine.map.stations, stations) } ?? .None
     let .Some((min, max)) = bounds else { return 0 }
     let width = max.x - min.x
     let height = max.y - min.y

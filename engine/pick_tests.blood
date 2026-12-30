@@ -32,6 +32,18 @@ test "a click 20 px from a station finds it, 30 px finds none" {
     assert click(words, 11.0, 22.01) == -1
 }
 
+test "a click at exactly 22 px counts" {
+    // At lon 0, lat 0 every number is exact.
+    let (words, _) = tiny_map()
+    words[STATIONS_AT] = 0
+    words[STATIONS_AT + 1] = 0
+    let hd = open_map(words, floats_of(words), tiny_widths())
+    assert station_near(hd, 0.5, 0.5, 11.0, 800.0, 600.0, 422.0, 300.0) == 0
+    assert station_near(hd, 0.5, 0.5, 11.0, 800.0, 600.0, 400.0, 278.0) == 0
+    assert station_near(hd, 0.5, 0.5, 11.0, 800.0, 600.0, 422.0001, 300.0) == -1
+    close_map(hd)
+}
+
 test "the nearest of two stations wins" {
     // B is 14.56 px right of A.
     assert click(b_beside_a(0.01), 11.0, 7.0) == 0
