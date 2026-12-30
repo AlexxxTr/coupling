@@ -9,24 +9,28 @@
 
   let { children }: { children: Snippet } = $props();
 
-  const map = createMapChannel();
+  const mapChannel = createMapChannel();
+
   const openStation = ({ id }: { id: string }) => goto(`/station/${id}`);
+
   /**
    * On the map, the station of this very page can be clicked too. That shouldn't add a step to go
    * back.
    */
-  const openFromMap = (station: { id: string }) => {
-    if (page.url.pathname !== `/station/${station.id}`) openStation(station);
+  const openStationFromMap = (station: { id: string }) => {
+    const isOpenAlready = page.url.pathname === `/station/${station.id}`;
+    if (!isOpenAlready) openStation(station);
   };
 
-  const query = () => page.url.searchParams.get('q') ?? '';
-  let text = $state(untrack(query));
+  const queryInAddress = () => page.url.searchParams.get('q') ?? '';
+  let searchText = $state(untrack(queryInAddress));
 
   afterNavigate(({ type }) => {
     // On 'enter' the visitor may already have typed something.
-    if (type !== 'enter') text = query();
+    if (type !== 'enter') searchText = queryInAddress();
+
     // The station search and the forms. A refresh is no navigation, and the tabs are links.
-    if (type === 'goto' || type === 'form') map.searches += 1;
+    if (type === 'goto' || type === 'form') mapChannel.searchCount += 1;
   });
 </script>
 
@@ -39,7 +43,12 @@
   <header>
     <a class="brand" href="/">Coupling</a>
     <form action="/" role="search">
-      <StationSearch label="Find a station" name="q" bind:text onchoose={openStation} />
+      <StationSearch
+        label="Find a station"
+        name="q"
+        bind:text={searchText}
+        onchoose={openStation}
+      />
       <button>Search</button>
     </form>
   </header>
@@ -54,7 +63,11 @@
 
 <!-- Last, so that the keyboard reaches the panel first: that has all the information. -->
 <div id="map-slot">
-  <MapView shown={map.shown} searches={map.searches} onchoose={openFromMap} />
+  <MapView
+    shown={mapChannel.shown}
+    searchCount={mapChannel.searchCount}
+    onchoose={openStationFromMap}
+  />
 </div>
 
 <style>

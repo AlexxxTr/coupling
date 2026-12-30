@@ -15,31 +15,33 @@
     /** The date that was asked for. Times on another day say so. */
     date: string;
     /** The mouse comes over the card, or leaves it. */
-    onhover: (on: boolean) => void;
+    onhover: (isHovered: boolean) => void;
     /** The focus comes into the card, or leaves it. */
-    onfocus: (on: boolean) => void;
+    onfocus: (hasFocus: boolean) => void;
   }
+
   let {
     journey, index, date, onhover, onfocus,
   }: Props = $props();
 
-  const first = $derived(journey.legs[0]!);
-  const last = $derived(journey.legs.at(-1)!);
-  const cancelled = $derived(journey.legs.some((leg) => leg.cancelled));
-  const changes = $derived(changesBefore(journey.legs));
+  const firstLeg = $derived(journey.legs[0]!);
+  const lastLeg = $derived(journey.legs.at(-1)!);
+  const hasCancelledTrain = $derived(journey.legs.some((leg) => leg.cancelled));
+  const changesByLeg = $derived(changesBefore(journey.legs));
 
-  function countChanges(count: number): string {
-    if (count === 0) return 'No changes';
-    return count === 1 ? '1 change' : `${count} changes`;
+  function describeChanges({ changes: changeCount, legs }: Journey): string {
+    const hasWalk = legs.some((leg) => leg.type === 'WALK');
+    const suffix = hasWalk ? ', with a walk' : '';
+    if (changeCount === 0) return `No changes${suffix}`;
+    if (changeCount === 1) return `1 change${suffix}`;
+
+    return `${changeCount} changes${suffix}`;
   }
-  const changesText = $derived.by(() => {
-    const text = countChanges(journey.changes);
-    return journey.legs.some((leg) => leg.type === 'WALK') ? `${text}, with a walk` : text;
-  });
+
   const stopsBetween = (leg: Leg) => leg.stops.slice(1, -1);
 </script>
 
-{#snippet changeOf({
+{#snippet changeBefore({
   station, plannedMin, waitMin, atRisk,
 }: Change)}
   <p class="change">
@@ -88,8 +90,8 @@
     <span class="departure">
       <Moment
         time={journey.departure}
-        delayMin={first.departureDelayMin}
-        cancelled={first.cancelled}
+        delayMin={firstLeg.departureDelayMin}
+        cancelled={firstLeg.cancelled}
         {date}
       />
     </span>
@@ -97,19 +99,22 @@
     <span>
       <Moment
         time={journey.arrival}
-        delayMin={last.arrivalDelayMin}
-        cancelled={last.cancelled}
+        delayMin={lastLeg.arrivalDelayMin}
+        cancelled={lastLeg.cancelled}
         {date}
       />
     </span>
   </h2>
-  <p class="summary">{formatDuration(journey.durationMin)} · {changesText}</p>
-  {#if cancelled}<p class="notice"><strong>A train in this journey is cancelled.</strong></p>{/if}
+  <p class="summary">{formatDuration(journey.durationMin)} · {describeChanges(journey)}</p>
+  {#if hasCancelledTrain}
+    <p class="notice"><strong>A train in this journey is cancelled.</strong></p>
+  {/if}
 
   <ol role="list">
     {#each journey.legs as leg, i (i)}
       <li>
-        {#if changes[i]}{@render changeOf(changes[i])}{/if}
+        {#if changesByLeg[i]}{@render changeBefore(changesByLeg[i])}{/if}
+
         {#if leg.type === 'WALK'}
           <p>
             Walk to <BreakableName text={leg.to.name} />, {
@@ -133,7 +138,7 @@
                   {stopsBetween(leg).length === 1 ? '1 stop' : `${stopsBetween(leg).length} stops`} in between
                 </summary>
                 <ul>
-                  {#each stopsBetween(leg) as stop, position (position)}
+                  {#each stopsBetween(leg) as stop, stopIndex (stopIndex)}
                     <li><BreakableName text={stop.name} /></li>
                   {/each}
                 </ul>

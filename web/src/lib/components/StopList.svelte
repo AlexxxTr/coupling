@@ -7,9 +7,10 @@
   interface Props {
     stops: TrainStop[];
     /** Ids of stations that have no page here, so they are not links. */
-    withoutPage?: string[];
+    stationIdsWithoutPage?: string[];
   }
-  let { stops, withoutPage = [] }: Props = $props();
+
+  let { stops, stationIdsWithoutPage = [] }: Props = $props();
 
   const startDate = $derived(travelDates(stops)?.first);
 </script>
@@ -33,15 +34,16 @@
 <!-- The role is for Safari, which stops calling it a list when it has no numbers. -->
 <ol role="list">
   <!-- By position: a train can call twice at the same station. -->
-  {#each stops as stop, i (i)}
+  {#each stops as stop, stopIndex (stopIndex)}
     <li class={{ cancelled: stop.cancelled }}>
       <div class="station">
-        {#if withoutPage.includes(stop.station.id)}
+        {#if stationIdsWithoutPage.includes(stop.station.id)}
           <span>{@render name(stop)}</span>
         {:else}
           <a href="/station/{encodeURIComponent(stop.station.id)}">{@render name(stop)}</a>
         {/if}
       </div>
+
       <div class="side">
         {#if stop.cancelled}
           <strong>Cancelled</strong>
@@ -49,12 +51,14 @@
           Platform {stop.platform}
         {/if}
       </div>
-      {#if i > 0}
+
+      {#if stopIndex > 0}
         <div class="arrival">
           {@render moment('Arrival', stop.arrival, stop.arrivalDelayMin, stop.cancelled)}
         </div>
       {/if}
-      {#if i < stops.length - 1}
+
+      {#if stopIndex < stops.length - 1}
         <div class="departure">
           {@render moment('Departure', stop.departure, stop.departureDelayMin, stop.cancelled)}
         </div>

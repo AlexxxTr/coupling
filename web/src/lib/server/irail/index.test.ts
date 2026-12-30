@@ -14,8 +14,10 @@ it('getBoard asks for one station, by id with prefix', async () => {
 
   expect(data).toHaveLength(10);
   expect(stale).toBe(false);
+
   const [url] = requestedUrls();
   expect(url!.origin + url!.pathname).toBe('https://api.irail.be/v1/liveboard/');
+
   expect(Object.fromEntries(url!.searchParams)).toEqual({
     id: 'BE.NMBS.008892007',
     arrdep: 'arrival',
@@ -41,8 +43,10 @@ it('getTrain asks for one train on one date', async () => {
   const { data } = await createIrail().getTrain('IC508', '2026-12-31');
 
   expect(data.name).toBe('IC 508');
+
   const [url] = requestedUrls();
   expect(url!.pathname).toBe('/v1/vehicle/');
+
   expect(Object.fromEntries(url!.searchParams)).toEqual({
     id: 'BE.NMBS.IC508',
     date: '311226',
@@ -51,6 +55,7 @@ it('getTrain asks for one train on one date', async () => {
   });
 });
 
+/** A search as the journey page sends it. */
 const search = {
   from: '008892007', to: '008841004', date: '2026-12-31', time: '09:00', by: 'arrival',
 } as const;
@@ -61,8 +66,10 @@ it('getJourneys sends the typed Belgian time as it is', async () => {
   const { data } = await createIrail().getJourneys(search);
 
   expect(data).toHaveLength(2);
+
   const [url] = requestedUrls();
   expect(url!.pathname).toBe('/v1/connections/');
+
   expect(Object.fromEntries(url!.searchParams)).toEqual({
     from: 'BE.NMBS.008892007',
     to: 'BE.NMBS.008841004',
@@ -87,5 +94,6 @@ it.each(['http://localhost:4000/v1', 'http://localhost:4000/v1/'])('the base URL
   await createIrail({ baseUrl }).getTrain('IC508', '2026-12-31');
 
   const [url] = requestedUrls();
+
   expect(url!.origin + url!.pathname).toBe('http://localhost:4000/v1/vehicle/');
 });

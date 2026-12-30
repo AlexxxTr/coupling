@@ -19,6 +19,7 @@
     required?: boolean;
     onchoose?: (station: StationRef) => void;
   }
+
   let {
     label,
     name,
@@ -28,44 +29,49 @@
     onchoose,
   }: Props = $props();
 
-  const PAUSE_MS = 200;
+  /** We only ask for suggestions when the visitor stops typing for this long. */
+  const TYPING_PAUSE_MS = 200;
   const id = $props.id();
 
-  /** null: closed. */
-  let found = $state<StationRef[] | null>(null);
-  let active = $state(-1);
-  let failed = $state(false);
+  /** null when the list is closed. */
+  let suggestions = $state<StationRef[] | null>(null);
+
+  /** The suggestion that the arrow keys are on, or -1. */
+  let activeIndex = $state(-1);
+  let hasFailed = $state(false);
   let root: HTMLElement;
 
-  let timer: ReturnType<typeof setTimeout> | undefined;
+  let typingTimer: ReturnType<typeof setTimeout> | undefined;
   let request: AbortController | undefined;
 
-  let mounted = $state(false);
+  let isMounted = $state(false);
+
   onMount(() => {
-    mounted = true;
+    isMounted = true;
   });
+
   /**
    * Not when the browser, or a visitor who was quicker than our script, has put other text in the
    * field.
    */
-  const sendsId = $derived(mounted && chosen !== null && chosen.name === text);
+  const sendsId = $derived(isMounted && chosen !== null && chosen.name === text);
 
   const message = $derived.by(() => {
-    if (failed) return 'Search is not available right now';
-    if (!found) return '';
-    if (found.length === 0) return 'No stations found';
-    return found.length === 1 ? '1 station found' : `${found.length} stations found`;
+    if (hasFailed) return 'Search is not available right now';
+    if (!suggestions) return '';
+    if (suggestions.length === 0) return 'No stations found';
+    return suggestions.length === 1 ? '1 station found' : `${suggestions.length} stations found`;
   });
 
   /**
    * Also drops a question that is waiting or unanswered, so a late answer can't reopen the list.
    */
   function close() {
-    clearTimeout(timer);
+    clearTimeout(typingTimer);
     request?.abort();
-    found = null;
-    failed = false;
-    active = -1;
+    suggestions = null;
+    hasFailed = false;
+    activeIndex = -1;
   }
 
   onDestroy(close);
@@ -73,35 +79,40 @@
   async function suggest() {
     request = new AbortController();
     const { signal } = request;
-    let stations: StationRef[] = [];
-    let ok = true;
+    let stations: StationRef[] | null = null;
+
     try {
-      const response = await fetch(`/search?${new URLSearchParams({ q: text })}`, { signal });
+      const query = new URLSearchParams([['q', text]]);
+      const response = await fetch(`/search?${query}`, { signal });
       if (!response.ok) throw new Error(`search answered ${response.status}`);
       stations = await response.json();
     } catch {
-      ok = false;
+      // Then the field says that searching is not possible.
     }
+
     if (signal.aborted) return;
-    found = ok ? stations : null;
-    failed = !ok;
-    active = -1;
+
+    suggestions = stations;
+    hasFailed = stations === null;
+    activeIndex = -1;
     await tick();
+
     // Make room for the list above a phone's keyboard.
     if (matchMedia('(max-width: 767px)').matches) root.scrollIntoView({ block: 'start' });
   }
 
   function oninput() {
     chosen = null;
-    active = -1;
-    clearTimeout(timer);
+    activeIndex = -1;
+    clearTimeout(typingTimer);
     request?.abort();
     if (text.trim() === '') close();
-    else timer = setTimeout(suggest, PAUSE_MS);
+    else typingTimer = setTimeout(suggest, TYPING_PAUSE_MS);
   }
 
   function choose(station: StationRef) {
     close();
+
     if (onchoose) {
       text = '';
       onchoose(station);
@@ -111,34 +122,42 @@
     }
   }
 
-  async function showActive() {
+  async function scrollToActive() {
     await tick();
     root.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest' });
   }
 
+  /** Goes to the next or previous suggestion, and from the last one to the first. */
+  function moveActive(step: 1 | -1) {
+    const count = suggestions!.length;
+    const isAtNone = activeIndex === -1;
+    activeIndex = isAtNone && step === -1 ? count - 1 : (activeIndex + step + count) % count;
+    scrollToActive();
+  }
+
   function onkeydown(event: KeyboardEvent) {
     if (event.isComposing) return;
+
     if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
       event.preventDefault();
-      if (found?.length) {
-        const step = event.key === 'ArrowDown' ? 1 : -1;
-        active = active === -1 && step === -1
-          ? found.length - 1
-          : (active + step + found.length) % found.length;
-        showActive();
-      } else if (!found && text.trim() !== '') {
+
+      if (suggestions?.length) {
+        moveActive(event.key === 'ArrowDown' ? 1 : -1);
+      } else if (!suggestions && text.trim() !== '') {
         close();
         suggest();
       }
-    } else if (event.key === 'Escape' && (found || failed)) {
+    } else if (event.key === 'Escape' && (suggestions || hasFailed)) {
       event.preventDefault();
       close();
     } else if (event.key === 'Enter') {
-      const station = found?.[active];
-      if (station) {
+      const activeStation = suggestions?.[activeIndex];
+      if (activeStation) {
         event.preventDefault();
-        choose(station);
-      } else close();
+        choose(activeStation);
+      } else {
+        close();
+      }
     }
   }
 </script>
@@ -159,24 +178,24 @@
       enterkeyhint="search"
       role="combobox"
       aria-autocomplete="list"
-      aria-expanded={!!found?.length}
-      aria-controls={found?.length ? `${id}-list` : undefined}
-      aria-activedescendant={found?.[active] ? `${id}-${active}` : undefined}
+      aria-expanded={!!suggestions?.length}
+      aria-controls={suggestions?.length ? `${id}-list` : undefined}
+      aria-activedescendant={suggestions?.[activeIndex] ? `${id}-${activeIndex}` : undefined}
       {oninput}
       {onkeydown}
       onblur={close}
     />
     {#if chosen && sendsId}<input type="hidden" {name} value={chosen.id} />{/if}
 
-    {#if found?.length}
+    {#if suggestions?.length}
       <ul class="popup" id="{id}-list" role="listbox" aria-label="Stations">
-        {#each found as station, i (station.id)}
+        {#each suggestions as station, i (station.id)}
           <!-- The keyboard is handled by the input, which keeps the focus. -->
           <!-- svelte-ignore a11y_click_events_have_key_events -->
           <li
             id="{id}-{i}"
             role="option"
-            aria-selected={i === active}
+            aria-selected={i === activeIndex}
             onmousedown={(event) => event.preventDefault()}
             onclick={() => choose(station)}
           >

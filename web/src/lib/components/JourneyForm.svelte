@@ -22,46 +22,54 @@
     date: string;
     time: string;
   }
+
   interface Props extends Partial<Entries> {
     date: string;
     time: string;
     /** For a page whose address is a search: the form always shows that search. */
     followsAddress?: boolean;
   }
+
   let {
     from, to, by = 'departure', date, time, followsAddress = false,
   }: Props = $props();
 
-  const nothing: StationField = { text: '', chosen: null };
+  const EMPTY_FIELD: StationField = { text: '', chosen: null };
+
   const fromProps = (): Entries => ({
-    from: from ?? nothing, to: to ?? nothing, by, date, time,
+    from: from ?? EMPTY_FIELD, to: to ?? EMPTY_FIELD, by, date, time,
   });
 
-  let start = untrack(fromProps);
+  /** What the form started with, to see what the visitor changed. */
+  let startEntries = untrack(fromProps);
   let entries = $state<Entries>(untrack(fromProps));
 
   /** Only what the visitor changed, as far as it must be kept. */
-  function changes(): Partial<Entries> {
+  function changedEntries(): Partial<Entries> {
     if (followsAddress) return {};
-    const now = $state.snapshot(entries);
-    const isChanged = (name: string) => {
-      const entry = name as keyof Entries;
-      return JSON.stringify(now[entry]) !== JSON.stringify(start[entry]);
+
+    const currentEntries = $state.snapshot(entries);
+    const isChanged = (fieldName: string) => {
+      const field = fieldName as keyof Entries;
+      return JSON.stringify(currentEntries[field]) !== JSON.stringify(startEntries[field]);
     };
-    return Object.fromEntries(Object.entries(now).filter(([name]) => isChanged(name)));
+
+    return Object.fromEntries(
+      Object.entries(currentEntries).filter(([fieldName]) => isChanged(fieldName)),
+    );
   }
 
-  function startAgain(kept: Partial<Entries>) {
-    start = fromProps();
-    entries = { ...start, ...kept };
+  function startAgain(keptEntries: Partial<Entries>) {
+    startEntries = fromProps();
+    entries = { ...startEntries, ...keptEntries };
   }
 
   snapshot<Partial<Entries>>({
     id: 'journey-form',
-    capture: changes,
+    capture: changedEntries,
     restore: startAgain,
     // After a navigation to a new page in the history that also has this form.
-    reset: () => startAgain(changes()),
+    reset: () => startAgain(changedEntries()),
   });
 </script>
 
@@ -81,6 +89,7 @@
     bind:chosen={entries.to.chosen}
     required
   />
+
   <fieldset>
     <legend class="visually-hidden">Date and time are for</legend>
     <label>
@@ -90,10 +99,12 @@
       <input type="radio" name="by" value="arrival" bind:group={entries.by} /> Arrive by
     </label>
   </fieldset>
+
   <div class="when">
     <label>Date <input type="date" name="date" bind:value={entries.date} required /></label>
     <label>Time <input type="time" name="time" bind:value={entries.time} required /></label>
   </div>
+
   <button>Find journeys</button>
 </form>
 

@@ -8,41 +8,43 @@ export interface Shown {
    * What the page is about. The camera only moves when this changes, so not when the page
    * refreshes.
    */
-  place: string;
+  subject: string;
   /** The camera fits all their stations. If there are none it stays where it is. */
   layers: RouteLayer[];
-  /** The layer that stands out: its position in `layers`. */
-  emphasis?: number | null;
+  /** The layer that stands out: its index in `layers`. */
+  emphasisedLayerNumber?: number | null;
   /** Shows the whole country instead. */
-  country?: boolean;
+  showsCountry?: boolean;
 }
 
-class Channel {
+class MapChannel {
   shown = $state.raw<Shown | null>(null);
 
   /**
-   * Goes up with every search: then the camera goes to the page's place again, even if it is the
+   * Goes up with every search: then the camera goes to the page's stations again, even if it is the
    * same.
    */
-  searches = $state(0);
+  searchCount = $state(0);
 }
 
-const KEY = Symbol('map');
+const CONTEXT_KEY = Symbol('map');
 
 /** For the layout. */
-export const createMapChannel = () => setContext(KEY, new Channel());
+export const createMapChannel = () => setContext(CONTEXT_KEY, new MapChannel());
 
 /** For a page: keeps the map up to date as long as the page is there. */
-export function showOnMap(content: () => Shown) {
+export function showOnMap(getShown: () => Shown) {
   // Without the layout, as in a test, there is no map.
-  const channel = getContext<Channel | undefined>(KEY);
+  const channel = getContext<MapChannel | undefined>(CONTEXT_KEY);
   if (!channel) return;
+
   $effect(() => {
-    const mine = content();
-    channel.shown = mine;
+    const shownByThisPage = getShown();
+    channel.shown = shownByThisPage;
+
     return () => {
       // The next page may have been faster.
-      if (channel.shown === mine) channel.shown = null;
+      if (channel.shown === shownByThisPage) channel.shown = null;
     };
   });
 }

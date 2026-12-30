@@ -3,8 +3,8 @@ export default async function oneByOne<Item>(
   items: readonly Item[],
   step: (item: Item) => Promise<unknown>,
 ): Promise<void> {
-  await items.reduce(async (previous, item) => {
-    await previous;
+  await items.reduce(async (previousSteps, item) => {
+    await previousSteps;
     await step(item);
   }, Promise.resolve());
 }

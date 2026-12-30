@@ -22,11 +22,14 @@
     const {
       from, to, date, time, by, problem,
     } = data;
+
     if (!from.chosen || !to.chosen || problem === 'same') return null;
+
     return {
       from: from.chosen.id, to: to.chosen.id, date, time, by,
     };
   });
+
   const title = $derived(search ? `${data.from.text} to ${data.to.text}` : 'Plan a journey');
 
   /** What to do about the form. */
@@ -34,6 +37,7 @@
     if (data.problem === 'incomplete') return ['Choose a station to leave from and one to go to.'];
     if (data.problem === 'same') return ['Choose two different stations.'];
     if (data.problem !== 'unmatched') return [];
+
     return [{ label: 'From', ...data.from }, { label: 'To', ...data.to }]
       .filter(({ text, chosen }) => text && !chosen)
       .map(({ label, text }) => `${label}: no station found for “${text}”. Check the spelling, or try the first letters only.`);
@@ -41,31 +45,36 @@
 
   let heading: HTMLElement;
   let announcement = $state('');
-  let formOpen = $state(untrack(() => journeys.length === 0));
+  let isFormOpen = $state(untrack(() => journeys.length === 0));
 
   function describe(): string {
     if (data.problem === 'none') return 'No journeys found';
     if (data.problem === 'unavailable') return 'Train information is unavailable right now';
     if (journeys.length === 0) return advice.join(' ');
     if (journeys.length === 1) return `1 journey, leaving at ${formatTime(journeys[0]!.departure)}`;
+
     const departures = journeys.map((journey) => journey.departure);
-    const [first, last] = [Math.min(...departures), Math.max(...departures)].map(formatTime);
-    return `${journeys.length} journeys, leaving between ${first} and ${last}`;
+    const firstTime = formatTime(Math.min(...departures));
+    const lastTime = formatTime(Math.max(...departures));
+
+    return `${journeys.length} journeys, leaving between ${firstTime} and ${lastTime}`;
   }
 
   afterNavigate(({ type, from, to }) => {
     if (type === 'enter') return;
+
     announcement = describe();
+
     // Earlier and Later keep the focus and the scroll position, and leave the form as it is.
-    const byOwnLink = type === 'link' && from?.route.id === to?.route.id;
-    if (!byOwnLink || journeys.length === 0) formOpen = journeys.length === 0;
-    if (byOwnLink && document.activeElement === document.body) heading.focus();
+    const isEarlierOrLater = type === 'link' && from?.route.id === to?.route.id;
+    if (!isEarlierOrLater || journeys.length === 0) isFormOpen = journeys.length === 0;
+    if (isEarlierOrLater && document.activeElement === document.body) heading.focus();
   });
 
   /**
    * A new journey in the same place is a new card, so that it doesn't start with its details open.
    */
-  const keyOf = (journey: Journey, i: number) => {
+  const cardKeyOf = (journey: Journey, i: number) => {
     const trains = journey.legs.map((leg) => `${leg.trainId} ${leg.departure}`);
     return `${i} ${trains.join(' ')}`;
   };
@@ -74,16 +83,26 @@
    * The cards with the mouse and with the focus, by key: a card that is gone then doesn't count any
    * more.
    */
-  let hovered = $state<string | null>(null);
-  let focused = $state<string | null>(null);
-  const emphasis = $derived.by(() => {
-    const keys = journeys.map(keyOf);
-    const found = [hovered, focused].map((key) => (key === null ? -1 : keys.indexOf(key)));
-    return found.find((i) => i >= 0) ?? null;
+  let hoveredKey = $state<string | null>(null);
+  let focusedKey = $state<string | null>(null);
+
+  /** The journey that stands out on the map: the one with the mouse, or else with the focus. */
+  const emphasisedIndex = $derived.by(() => {
+    const cardKeys = journeys.map(cardKeyOf);
+
+    const candidates = [hoveredKey, focusedKey]
+      .map((key) => (key === null ? -1 : cardKeys.indexOf(key)));
+
+    return candidates.find((journeyIndex) => journeyIndex >= 0) ?? null;
   });
 
   const layers = $derived(journeyLayers(journeys));
-  showOnMap(() => ({ place: search ? journeyUrl(search) : 'journey', layers, emphasis }));
+
+  showOnMap(() => ({
+    subject: search ? journeyUrl(search) : 'journey',
+    layers,
+    emphasisedLayerNumber: emphasisedIndex,
+  }));
 </script>
 
 <svelte:head>
@@ -110,7 +129,7 @@
     {data.time}
   </p>
 
-  <details bind:open={formOpen}>
+  <details bind:open={isFormOpen}>
     <summary>Change this search</summary>
     {@render form()}
   </details>
@@ -120,9 +139,9 @@
   <RefreshBar
     dependency="coupling:journeys"
     fetched={data.journeys}
-    what="Journeys"
-    nothing={data.problem === 'none' ? 'No journeys found' : undefined}
-    finalAfter={0}
+    subject="Journeys"
+    nothingFoundText={data.problem === 'none' ? 'No journeys found' : undefined}
+    finalAfterUnix={0}
   >
     {#each Object.entries(search) as [name, value] (name)}
       <input type="hidden" {name} {value} />
@@ -136,19 +155,20 @@
       <a href={earlierUrl(journeys, search)}>Earlier</a>
       <a href={laterUrl(journeys, search)}>Later</a>
     </nav>
+
     <!-- The role is for Safari, which stops calling it a list when it has no numbers. -->
     <ol role="list">
-      {#each journeys as journey, i (keyOf(journey, i))}
+      {#each journeys as journey, i (cardKeyOf(journey, i))}
         <li>
           <JourneyCard
             {journey}
             index={i}
             date={data.date}
-            onhover={(on) => {
-              hovered = on ? keyOf(journey, i) : null;
+            onhover={(isHovered) => {
+              hoveredKey = isHovered ? cardKeyOf(journey, i) : null;
             }}
-            onfocus={(on) => {
-              focused = on ? keyOf(journey, i) : null;
+            onfocus={(hasFocus) => {
+              focusedKey = hasFocus ? cardKeyOf(journey, i) : null;
             }}
           />
         </li>

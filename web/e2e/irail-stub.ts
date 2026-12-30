@@ -4,10 +4,11 @@
 import { readFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 
-/**
- * Path and the parameters that matter → a fixture, or a fixture with a status, or just a status.
- */
-const ANSWERS: Record<string, string | number | [status: number, fixture: string]> = {
+/** The name of a fixture, or a status with a fixture, or just a status. */
+type Answer = string | number | [status: number, fixtureName: string];
+
+/** By path and the parameters that matter. */
+const ANSWERS: Record<string, Answer> = {
   // Ghent-Sint-Pieters
   'liveboard?id=BE.NMBS.008892007&arrdep=departure': 'liveboard-ghent-departures.json',
   'liveboard?id=BE.NMBS.008892007&arrdep=arrival': 'liveboard-ghent-arrivals.json',
@@ -83,27 +84,35 @@ const ANSWERS: Record<string, string | number | [status: number, fixture: string
   'connections?to=BE.NMBS.008821006': 503,
 };
 
-const fixture = (name: string) => readFileSync(new URL(`../test/fixtures/${name}`, import.meta.url), 'utf8');
+const readFixture = (fileName: string) => (
+  readFileSync(new URL(`../test/fixtures/${fileName}`, import.meta.url), 'utf8')
+);
 
-/** The first entry with this path whose parameters are all in the request. */
-function findAnswer(url: URL) {
-  const path = url.pathname.replaceAll('/', '');
-  return Object.entries(ANSWERS).find(([key]) => {
-    const [keyPath, params] = key.split('?');
-    return (
-      keyPath === path
-      && [...new URLSearchParams(params)]
-        .every(([name, value]) => url.searchParams.get(name) === value)
-    );
-  })?.[1];
+/** The first answer with this path whose parameters are all in the request. */
+function findAnswer(url: URL): Answer | undefined {
+  const requestedPath = url.pathname.replaceAll('/', '');
+
+  const entry = Object.entries(ANSWERS).find(([question]) => {
+    const [path, query] = question.split('?');
+    const parameters = [...new URLSearchParams(query)];
+
+    const hasAllParameters = parameters.every(([name, value]) => (
+      url.searchParams.get(name) === value
+    ));
+
+    return path === requestedPath && hasAllParameters;
+  });
+
+  return entry?.[1];
 }
 
 /**
  * The status and the body of an answer. Without one, or with just a status, the body isn't JSON.
  */
-function contentOf(answer: ReturnType<typeof findAnswer>): [status: number, body: string] {
-  if (typeof answer === 'string') return [200, fixture(answer)];
-  if (Array.isArray(answer)) return [answer[0], fixture(answer[1])];
+function contentOf(answer: Answer | undefined): [status: number, body: string] {
+  if (typeof answer === 'string') return [200, readFixture(answer)];
+  if (Array.isArray(answer)) return [answer[0], readFixture(answer[1])];
+
   return [answer ?? 501, '<h1>Not JSON</h1>'];
 }
 
@@ -111,15 +120,16 @@ const server = createServer((request, response) => {
   const url = new URL(request.url!, 'http://stub');
   if (url.pathname === '/ready') {
     response.end('ready');
+
     return;
   }
 
   const answer = findAnswer(url);
   if (answer === undefined) process.stderr.write(`irail-stub: no answer for ${request.url}\n`);
+
   const [status, body] = contentOf(answer);
-  response.writeHead(status, {
-    'content-type': body.startsWith('<') ? 'text/html' : 'application/json',
-  });
+  const contentType = body.startsWith('<') ? 'text/html' : 'application/json';
+  response.writeHead(status, { 'content-type': contentType });
   response.end(body);
 });
 

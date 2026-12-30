@@ -6,6 +6,14 @@ import type {
 /** As many as there are colours for them. */
 const MAX_JOURNEYS = 6;
 
+const byDepartureThenArrival = (first: Journey, second: Journey) => (
+  first.departure - second.departure || first.arrival - second.arrival
+);
+
+const latestArrivalFirst = (first: Journey, second: Journey) => (
+  second.arrival - first.arrival || second.departure - first.departure
+);
+
 /**
  * The journeys to show, as a new list. iRail lists what leaves after a time in order, so those are
  * the first ones. For an arrival it gives journeys before the time, and the last ones fit best.
@@ -20,14 +28,14 @@ export function pickJourneys(
     const arrival = shift(journey.arrival, 0);
     return `${arrival.date} ${arrival.time}` > `${date} ${time}`;
   };
-  const latestFirst = (a: Journey, b: Journey) => (
-    b.arrival - a.arrival || b.departure - a.departure
-  );
-  const inTime = journeys.filter((journey) => !isLate(journey)).sort(latestFirst);
-  const late = journeys.filter(isLate).sort(latestFirst).reverse();
-  return [...inTime, ...late]
+
+  // Both start with the journeys closest to the time.
+  const inTime = journeys.filter((journey) => !isLate(journey)).sort(latestArrivalFirst);
+  const tooLate = journeys.filter(isLate).sort(latestArrivalFirst).reverse();
+
+  return [...inTime, ...tooLate]
     .slice(0, MAX_JOURNEYS)
-    .sort((a, b) => a.departure - b.departure || a.arrival - b.arrival);
+    .sort(byDepartureThenArrival);
 }
 
 export interface Change {
@@ -42,13 +50,16 @@ export interface Change {
   atRisk: boolean;
 }
 
-function toChange(previous: Leg, walkS: number, next: Leg): Change {
-  const plannedMin = Math.round((next.departure - previous.arrival - walkS) / 60);
-  const waitMin = previous.cancelled || next.cancelled
+function toChange(previousTrain: Leg, walkSeconds: number, nextTrain: Leg): Change {
+  const plannedMin = Math.round((nextTrain.departure - previousTrain.arrival - walkSeconds) / 60);
+  const isCancelled = previousTrain.cancelled || nextTrain.cancelled;
+
+  const waitMin = isCancelled
     ? null
-    : plannedMin + next.departureDelayMin - previous.arrivalDelayMin;
+    : plannedMin + nextTrain.departureDelayMin - previousTrain.arrivalDelayMin;
+
   return {
-    station: next.from,
+    station: nextTrain.from,
     plannedMin,
     waitMin,
     atRisk: waitMin !== null && waitMin <= 0 && waitMin < plannedMin,
@@ -60,16 +71,20 @@ function toChange(previous: Leg, walkS: number, next: Leg): Change {
  * change.
  */
 export function changesBefore(legs: Leg[]): (Change | null)[] {
-  let previous: Leg | null = null;
-  let walkS = 0;
+  let previousTrain: Leg | null = null;
+  let walkSeconds = 0;
+
   return legs.map((leg) => {
     if (leg.type === 'WALK') {
-      walkS += leg.arrival - leg.departure;
+      walkSeconds += leg.arrival - leg.departure;
+
       return null;
     }
-    const change = previous && toChange(previous, walkS, leg);
-    previous = leg;
-    walkS = 0;
+
+    const change = previousTrain && toChange(previousTrain, walkSeconds, leg);
+    previousTrain = leg;
+    walkSeconds = 0;
+
     return change;
   });
 }

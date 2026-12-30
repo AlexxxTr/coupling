@@ -4,9 +4,8 @@ import type { RequestHandler } from './$types';
 
 /** Only what the suggestions need. */
 export const GET: RequestHandler = ({ url }) => {
-  const found: StationRef[] = searchStations(url.searchParams.get('q') ?? '').map(({ id, name }) => ({
-    id,
-    name,
-  }));
-  return Response.json(found);
+  const query = url.searchParams.get('q') ?? '';
+  const suggestions: StationRef[] = searchStations(query).map(({ id, name }) => ({ id, name }));
+
+  return Response.json(suggestions);
 };

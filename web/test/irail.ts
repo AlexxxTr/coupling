@@ -9,8 +9,8 @@ export const JSON_HEADERS: AnswerHeaders = { 'content-type': 'application/json;c
 const HTML_HEADERS: AnswerHeaders = { 'content-type': 'text/html' };
 
 /** The body of a recorded answer, as text. */
-export const recorded = (name: string): string => (
-  readFileSync(new URL(`./fixtures/${name}.json`, import.meta.url), 'utf8')
+export const recorded = (fixtureName: string): string => (
+  readFileSync(new URL(`./fixtures/${fixtureName}.json`, import.meta.url), 'utf8')
 );
 
 const EMPTY_LIVEBOARD = recorded('liveboard-empty');

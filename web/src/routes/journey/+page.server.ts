@@ -12,6 +12,7 @@ function toField(value: string | null): StationField {
   const text = (value ?? '').trim().slice(0, 100);
   const station = stationById(text) ?? searchStations(text, 1)[0];
   if (!station) return { text, chosen: null };
+
   return { text: station.name, chosen: { id: station.id, name: station.name } };
 }
 
@@ -30,9 +31,11 @@ export const load: PageServerLoad = async ({
 
   const from = toField(url.searchParams.get('from'));
   const to = toField(url.searchParams.get('to'));
+
   const shared = {
     from, to, date, time, by, journeys: null,
   } as const;
+
   if (!from.chosen || !to.chosen) {
     const isUnknown = [from, to].some(({ text, chosen }) => text && !chosen);
     return { ...shared, problem: isUnknown ? ('unmatched' as const) : ('incomplete' as const) };
@@ -42,21 +45,27 @@ export const load: PageServerLoad = async ({
   const search = {
     from: from.chosen.id, to: to.chosen.id, date, time, by,
   } as const;
+
   // The order doesn't matter: the form has its own. A second value or an unknown parameter does.
-  const isClean = url.searchParams.size === Object.keys(search).length
+  const isCleanAddress = url.searchParams.size === Object.keys(search).length
     && Object.entries(search).every(([name, value]) => url.searchParams.get(name) === value);
-  if (!isClean) redirect(307, journeyUrl(search));
+
+  if (!isCleanAddress) redirect(307, journeyUrl(search));
 
   if (search.from === search.to) return { ...shared, problem: 'same' as const };
+
   try {
-    const { data, ...rest } = await getJourneys(search);
-    const journeys = { ...rest, data: pickJourneys(data, search) };
-    return { ...shared, journeys, problem: data.length === 0 ? ('none' as const) : null };
+    const answer = await getJourneys(search);
+    const journeys = { ...answer, data: pickJourneys(answer.data, search) };
+
+    return { ...shared, journeys, problem: answer.data.length === 0 ? ('none' as const) : null };
   } catch (cause) {
     if (cause instanceof NotFoundError) return { ...shared, problem: 'none' as const };
     if (!(cause instanceof UnavailableError)) throw cause;
+
     console.warn(cause.message);
     locals.status = 503;
+
     return { ...shared, problem: 'unavailable' as const };
   }
 };

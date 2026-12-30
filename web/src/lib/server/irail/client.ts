@@ -5,62 +5,74 @@ import UnavailableError from './unavailable-error.ts';
 
 const USER_AGENT = 'Coupling/0.1 (https://github.com/AlexxxTr/coupling; alexander.truyaert@outlook.com)';
 const TIMEOUT_MS = 8000;
-const MAX_PER_WINDOW = 3;
+
+const MAX_REQUESTS_PER_WINDOW = 3;
 // iRail counts per second. The extra 50 ms absorb timer rounding and an uneven network.
 const WINDOW_MS = 1050;
+
 const MAX_WAIT_MS = 5000;
 const MAX_CACHE_ENTRIES = 500;
 const RETRY_AFTER_MS = 30_000;
 
 export interface Client {
-  /** Gets and parses JSON, from the cache when it is less than `ttl` seconds old. */
-  get<T>(url: string, ttl: number, parse: (body: unknown) => T): Promise<Fetched<T>>;
+  /** Gets and parses JSON, from the cache when it is less than `maxAgeSeconds` old. */
+  get<T>(url: string, maxAgeSeconds: number, parse: (body: unknown) => T): Promise<Fetched<T>>;
 }
 
-// Ages and waits use performance.now(), because the wall clock can be set back or forward.
+// Ages and waits (…Ms) use performance.now(): the wall clock can be set back or forward.
 interface CacheEntry {
   data: unknown;
   /** Unix seconds, only to show. */
-  fetchedAt: number;
-  /** On performance.now()'s clock, like `failedAt`. */
-  receivedAt: number;
+  fetchedAtUnix: number;
+  receivedAtMs: number;
   /** When the last refresh failed, if it did. */
-  failedAt?: number;
+  failedAtMs?: number;
 }
 
 function toFetched(entry: CacheEntry, stale: boolean): Fetched<unknown> {
-  return { data: entry.data, fetchedAt: entry.fetchedAt, stale };
+  return { data: entry.data, fetchedAt: entry.fetchedAtUnix, stale };
 }
 
 /**
- * Lets callers through in order, at most MAX_PER_WINDOW in any window of WINDOW_MS.
+ * Lets callers through in order, at most MAX_REQUESTS_PER_WINDOW in any window of WINDOW_MS.
  * It looks at when callers really went through, so a late timer can't cause a burst.
  */
 function createLimiter(): () => Promise<void> {
-  let starts: number[] = [];
-  const queue: { since: number; go: () => void; fail: (error: Error) => void }[] = [];
+  interface Caller {
+    waitingSinceMs: number;
+    letThrough: () => void;
+    refuse: (error: Error) => void;
+  }
+
+  const waitingCallers: Caller[] = [];
+  let recentStartsMs: number[] = [];
   let timer: ReturnType<typeof setTimeout> | undefined;
 
+  /** Refuses who waited too long, lets through who may go, and comes back for the others. */
   function advance() {
     clearTimeout(timer);
-    const time = performance.now();
-    starts = starts.filter((start) => time - start < WINDOW_MS);
-    while (queue[0] && time - queue[0].since > MAX_WAIT_MS) {
-      queue.shift()!.fail(new UnavailableError('Too many requests are waiting for iRail'));
+    const nowMs = performance.now();
+    recentStartsMs = recentStartsMs.filter((startMs) => nowMs - startMs < WINDOW_MS);
+
+    while (waitingCallers[0] && nowMs - waitingCallers[0].waitingSinceMs > MAX_WAIT_MS) {
+      waitingCallers.shift()!.refuse(new UnavailableError('Too many requests are waiting for iRail'));
     }
-    while (queue[0] && starts.length < MAX_PER_WINDOW) {
-      starts.push(time);
-      queue.shift()!.go();
+
+    while (waitingCallers[0] && recentStartsMs.length < MAX_REQUESTS_PER_WINDOW) {
+      recentStartsMs.push(nowMs);
+      waitingCallers.shift()!.letThrough();
     }
-    if (queue[0]) {
-      const untilFree = starts[0]! + WINDOW_MS - time;
-      const untilTooLate = queue[0].since + MAX_WAIT_MS + 1 - time;
-      timer = setTimeout(advance, Math.min(untilFree, untilTooLate));
+
+    const firstCaller = waitingCallers[0];
+    if (firstCaller) {
+      const untilFreeMs = recentStartsMs[0]! + WINDOW_MS - nowMs;
+      const untilTooLateMs = firstCaller.waitingSinceMs + MAX_WAIT_MS + 1 - nowMs;
+      timer = setTimeout(advance, Math.min(untilFreeMs, untilTooLateMs));
     }
   }
 
-  return () => new Promise((go, fail) => {
-    queue.push({ since: performance.now(), go, fail });
+  return () => new Promise((letThrough, refuse) => {
+    waitingCallers.push({ waitingSinceMs: performance.now(), letThrough, refuse });
     advance();
   });
 }
@@ -69,22 +81,28 @@ function createLimiter(): () => Promise<void> {
 export function createClient(): Client {
   const waitForTurn = createLimiter();
   const cache = new Map<string, CacheEntry>(); // oldest answer first
-  const inFlight = new Map<string, Promise<Fetched<unknown>>>();
+  const pendingRequests = new Map<string, Promise<Fetched<unknown>>>();
 
   async function request(url: string): Promise<unknown> {
     await waitForTurn();
-    const abort = new AbortController();
-    const timer = setTimeout(() => abort.abort(new Error('timeout')), TIMEOUT_MS);
+
+    const aborter = new AbortController();
+    const timer = setTimeout(() => aborter.abort(new Error('timeout')), TIMEOUT_MS);
+
     try {
       const response = await fetch(url, {
         headers: { 'User-Agent': USER_AGENT, Accept: 'application/json' },
-        signal: abort.signal,
+        signal: aborter.signal,
       });
+
       if (response.ok) return await response.json();
+
       await response.body?.cancel();
+
       if (response.status === 400 || response.status === 404) {
         throw new NotFoundError(`iRail answered ${response.status} for ${url}`);
       }
+
       throw new UnavailableError(`iRail answered ${response.status} for ${url}`);
     } finally {
       clearTimeout(timer);
@@ -97,43 +115,56 @@ export function createClient(): Client {
   ): Promise<Fetched<unknown>> {
     try {
       const data = parse(await request(url));
+
       const entry = {
         data,
-        fetchedAt: Math.floor(Date.now() / 1000),
-        receivedAt: performance.now(),
+        fetchedAtUnix: Math.floor(Date.now() / 1000),
+        receivedAtMs: performance.now(),
       };
+
       cache.delete(url); // so that it moves to the end
       cache.set(url, entry);
-      if (cache.size > MAX_CACHE_ENTRIES) cache.delete(cache.keys().next().value!);
+
+      const [oldestUrl] = cache.keys();
+      if (cache.size > MAX_CACHE_ENTRIES) cache.delete(oldestUrl!);
+
       return toFetched(entry, false);
     } catch (error) {
       if (error instanceof NotFoundError) throw error;
-      const old = cache.get(url);
-      if (old) {
-        old.failedAt = performance.now();
-        return toFetched(old, true);
+
+      const oldEntry = cache.get(url);
+      if (oldEntry) {
+        oldEntry.failedAtMs = performance.now();
+
+        return toFetched(oldEntry, true);
       }
+
       if (error instanceof UnavailableError) throw error;
       throw new UnavailableError(`iRail request failed for ${url}`, { cause: error });
     }
   }
 
   return {
-    get<T>(url: string, ttl: number, parse: (body: unknown) => T) {
-      const cached = cache.get(url);
-      if (cached && performance.now() - cached.receivedAt < ttl * 1000) {
-        return Promise.resolve(toFetched(cached, false) as Fetched<T>);
-      }
+    get<T>(url: string, maxAgeSeconds: number, parse: (body: unknown) => T) {
+      const entry = cache.get(url);
+      const nowMs = performance.now();
+
+      const isFresh = !!entry && nowMs - entry.receivedAtMs < maxAgeSeconds * 1000;
+      if (isFresh) return Promise.resolve(toFetched(entry, false) as Fetched<T>);
+
       // During an outage, don't make every page view wait for a request that will likely fail.
-      if (cached?.failedAt !== undefined && performance.now() - cached.failedAt < RETRY_AFTER_MS) {
-        return Promise.resolve(toFetched(cached, true) as Fetched<T>);
+      const hasJustFailed = entry?.failedAtMs !== undefined
+        && nowMs - entry.failedAtMs < RETRY_AFTER_MS;
+
+      if (hasJustFailed) return Promise.resolve(toFetched(entry, true) as Fetched<T>);
+
+      let pendingRequest = pendingRequests.get(url);
+      if (!pendingRequest) {
+        pendingRequest = refresh(url, parse).finally(() => pendingRequests.delete(url));
+        pendingRequests.set(url, pendingRequest);
       }
-      let pending = inFlight.get(url);
-      if (!pending) {
-        pending = refresh(url, parse).finally(() => inFlight.delete(url));
-        inFlight.set(url, pending);
-      }
-      return pending as Promise<Fetched<T>>;
+
+      return pendingRequest as Promise<Fetched<T>>;
     },
   };
 }

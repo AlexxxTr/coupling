@@ -79,7 +79,7 @@ Unit tests never use the network. Requests go through [undici](https://undici.no
 
 ### Code style
 
-All TypeScript follows the [Airbnb style guide](https://github.com/airbnb/javascript), also inside the `.svelte` files. Deprecated features are errors. ESLint checks it, for the whole project at once, from the main folder:
+All TypeScript follows the [Airbnb style guide](https://github.com/airbnb/javascript), also inside the `.svelte` files. Deprecated features are errors. Names say what a value is, without abbreviations or single letters, and blank lines separate the steps. ESLint checks what a rule can see of that, for the whole project at once, from the main folder:
 
 ```sh
 bun install       # once, and also in data/ and web/

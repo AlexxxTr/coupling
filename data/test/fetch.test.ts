@@ -92,6 +92,7 @@ describe('fetchRaw', () => {
 
     await Promise.all(Object.entries(fixturesByFileName).map(async ([fileName, fixtureName]) => {
       const savedText = await readFile(join(directory, fileName), 'utf8');
+
       expect(savedText, fileName).toBe(recorded(fixtureName));
     }));
 

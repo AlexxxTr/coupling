@@ -1,5 +1,6 @@
 /** Longitude, latitude in degrees. */
 export type LonLat = [longitude: number, latitude: number];
+
 /** A closed line: the last point equals the first. Holes and exclaves are separate rings. */
 export type Ring = LonLat[];
 

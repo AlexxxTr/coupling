@@ -15,14 +15,17 @@ export const load: PageServerLoad = async ({
 
   const show = url.searchParams.get('show') === 'arrivals' ? 'arrivals' : 'departures';
   const shared = { station: { id: station.id, name: station.name }, show } as const;
+
   try {
     const board = await getBoard(station.id, show === 'arrivals' ? 'arrival' : 'departure');
     return { ...shared, board, problem: null };
   } catch (cause) {
     if (cause instanceof NotFoundError) return { ...shared, board: null, problem: 'unknown' as const };
     if (!(cause instanceof UnavailableError)) throw cause;
+
     console.warn(cause.message);
     locals.status = 503;
+
     return { ...shared, board: null, problem: 'unavailable' as const };
   }
 };

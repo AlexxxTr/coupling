@@ -10,33 +10,37 @@ export { default as NotFoundError } from './not-found-error.ts';
 export { default as UnavailableError } from './unavailable-error.ts';
 
 const DEFAULT_BASE_URL = 'https://api.irail.be/v1';
-const BOARD_TTL = 30;
-const TRAIN_TTL = 30;
-const JOURNEYS_TTL = 60;
+
+// How old an answer may be before we ask again.
+const BOARD_MAX_AGE_SECONDS = 30;
+const TRAIN_MAX_AGE_SECONDS = 30;
+const JOURNEYS_MAX_AGE_SECONDS = 60;
 
 /** For tests. The site uses the one shared instance below. */
 export function createIrail({ baseUrl }: { baseUrl?: string } = {}) {
-  const base = (baseUrl || DEFAULT_BASE_URL).replace(/\/+$/, '');
+  const baseWithoutSlash = (baseUrl || DEFAULT_BASE_URL).replace(/\/+$/, '');
   const client = createClient();
-  const url = (path: string, params: Record<string, string>) => {
+
+  const urlOf = (path: string, params: Record<string, string>) => {
     const query = new URLSearchParams({ ...params, format: 'json', lang: 'en' });
-    return `${base}/${path}/?${query}`;
+    return `${baseWithoutSlash}/${path}/?${query}`;
   };
-  const prefixed = (id: string) => `BE.NMBS.${id}`;
+
+  const withPrefix = (id: string) => `BE.NMBS.${id}`;
 
   return {
     getBoard(stationId: string, direction: 'departure' | 'arrival'): Promise<Fetched<BoardEntry[]>> {
       return client.get(
-        url('liveboard', { id: prefixed(stationId), arrdep: direction }),
-        BOARD_TTL,
+        urlOf('liveboard', { id: withPrefix(stationId), arrdep: direction }),
+        BOARD_MAX_AGE_SECONDS,
         (body) => parseBoard(body, direction),
       );
     },
 
     getTrain(trainId: string, date: string): Promise<Fetched<Train>> {
       return client.get(
-        url('vehicle', { id: prefixed(trainId), date: toIrailDate(date) }),
-        TRAIN_TTL,
+        urlOf('vehicle', { id: withPrefix(trainId), date: toIrailDate(date) }),
+        TRAIN_MAX_AGE_SECONDS,
         parseTrain,
       );
     },
@@ -47,14 +51,14 @@ export function createIrail({ baseUrl }: { baseUrl?: string } = {}) {
       // iRail answered 504 every time we tried this, which would look like an outage.
       if (from === to) throw new NotFoundError('A journey needs two different stations');
       return client.get(
-        url('connections', {
-          from: prefixed(from),
-          to: prefixed(to),
+        urlOf('connections', {
+          from: withPrefix(from),
+          to: withPrefix(to),
           date: toIrailDate(date),
           time: toIrailTime(time),
           timesel: by,
         }),
-        JOURNEYS_TTL,
+        JOURNEYS_MAX_AGE_SECONDS,
         parseJourneys,
       );
     },

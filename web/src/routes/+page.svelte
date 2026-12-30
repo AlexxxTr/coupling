@@ -5,7 +5,7 @@
 
   let { data }: PageProps = $props();
 
-  showOnMap(() => ({ place: 'home', layers: [], country: true }));
+  showOnMap(() => ({ subject: 'home', layers: [], showsCountry: true }));
 </script>
 
 <svelte:head>

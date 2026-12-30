@@ -4,7 +4,7 @@ export interface BrusselsTime {
   time: string;
 }
 
-const formatter = new Intl.DateTimeFormat('en-GB', {
+const brusselsFormat = new Intl.DateTimeFormat('en-GB', {
   timeZone: 'Europe/Brussels',
   hourCycle: 'h23',
   year: 'numeric',
@@ -16,8 +16,9 @@ const formatter = new Intl.DateTimeFormat('en-GB', {
 
 function toBrussels(unix: number): BrusselsTime {
   const parts = Object.fromEntries(
-    formatter.formatToParts(unix * 1000).map(({ type, value }) => [type, value]),
+    brusselsFormat.formatToParts(unix * 1000).map(({ type, value }) => [type, value]),
   );
+
   return {
     date: `${parts.year}-${parts.month}-${parts.day}`,
     time: `${parts.hour}:${parts.minute}`,
@@ -55,7 +56,9 @@ export function shift(unix: number, minutes: number): BrusselsTime {
 export function addDays(date: string, days: number): string {
   const moment = new Date(`${date}T00:00:00Z`);
   if (Number.isNaN(moment.getTime())) return '';
+
   moment.setUTCDate(moment.getUTCDate() + days);
+
   return moment.toISOString().slice(0, 10);
 }
 
@@ -72,7 +75,7 @@ export function isTime(text: string): boolean {
   return /^([01]\d|2[0-3]):[0-5]\d$/.test(text);
 }
 
-const longDate = new Intl.DateTimeFormat('en-GB', {
+const longDateFormat = new Intl.DateTimeFormat('en-GB', {
   timeZone: 'UTC',
   weekday: 'long',
   day: 'numeric',
@@ -84,8 +87,9 @@ const longDate = new Intl.DateTimeFormat('en-GB', {
  * '2026-12-31' becomes 'Thursday 31 December 2026', the same in every browser and on the server.
  */
 export function formatDate(date: string): string {
-  return longDate
-    .formatToParts(new Date(`${date}T00:00:00Z`))
+  const parts = longDateFormat.formatToParts(new Date(`${date}T00:00:00Z`));
+
+  return parts
     .filter(({ type }) => type !== 'literal')
     .map(({ value }) => value)
     .join(' ');
@@ -96,14 +100,20 @@ export function formatDate(date: string): string {
  * morning.
  */
 export function dayNote(unix: number, date: string): string {
-  const day = shift(unix, 0).date;
-  if (day === date) return '';
-  if (day === addDays(date, 1)) return 'next day';
-  return day === addDays(date, -1) ? 'day before' : formatDate(day);
+  const momentDate = shift(unix, 0).date;
+  if (momentDate === date) return '';
+  if (momentDate === addDays(date, 1)) return 'next day';
+  if (momentDate === addDays(date, -1)) return 'day before';
+
+  return formatDate(momentDate);
 }
 
 /** 125 becomes '2 h 05'. */
 export function formatDuration(minutes: number): string {
   if (minutes < 60) return `${minutes} min`;
-  return `${Math.floor(minutes / 60)} h ${String(minutes % 60).padStart(2, '0')}`;
+
+  const wholeHours = Math.floor(minutes / 60);
+  const minutesLeft = String(minutes % 60).padStart(2, '0');
+
+  return `${wholeHours} h ${minutesLeft}`;
 }

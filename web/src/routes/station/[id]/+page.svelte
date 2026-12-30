@@ -7,11 +7,14 @@
 
   let { data }: PageProps = $props();
 
-  const arrivals = $derived(data.show === 'arrivals');
-  const heading = $derived(arrivals ? 'Arrivals' : 'Departures');
-  const title = $derived(`${heading} ${arrivals ? 'at' : 'from'} ${data.station.name}`);
+  const showsArrivals = $derived(data.show === 'arrivals');
+  const heading = $derived(showsArrivals ? 'Arrivals' : 'Departures');
+  const title = $derived(`${heading} ${showsArrivals ? 'at' : 'from'} ${data.station.name}`);
 
-  showOnMap(() => ({ place: `station ${data.station.id}`, layers: stationLayers(data.station.id) }));
+  showOnMap(() => ({
+    subject: `station ${data.station.id}`,
+    layers: stationLayers(data.station.id),
+  }));
 </script>
 
 <svelte:head>
@@ -23,18 +26,21 @@
 {#if data.problem !== 'unknown'}
   <!-- Changing tab keeps the focus and the scroll position. -->
   <nav aria-label="Departures or arrivals" data-sveltekit-reset="false">
-    <a href="/station/{data.station.id}" aria-current={arrivals ? undefined : 'page'}>Departures</a>
-    <a href="/station/{data.station.id}?show=arrivals" aria-current={arrivals ? 'page' : undefined}>Arrivals</a>
+    <a href="/station/{data.station.id}" aria-current={showsArrivals ? undefined : 'page'}>Departures</a>
+    <a
+      href="/station/{data.station.id}?show=arrivals"
+      aria-current={showsArrivals ? 'page' : undefined}
+    >Arrivals</a>
   </nav>
 {/if}
 
 <RefreshBar
   dependency="coupling:board"
   fetched={data.board}
-  what={heading}
-  nothing={data.problem === 'unknown' ? 'There is no train information for this station.' : undefined}
+  subject={heading}
+  nothingFoundText={data.problem === 'unknown' ? 'There is no train information for this station.' : undefined}
 >
-  {#if arrivals}<input type="hidden" name="show" value="arrivals" />{/if}
+  {#if showsArrivals}<input type="hidden" name="show" value="arrivals" />{/if}
 </RefreshBar>
 
 {#if data.board?.data.length}

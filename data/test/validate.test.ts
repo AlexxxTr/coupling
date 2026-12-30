@@ -165,6 +165,7 @@ describe('validate', () => {
   test('a route to an unknown station fails', () => {
     const unknownEnd = sample();
     unknownEnd.rules.routes[0]!.to = '008812345';
+
     expect(problemsOf(unknownEnd)).toEqual(['Route to check: no station 008812345']);
   });
 

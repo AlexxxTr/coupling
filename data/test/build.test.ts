@@ -128,6 +128,7 @@ describe('buildMap', () => {
     const { edges } = buildMap(rawFiles()).map;
 
     expect(edges).toHaveLength(1);
+
     const { points, lengthM } = edges[0]!;
     expect(points).toEqual([[4.1, 50.5], [4.2, 50.5]]);
     expect(lengthM).toBeCloseTo(lengthInMetres(TRACK), 6);
@@ -139,6 +140,7 @@ describe('buildMap', () => {
 
     // The outline has 6 points: the one halfway along its straight north side is simplified away.
     const kindsAndPointCounts = borders.map(({ kind, points }) => [kind, points.length]);
+
     expect(kindsAndPointCounts).toEqual([[0, 6], [0, 4], [1, 2], [2, 4]]);
   });
 
@@ -166,6 +168,7 @@ describe('writeMap', () => {
 
     await writeMap(buildMap(rawFiles()), directory, rules());
     expect((await readdir(directory)).sort()).toEqual(fileNames);
+
     const firstFiles = await readFiles();
 
     await writeMap(buildMap(rawFiles()), directory, rules());

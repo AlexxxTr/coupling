@@ -19,6 +19,7 @@ const VERSION = 1;
 const HEADER_WORDS = 10;
 const BYTES_PER_WORD = 4;
 const BORDER_KIND_COUNT = 3;
+
 /** Every number that fits in 32 bits is below this. */
 const U32_LIMIT = 2 ** 32;
 

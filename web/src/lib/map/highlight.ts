@@ -1,15 +1,15 @@
 // What the pages want to see on the map, in station ids: they don't know the engine's station
 // numbers.
 import { JOURNEY_COLOURS } from '#lib/palette.ts';
-import { ends } from '#lib/stops.ts';
+import { endsOf } from '#lib/stops.ts';
 import type { Journey, Train } from '#lib/types.ts';
 import type { HighlightLayer } from './engine.ts';
-import { FIRST_JOURNEY, TRAIN } from './theme.ts';
+import { FIRST_JOURNEY_STYLE, TRAIN_STYLE } from './theme.ts';
 
 /** A HighlightLayer with station ids. */
 export interface RouteLayer {
   style: number;
-  legs: { allowRestricted: boolean; stations: string[] }[];
+  legs: { allowRestricted: boolean; stationIds: string[] }[];
 }
 
 /** The trains that may use the high-speed lines L1 and L3. The others go around them. */
@@ -20,10 +20,15 @@ const HIGH_SPEED_TYPES = new Set(['ICE', 'EUR', 'EUS', 'TGV', 'THA', 'EST', 'OUI
  * usually still passes there, and without them the route could take another line.
  */
 export function trainLayers({ type, stops }: Train): RouteLayer[] {
-  const { first, last } = ends(stops);
-  const running = stops.slice(stops.indexOf(first), stops.lastIndexOf(last) + 1);
-  const stations = running.map((stop) => stop.station.id);
-  return [{ style: TRAIN, legs: [{ allowRestricted: HIGH_SPEED_TYPES.has(type), stations }] }];
+  const { first, last } = endsOf(stops);
+  const passedStops = stops.slice(stops.indexOf(first), stops.lastIndexOf(last) + 1);
+
+  const leg = {
+    allowRestricted: HIGH_SPEED_TYPES.has(type),
+    stationIds: passedStops.map(({ station }) => station.id),
+  };
+
+  return [{ style: TRAIN_STYLE, legs: [leg] }];
 }
 
 /**
@@ -32,12 +37,12 @@ export function trainLayers({ type, stops }: Train): RouteLayer[] {
  */
 export function journeyLayers(journeys: Journey[]): RouteLayer[] {
   return journeys.slice(0, JOURNEY_COLOURS.length).map(({ legs }, i) => ({
-    style: FIRST_JOURNEY + i,
+    style: FIRST_JOURNEY_STYLE + i,
     legs: legs
       .filter((leg) => leg.type !== 'WALK')
       .map((leg) => ({
         allowRestricted: HIGH_SPEED_TYPES.has(leg.type),
-        stations: leg.stops.map(({ id }) => id),
+        stationIds: leg.stops.map(({ id }) => id),
       })),
   }));
 }
@@ -46,25 +51,25 @@ export function journeyLayers(journeys: Journey[]): RouteLayer[] {
  * Only the dot and the name of a station, also when it is not on the map itself. There is no line,
  * so no red.
  */
-export function stationLayers(id: string): RouteLayer[] {
-  return [{ style: TRAIN, legs: [{ allowRestricted: false, stations: [id] }] }];
+export function stationLayers(stationId: string): RouteLayer[] {
+  return [{ style: TRAIN_STYLE, legs: [{ allowRestricted: false, stationIds: [stationId] }] }];
 }
 
 /**
- * `positions` gives each station's place in map-meta.json by its id. Stations that aren't there are
- * left out.
+ * The same layers with station numbers. Stations that aren't in `stationNumbersById` are left
+ * out.
  */
 export function toEngineLayers(
   layers: RouteLayer[],
-  positions: Map<string, number>,
+  stationNumbersById: Map<string, number>,
 ): HighlightLayer[] {
   return layers.map(({ style, legs }) => ({
     style,
-    legs: legs.map(({ allowRestricted, stations }) => ({
+    legs: legs.map(({ allowRestricted, stationIds }) => ({
       allowRestricted,
-      stations: stations
-        .map((id) => positions.get(id))
-        .filter((position) => position !== undefined),
+      stationNumbers: stationIds
+        .map((stationId) => stationNumbersById.get(stationId))
+        .filter((stationNumber) => stationNumber !== undefined),
     })),
   }));
 }

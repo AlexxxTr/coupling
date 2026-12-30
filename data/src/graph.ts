@@ -35,8 +35,10 @@ export interface Graph { nodeCount: number; edges: Edge[] }
 export interface Link { stationNumber: number; nodeNumber: number; lengthM: number }
 
 export const HIGH_SPEED = 1;
+
 /** L1 and L3: only for international and high-speed trains. */
 export const RESTRICTED = 2;
+
 /** Crossovers: used to find routes, never part of the base map. */
 export const ROUTING_ONLY = 4;
 

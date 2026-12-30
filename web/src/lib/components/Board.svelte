@@ -10,22 +10,25 @@
     /** Read out as the table's name. */
     caption: string;
   }
+
   let { entries, show, caption }: Props = $props();
 
   /** Entries with a key that survives a refresh, and is unique even if iRail repeats itself. */
   const rows = $derived.by(() => {
-    const seen: Record<string, number> = {};
+    const countsByTrain: Record<string, number> = {};
+
     return entries.map((entry) => {
       const train = `${entry.trainId} ${entry.time}`;
-      const count = seen[train] ?? 0;
-      seen[train] = count + 1;
-      return { entry, key: `${train} ${count}` };
+      const countBefore = countsByTrain[train] ?? 0;
+      countsByTrain[train] = countBefore + 1;
+
+      return { entry, key: `${train} ${countBefore}` };
     });
   });
 </script>
 
-{#snippet struck(text: string, cancelled: boolean)}
-  {#if cancelled}<s><BreakableName {text} /></s>{:else}<BreakableName {text} />{/if}
+{#snippet name(text: string, isCancelled: boolean)}
+  {#if isCancelled}<s><BreakableName {text} /></s>{:else}<BreakableName {text} />{/if}
 {/snippet}
 
 <table>
@@ -42,18 +45,18 @@
   <tbody>
     {#each rows as { entry, key } (key)}
       <tr class={{ cancelled: entry.cancelled }}>
-        <td class="time">{@render struck(formatTime(entry.time), entry.cancelled)}</td>
-        <td class="other">{@render struck(entry.other.name, entry.cancelled)}</td>
+        <td class="time">{@render name(formatTime(entry.time), entry.cancelled)}</td>
+        <td class="other">{@render name(entry.other.name, entry.cancelled)}</td>
         <td class="train">
           {#if entry.trainId}
             <a href={trainUrl(entry.trainId, entry.time)}
-            >{@render struck(entry.trainName, entry.cancelled)}</a>
+            >{@render name(entry.trainName, entry.cancelled)}</a>
           {:else}
-            {@render struck(entry.trainName, entry.cancelled)}
+            {@render name(entry.trainName, entry.cancelled)}
           {/if}
         </td>
         <td class="platform">
-          {@render struck(entry.platform ?? '', entry.cancelled && !!entry.platform)}
+          {@render name(entry.platform ?? '', entry.cancelled && !!entry.platform)}
         </td>
         <td class="delay">
           {#if entry.cancelled}

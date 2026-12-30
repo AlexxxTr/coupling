@@ -6,21 +6,23 @@
   import { dayNote, formatTime } from '#lib/time.ts';
 
   interface Props {
+    /** Unix seconds. */
     time: number;
     delayMin: number;
     cancelled: boolean;
     date?: string;
   }
+
   let {
     time, delayMin, cancelled, date,
   }: Props = $props();
 
-  const day = $derived(date ? dayNote(time, date) : '');
+  const otherDay = $derived(date ? dayNote(time, date) : '');
 </script>
 
 {#if cancelled}<s class="time">{formatTime(time)}</s>{:else}<span class="time">{
   formatTime(time)}</span>{/if}
-{#if day}<span class="day">{day}</span>{/if}
+{#if otherDay}<span class="day">{otherDay}</span>{/if}
 {#if delayMin > 0 && !cancelled}<strong>+{delayMin} min</strong>{/if}
 
 <style>

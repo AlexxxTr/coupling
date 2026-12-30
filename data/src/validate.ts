@@ -52,6 +52,7 @@ const MAX_DETOUR = 1.6;
 const HIGH_SPEED_COST = 0.9;
 
 const BELGIAN_ID_PREFIX = '0088';
+
 /** The position of a name is the `kind` in the map. */
 const BORDER_KIND_NAMES = ['country', 'province', 'Brussels region'];
 
@@ -103,6 +104,7 @@ export function findRoute(
 
   const targetPlaceNumber = placeNumberOf(toStationNumber);
   const start: CostedRoute = { cost: 0, lengthM: 0, highSpeedM: 0 };
+
   /** The best route so far to each place that is still to be visited. */
   const openRoutes = new Map([[placeNumberOf(fromStationNumber), start]]);
   const visitedPlaceNumbers = new Set<number>();

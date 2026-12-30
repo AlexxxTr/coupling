@@ -66,6 +66,7 @@ function expectConsistent(graph: Graph) {
     ends.forEach(([nodeNumber, position]) => {
       expect(nodeNumber).toBeLessThan(graph.nodeCount);
       expect(nodePositions.get(nodeNumber) ?? position).toEqual(position);
+
       nodePositions.set(nodeNumber, position);
     });
   });
@@ -90,6 +91,7 @@ describe('buildGraph', () => {
       .map((nodeNumber) => edgeEnds.filter((edgeEnd) => edgeEnd === nodeNumber).length);
 
     expect(edgeCounts.sort()).toEqual([1, 1, 1, 3]);
+
     expectConsistent(graph);
   });
 
@@ -209,6 +211,7 @@ describe('snapStations', () => {
     expect(second.lengthM).toBeCloseTo(700, 0);
     expect([first.flags, second.flags]).toEqual([1, 1]);
     expect(distanceInMetres(first.points.at(-1)!, at(300, 0))).toBeLessThan(0.5);
+
     expectConsistent(graph);
 
     expect(before.edges).toHaveLength(1); // the input is left alone
@@ -225,6 +228,7 @@ describe('snapStations', () => {
     expect(links).toHaveLength(2);
     expect(new Set(links.map(({ nodeNumber }) => nodeNumber)).size).toBe(2);
     expect(graph.edges).toHaveLength(4);
+
     expectConsistent(graph);
   });
 
@@ -240,6 +244,7 @@ describe('snapStations', () => {
     const cutNodeNumbers = [2, 0, 1].map((edgeNumber) => graph.edges[edgeNumber]!.toNodeNumber);
     expect(links.map(({ stationNumber }) => stationNumber)).toEqual([0, 1, 2]);
     expect(links.map(({ nodeNumber }) => nodeNumber)).toEqual(cutNodeNumbers);
+
     expectConsistent(graph);
   });
 
@@ -270,6 +275,7 @@ describe('snapStations', () => {
 
     expect(links).toHaveLength(1);
     expect(links[0]!.lengthM).toBeCloseTo(10, 0);
+
     expectConsistent(graph);
   });
 
