@@ -160,9 +160,10 @@ called from JS:
   per journey or per leg. The engine draws each layer along the track graph
   (shortest path between consecutive stops). If no path is found, it draws
   a straight dashed segment instead. Each layer also says which kind of
-  train it is. High-speed track (OSM `highspeed=yes`) can only be used by
+  train it is. The high-speed lines L1 and L3 can only be used by
   international and high-speed trains, so a normal IC train isn't drawn on
-  L1, L2 or L3. Small mix-ups between parallel tracks are fine (they look
+  them. L2 and L4 are open to every train, because ordinary ICs really do
+  run on them (checked in OSM: Oostende–Eupen uses L2). Small mix-ups between parallel tracks are fine (they look
   the same on screen). Following OSM route relations exactly is out of
   scope. When several journeys share a stretch
   of track, their lines are drawn side by side with a small offset, not on
@@ -255,7 +256,7 @@ works on reload:
 - Liveboard: refreshes about once a minute while visible, plus a manual
   refresh.
 - Single-train routing: shortest path through the track graph, with
-  high-speed track only for international and high-speed trains. It isn't
+  L1 and L3 only for international and high-speed trains. It isn't
   exact line-by-line routing.
 - Journey colours: one per journey; only the current list (at most 6) is
   drawn; the hovered or focused journey is emphasised.
