@@ -13,6 +13,7 @@ import {
 import {
   fetchRaw, parseBelgium, parseBorders, parseTowns, parseWays, USER_AGENT,
 } from '../src/fetch.ts';
+import type { LonLat } from '../src/geo.ts';
 import mockAgent from './network.ts';
 
 const directories: string[] = [];
@@ -29,36 +30,44 @@ afterEach(async () => {
 });
 
 /** A recorded answer, with most of its items left out. */
-const recorded = (name: string) => readFileSync(new URL(`./fixtures/${name}`, import.meta.url), 'utf8');
+const recorded = (fixtureName: string) => (
+  readFileSync(new URL(`./fixtures/${fixtureName}`, import.meta.url), 'utf8')
+);
 
 const JSON_ANSWER = { headers: { 'content-type': 'application/json' } };
 const HTML_ANSWER = { headers: { 'content-type': 'text/html; charset=utf-8' } };
 const TEXT_ANSWER = { headers: { 'content-type': 'text/plain; charset=utf-8' } };
 
-/** What only that query has in it. */
-const RAIL_QUERY = 'way[railway=rail]';
-const BORDERS_QUERY = 'rel[boundary=administrative]';
-const TOWNS_QUERY = 'node(area)[place';
+/** A part of each query that the other ones don't have. */
+const RAIL_QUERY_PART = 'way[railway=rail]';
+const BORDERS_QUERY_PART = 'rel[boundary=administrative]';
+const TOWNS_QUERY_PART = 'node(area)[place';
 
 /** Overpass has one address; the query in the form says what is asked. */
-const overpass = (query: string) => mockAgent().get('https://overpass-api.de').intercept({
+const overpass = (queryPart: string) => mockAgent().get('https://overpass-api.de').intercept({
   path: '/api/interpreter',
   method: 'POST',
-  body: (form) => new URLSearchParams(form).get('data')?.includes(query) ?? false,
+  body: (form) => new URLSearchParams(form).get('data')?.includes(queryPart) ?? false,
 });
-const irailStations = () => mockAgent().get('https://api.irail.be').intercept({ path: '/v1/stations/?format=json&lang=en' });
-const stationsCsv = () => mockAgent().get('https://raw.githubusercontent.com').intercept({ path: '/iRail/stations/master/stations.csv' });
+
+const irailStations = () => mockAgent().get('https://api.irail.be').intercept({
+  path: '/v1/stations/?format=json&lang=en',
+});
+
+const stationsCsv = () => mockAgent().get('https://raw.githubusercontent.com').intercept({
+  path: '/iRail/stations/master/stations.csv',
+});
 
 function answerAllButRail(): void {
-  overpass(BORDERS_QUERY).reply(200, recorded('overpass-borders.json'), JSON_ANSWER);
-  overpass(TOWNS_QUERY).reply(200, recorded('overpass-towns.json'), JSON_ANSWER);
+  overpass(BORDERS_QUERY_PART).reply(200, recorded('overpass-borders.json'), JSON_ANSWER);
+  overpass(TOWNS_QUERY_PART).reply(200, recorded('overpass-towns.json'), JSON_ANSWER);
   irailStations().reply(200, recorded('irail-stations.json'), JSON_ANSWER);
   stationsCsv().reply(200, recorded('stations.csv'), TEXT_ANSWER);
 }
 
 /** Every address gives its recorded answer, once. */
 function answerEverything(): void {
-  overpass(RAIL_QUERY).reply(200, recorded('overpass-rail.json'), JSON_ANSWER);
+  overpass(RAIL_QUERY_PART).reply(200, recorded('overpass-rail.json'), JSON_ANSWER);
   answerAllButRail();
 }
 
@@ -71,40 +80,47 @@ describe('fetchRaw', () => {
 
     await fetchRaw(directory, { pauseMs: 0 });
 
-    const saved = {
+    const fixturesByFileName = {
       'borders.json': 'overpass-borders.json',
       'rail.json': 'overpass-rail.json',
       'stations.csv': 'stations.csv',
       'stations.json': 'irail-stations.json',
       'towns.json': 'overpass-towns.json',
     };
-    expect((await readdir(directory)).sort()).toEqual(Object.keys(saved));
-    await Promise.all(Object.entries(saved).map(async ([name, fixture]) => {
-      expect(await readFile(join(directory, name), 'utf8'), name).toBe(recorded(fixture));
+
+    expect((await readdir(directory)).sort()).toEqual(Object.keys(fixturesByFileName));
+
+    await Promise.all(Object.entries(fixturesByFileName).map(async ([fileName, fixtureName]) => {
+      const savedText = await readFile(join(directory, fileName), 'utf8');
+      expect(savedText, fileName).toBe(recorded(fixtureName));
     }));
 
-    const agents = requests().map(({ headers }) => new Headers(headers as HeadersInit).get('user-agent'));
-    expect(agents).toEqual(Array(5).fill(USER_AGENT));
+    const userAgents = requests()
+      .map(({ headers }) => new Headers(headers as HeadersInit).get('user-agent'));
+
+    expect(userAgents).toEqual(Array(5).fill(USER_AGENT));
 
     await fetchRaw(directory, { pauseMs: 0 });
     expect(requests()).toHaveLength(5);
   });
 
   test('asks one question at a time', async () => {
-    let running = 0;
+    let runningCount = 0;
     let mostAtOnce = 0;
-    /** Takes a moment, so that a second question would overlap. */
-    const slowly = (fixture: string) => async () => {
-      running += 1;
-      mostAtOnce = Math.max(mostAtOnce, running);
-      await sleep(1);
-      running -= 1;
 
-      return recorded(fixture);
+    /** Takes a moment, so that a second question would overlap. */
+    const slowly = (fixtureName: string) => async () => {
+      runningCount += 1;
+      mostAtOnce = Math.max(mostAtOnce, runningCount);
+      await sleep(1);
+      runningCount -= 1;
+
+      return recorded(fixtureName);
     };
-    overpass(RAIL_QUERY).reply(200, slowly('overpass-rail.json'), JSON_ANSWER);
-    overpass(BORDERS_QUERY).reply(200, slowly('overpass-borders.json'), JSON_ANSWER);
-    overpass(TOWNS_QUERY).reply(200, slowly('overpass-towns.json'), JSON_ANSWER);
+
+    overpass(RAIL_QUERY_PART).reply(200, slowly('overpass-rail.json'), JSON_ANSWER);
+    overpass(BORDERS_QUERY_PART).reply(200, slowly('overpass-borders.json'), JSON_ANSWER);
+    overpass(TOWNS_QUERY_PART).reply(200, slowly('overpass-towns.json'), JSON_ANSWER);
     irailStations().reply(200, slowly('irail-stations.json'), JSON_ANSWER);
     stationsCsv().reply(200, slowly('stations.csv'), TEXT_ANSWER);
 
@@ -115,12 +131,18 @@ describe('fetchRaw', () => {
 
   test('tries again after 429, 504, a broken connection and an answer cut short by an error remark', async () => {
     const directory = await tempDirectory();
-    const cutShort = { ...JSON.parse(recorded('overpass-rail.json')), remark: 'runtime error: Query timed out' };
-    cutShort.elements[0].id = 9;
-    overpass(RAIL_QUERY).reply(429, '<html>Too Many Requests</html>', HTML_ANSWER);
-    overpass(RAIL_QUERY).reply(504, '<html>Gateway Timeout</html>', HTML_ANSWER);
-    overpass(RAIL_QUERY).replyWithError(new errors.SocketError('other side closed'));
-    overpass(RAIL_QUERY).reply(200, cutShort, JSON_ANSWER);
+
+    const answerCutShort = {
+      ...JSON.parse(recorded('overpass-rail.json')),
+      remark: 'runtime error: Query timed out',
+    };
+
+    answerCutShort.elements[0].id = 9;
+
+    overpass(RAIL_QUERY_PART).reply(429, '<html>Too Many Requests</html>', HTML_ANSWER);
+    overpass(RAIL_QUERY_PART).reply(504, '<html>Gateway Timeout</html>', HTML_ANSWER);
+    overpass(RAIL_QUERY_PART).replyWithError(new errors.SocketError('other side closed'));
+    overpass(RAIL_QUERY_PART).reply(200, answerCutShort, JSON_ANSWER);
     answerEverything();
 
     await fetchRaw(directory, { pauseMs: 0 });
@@ -136,7 +158,7 @@ describe('fetchRaw', () => {
     ['half an answer', '{"elements":[{'],
   ])('an answer that stays bad is never saved: %s', async (_, body) => {
     const directory = await tempDirectory();
-    overpass(RAIL_QUERY).reply(200, body, JSON_ANSWER).times(5);
+    overpass(RAIL_QUERY_PART).reply(200, body, JSON_ANSWER).times(5);
 
     await expect(fetchRaw(directory, { pauseMs: 0 })).rejects.toThrow('rail.json');
 
@@ -144,7 +166,7 @@ describe('fetchRaw', () => {
   });
 
   test('a refused request is not repeated', async () => {
-    overpass(RAIL_QUERY).reply(403, '<html>Forbidden</html>', HTML_ANSWER);
+    overpass(RAIL_QUERY_PART).reply(403, '<html>Forbidden</html>', HTML_ANSWER);
 
     await expect(fetchRaw(await tempDirectory(), { pauseMs: 0 })).rejects.toThrow('403');
 
@@ -153,9 +175,11 @@ describe('fetchRaw', () => {
 
   test('reads a compressed answer', async () => {
     const directory = await tempDirectory();
-    overpass(RAIL_QUERY).reply(200, gzipSync(recorded('overpass-rail.json')), {
+
+    overpass(RAIL_QUERY_PART).reply(200, gzipSync(recorded('overpass-rail.json')), {
       headers: { ...JSON_ANSWER.headers, 'content-encoding': 'gzip' },
     });
+
     answerAllButRail();
 
     await fetchRaw(directory, { pauseMs: 0 });
@@ -164,82 +188,93 @@ describe('fetchRaw', () => {
   });
 });
 
-const geometry = (...points: [number, number][]) => points.map(([lon, lat]) => ({ lon, lat }));
+const osmGeometry = (...points: LonLat[]) => points.map(([lon, lat]) => ({ lon, lat }));
+
+/** A relation with these lines as its members, by their way id. */
 const relation = (
   tags: Record<string, string>,
-  members: Record<number, ReturnType<typeof geometry>>,
+  linesByWay: Record<number, ReturnType<typeof osmGeometry>>,
 ) => ({
   type: 'relation',
   id: 1,
   tags,
   members: [
     { type: 'node', ref: 5, role: 'label' },
-    ...Object.entries(members).map(([ref, g]) => ({
-      type: 'way', ref: Number(ref), role: 'outer', geometry: g,
+    ...Object.entries(linesByWay).map(([wayId, geometry]) => ({
+      type: 'way', ref: Number(wayId), role: 'outer', geometry,
     })),
   ],
 });
 
 describe('parsers', () => {
   test('parseWays reads node ids, points and tags', () => {
-    const osm = {
+    const railFile = {
       elements: [{
-        type: 'way', id: 7, nodes: [1, 2], geometry: geometry([4, 50], [4.1, 50]), tags: { ref: 'L1' },
+        type: 'way', id: 7, nodes: [1, 2], geometry: osmGeometry([4, 50], [4.1, 50]), tags: { ref: 'L1' },
       }],
     };
-    expect(parseWays(osm)).toEqual([{
-      id: 7, nodes: [1, 2], points: [[4, 50], [4.1, 50]], tags: { ref: 'L1' },
+
+    expect(parseWays(railFile)).toEqual([{
+      id: 7, osmNodeIds: [1, 2], points: [[4, 50], [4.1, 50]], tags: { ref: 'L1' },
     }]);
   });
 
   // West province: x 0..1; east province: x 1..2, with Brussels as a hole.
-  // Way 1 is the west side, 2 the shared border, 3 the east side, 4 the hole.
-  // Way 9 is the country's sea boundary, further west than the coast (way 1).
-  const west = geometry([1, 0], [0, 0], [0, 1], [1, 1]);
-  const shared = geometry([1, 0], [1, 1]);
-  const east = geometry([1, 1], [2, 1], [2, 0], [1, 0]);
-  const hole = geometry([1.4, 0.4], [1.6, 0.4], [1.5, 0.6], [1.4, 0.4]);
-  const sea = geometry([1, 0], [-1, 0], [-1, 1], [1, 1]);
-  const osm = {
+  // Ways 1 and 3 go around their west and east side, way 2 is the border between them, way 4 the
+  // hole. Way 9 is the country's sea boundary, further west than the coast (way 1).
+  const westOutline = osmGeometry([1, 0], [0, 0], [0, 1], [1, 1]);
+  const betweenProvinces = osmGeometry([1, 0], [1, 1]);
+  const eastOutline = osmGeometry([1, 1], [2, 1], [2, 0], [1, 0]);
+  const brusselsOutline = osmGeometry([1.4, 0.4], [1.6, 0.4], [1.5, 0.6], [1.4, 0.4]);
+  const seaBoundary = osmGeometry([1, 0], [-1, 0], [-1, 1], [1, 1]);
+
+  const bordersFile = {
     elements: [
-      relation({ admin_level: '2' }, { 3: east, 9: sea }),
-      relation({ admin_level: '6' }, { 1: west, 2: shared }),
-      relation({ admin_level: '6' }, { 2: shared, 3: east, 4: hole }),
-      relation({ admin_level: '4' }, { 4: hole }),
+      relation({ admin_level: '2' }, { 3: eastOutline, 9: seaBoundary }),
+      relation({ admin_level: '6' }, { 1: westOutline, 2: betweenProvinces }),
+      relation({ admin_level: '6' }, { 2: betweenProvinces, 3: eastOutline, 4: brusselsOutline }),
+      relation({ admin_level: '4' }, { 4: brusselsOutline }),
     ],
   };
 
   test("parseBelgium joins the country's ways into closed rings", () => {
-    const rings = parseBelgium(osm);
+    const rings = parseBelgium(bordersFile);
+
     expect(rings).toHaveLength(1);
     expect(rings[0]).toHaveLength(7);
     expect(rings[0]![0]).toEqual(rings[0]!.at(-1)!);
   });
 
   test('parseBelgium refuses an outline with a gap', () => {
-    expect(() => parseBelgium({ elements: [relation({ admin_level: '2' }, { 3: east })] })).toThrow('closed');
+    const withoutSeaBoundary = { elements: [relation({ admin_level: '2' }, { 3: eastOutline })] };
+
+    expect(() => parseBelgium(withoutSeaBoundary)).toThrow('closed');
   });
 
   test('parseBorders gives each line one kind and follows the coast', () => {
-    const borders = parseBorders(osm);
-    expect(borders.map((b) => b.kind)).toEqual([0, 1, 2]);
+    const borders = parseBorders(bordersFile);
+
+    expect(borders.map(({ kind }) => kind)).toEqual([0, 1, 2]);
     expect(borders[0]!.points).toHaveLength(7); // ways 1 and 3, not the sea boundary
     expect(borders[0]!.points).toContainEqual([0, 0]);
     expect(borders[1]!.points).toEqual([[1, 0], [1, 1]]);
   });
 
   test('parseTowns prefers the English name and copes with a missing population', () => {
-    const node = (tags: Record<string, string>) => ({
+    const townNode = (tags: Record<string, string>) => ({
       type: 'node', id: 1, lon: 4, lat: 50, tags,
     });
-    expect(parseTowns({
+
+    const townsFile = {
       elements: [
-        node({ name: 'Bruxelles - Brussel', 'name:en': 'Brussels', population: '1 200 000' }),
-        node({ name: 'Aalst' }),
+        townNode({ name: 'Bruxelles - Brussel', 'name:en': 'Brussels', population: '1 200 000' }),
+        townNode({ name: 'Aalst' }),
       ],
-    })).toEqual([
-      { name: 'Brussels', at: [4, 50], population: 1200000 },
-      { name: 'Aalst', at: [4, 50], population: 0 },
+    };
+
+    expect(parseTowns(townsFile)).toEqual([
+      { name: 'Brussels', position: [4, 50], population: 1200000 },
+      { name: 'Aalst', position: [4, 50], population: 0 },
     ]);
   });
 });

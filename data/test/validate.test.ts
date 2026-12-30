@@ -5,8 +5,13 @@ import {
   findRoute, validate, type MapMeta, type Rules,
 } from '../src/validate.ts';
 
-const edge = (from: number, to: number, lengthM: number, flags = 0): Edge => ({
-  from, to, flags, lengthM, points: [[4, 50], [4.1, 50]],
+const edge = (
+  fromNodeNumber: number,
+  toNodeNumber: number,
+  lengthM: number,
+  flags = 0,
+): Edge => ({
+  fromNodeNumber, toNodeNumber, flags, lengthM, points: [[4, 50], [4.1, 50]],
 });
 
 /**
@@ -18,15 +23,17 @@ const sample = (): { map: MapInput; meta: MapMeta; rules: Rules } => ({
     nodeCount: 4,
     edges: [edge(0, 1, 7200), edge(2, 3, 7500, 1)],
     stations: [
-      { at: [4, 50], flags: 1, rank: 1 },
-      { at: [4.1, 50], flags: 1, rank: 1 },
-      { at: [5, 50], flags: 0, rank: 0 },
+      { position: [4, 50], flags: 1, rank: 1 },
+      { position: [4.1, 50], flags: 1, rank: 1 },
+      { position: [5, 50], flags: 0, rank: 0 },
     ],
     links: [
-      { station: 0, node: 0, lengthM: 10 }, { station: 0, node: 2, lengthM: 20 },
-      { station: 1, node: 1, lengthM: 10 }, { station: 1, node: 3, lengthM: 20 },
+      { stationNumber: 0, nodeNumber: 0, lengthM: 10 },
+      { stationNumber: 0, nodeNumber: 2, lengthM: 20 },
+      { stationNumber: 1, nodeNumber: 1, lengthM: 10 },
+      { stationNumber: 1, nodeNumber: 3, lengthM: 20 },
     ],
-    towns: [{ at: [4, 50], population: 0 }],
+    towns: [{ position: [4, 50], population: 0 }],
     borders: [
       { kind: 0, points: [[3, 49], [6, 49], [6, 51], [3, 49]] },
       { kind: 1, points: [[4, 49], [4, 51]] },
@@ -52,6 +59,7 @@ const sample = (): { map: MapInput; meta: MapMeta; rules: Rules } => ({
     expectedUnlinked: { '008800003': 'railway closed' },
   },
 });
+
 const problemsOf = ({ map, meta, rules }: ReturnType<typeof sample>) => (
   validate(map, meta, rules).problems
 );
@@ -59,21 +67,25 @@ const problemsOf = ({ map, meta, rules }: ReturnType<typeof sample>) => (
 describe('findRoute', () => {
   test('adds up track and link lengths', () => {
     const { map } = sample();
-    map.edges.pop();
+    map.edges.pop(); // the high-speed one
+
     expect(findRoute(map, 0, 1)).toEqual({ lengthM: 7220, highSpeedM: 0 });
   });
 
   test('high-speed track counts for 0.9 of its length, but the real length is reported', () => {
     const { map } = sample();
     expect(findRoute(map, 0, 1)).toEqual({ lengthM: 7540, highSpeedM: 7500 });
+
     map.edges[1]!.lengthM = 8100; // 0.9 x 8100 + 40 is more than 7220
     expect(findRoute(map, 0, 1)).toEqual({ lengthM: 7220, highSpeedM: 0 });
   });
 
   test('never uses restricted track', () => {
     const { map } = sample();
+
     map.edges[1]!.flags = 3;
     expect(findRoute(map, 0, 1)).toEqual({ lengthM: 7220, highSpeedM: 0 });
+
     map.edges[0]!.flags = 2;
     expect(findRoute(map, 0, 1)).toBeUndefined();
   });
@@ -83,7 +95,8 @@ describe('findRoute', () => {
     // 0 -> node 0 -> node 1 -> station 1 -> node 3 -> node 4 -> station 2
     map.nodeCount = 5;
     map.edges = [edge(1, 0, 100), edge(4, 3, 200, 4)];
-    map.links.push({ station: 2, node: 4, lengthM: 5 });
+    map.links.push({ stationNumber: 2, nodeNumber: 4, lengthM: 5 });
+
     expect(findRoute(map, 0, 2)).toEqual({ lengthM: 10 + 100 + 10 + 20 + 200 + 5, highSpeedM: 0 });
   });
 
@@ -96,7 +109,9 @@ describe('validate', () => {
   test('a good map has no problems, and the report names exceptions and routes', () => {
     const { map, meta, rules } = sample();
     const { problems, report } = validate(map, meta, rules);
+
     expect(problems).toEqual([]);
+
     expect(report).toEqual([
       'No track: Closed (008800003), railway closed',
       'A–B: 7.5 km, 1.05 x straight line, 7.5 km high-speed',

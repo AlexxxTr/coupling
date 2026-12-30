@@ -1,17 +1,38 @@
 import {
-  closestOnSegment, haversine, isWithin, lineLength, simplify, type LonLat, type Ring,
+  closestOnSegment,
+  distanceInMetres,
+  isInsideOrNear,
+  lengthInMetres,
+  simplify,
+  type ClosestPoint,
+  type LonLat,
+  type Ring,
 } from './geo.ts';
 
 export interface OsmWay {
   id: number;
-  /** OSM node ids, one for each point. */
-  nodes: number[];
+  /** One for each point. */
+  osmNodeIds: number[];
   points: LonLat[];
   tags: Record<string, string>;
 }
-export interface Edge { from: number; to: number; flags: number; lengthM: number; points: LonLat[] }
+
+// The numbers below are indexes, as in the engine: a node number is below `nodeCount`, and a
+// station number is the station's place in the list of stations.
+
+/** A piece of track between two nodes. */
+export interface Edge {
+  fromNodeNumber: number;
+  toNodeNumber: number;
+  flags: number;
+  lengthM: number;
+  points: LonLat[];
+}
+
 export interface Graph { nodeCount: number; edges: Edge[] }
-export interface Link { station: number; node: number; lengthM: number }
+
+/** Joins a station to a track beside it. */
+export interface Link { stationNumber: number; nodeNumber: number; lengthM: number }
 
 export const HIGH_SPEED = 1;
 /** L1 and L3: only for international and high-speed trains. */
@@ -19,25 +40,98 @@ export const RESTRICTED = 2;
 /** Crossovers: used to find routes, never part of the base map. */
 export const ROUTING_ONLY = 4;
 
-const MARGIN_M = 15_000;
-/** Whether a track has a flag, one of the three above. */
+/** Whether an edge or a station has this flag. */
 // eslint-disable-next-line no-bitwise -- map.bin has the flags as bits of one number
-export const hasFlag = (track: { flags: number }, flag: number) => (track.flags & flag) !== 0;
+export const hasFlag = (item: { flags: number }, flag: number) => (item.flags & flag) !== 0;
+
+/** Tracks further than this outside Belgium are left out. */
+const MARGIN_M = 15_000;
+
+/** 50 m is nothing next to that margin, and leaves about 15 times fewer points to test against. */
+const OUTLINE_TOLERANCE_M = 50;
 
 /** Closer than this, two points count as the same graph node. */
 const SAME_POINT_M = 1;
 
+/** One degree is at least this long here, in any direction. */
+const MIN_METRES_PER_DEGREE = 60_000;
+
 function flagsOf({ tags }: OsmWay): number {
   if (tags.service === 'crossover') return ROUTING_ONLY;
+
   // Infrabel's high-speed lines carry ref L1–L4. One way on L3 lacks highspeed=yes, so the ref
   // counts too.
-  const refs = (tags.ref ?? '').split(';').map((ref) => ref.trim());
-  const restricted = refs.includes('L1') || refs.includes('L3');
-  const highSpeed = restricted
-    || refs.includes('L2')
-    || refs.includes('L4')
+  const lineNames = (tags.ref ?? '').split(';').map((lineName) => lineName.trim());
+  const isRestricted = lineNames.includes('L1') || lineNames.includes('L3');
+
+  const isHighSpeed = isRestricted
+    || lineNames.includes('L2')
+    || lineNames.includes('L4')
     || tags.highspeed === 'yes';
-  return (highSpeed ? HIGH_SPEED : 0) + (restricted ? RESTRICTED : 0);
+
+  return (isHighSpeed ? HIGH_SPEED : 0) + (isRestricted ? RESTRICTED : 0);
+}
+
+/** The piece of a way between two OSM nodes that follow each other. */
+interface Segment {
+  startOsmId: number;
+  endOsmId: number;
+  flags: number;
+  isUsed: boolean;
+}
+
+/** The segments near Belgium, and where their OSM nodes are. */
+interface NearbyTracks {
+  segments: Segment[];
+  segmentsByOsmNode: Map<number, Segment[]>;
+  positions: Map<number, LonLat>;
+}
+
+/** Keeps every segment that has at least one end inside Belgium or its margin. */
+function collectNearbyTracks(ways: OsmWay[], belgium: Ring[]): NearbyTracks {
+  const outline = belgium.map((ring) => simplify(ring, OUTLINE_TOLERANCE_M));
+  const segments: Segment[] = [];
+  const segmentsByOsmNode = new Map<number, Segment[]>();
+  const positions = new Map<number, LonLat>();
+  const nearness = new Map<number, boolean>();
+
+  const isNear = (osmNodeId: number) => {
+    let known = nearness.get(osmNodeId);
+    if (known === undefined) {
+      known = isInsideOrNear(positions.get(osmNodeId)!, outline, MARGIN_M);
+      nearness.set(osmNodeId, known);
+    }
+
+    return known;
+  };
+
+  const addToNode = (osmNodeId: number, segment: Segment) => {
+    const segmentsHere = segmentsByOsmNode.get(osmNodeId);
+    if (segmentsHere) segmentsHere.push(segment);
+    else segmentsByOsmNode.set(osmNodeId, [segment]);
+  };
+
+  ways.forEach((way) => {
+    const flags = flagsOf(way);
+    way.osmNodeIds.forEach((osmNodeId, i) => positions.set(osmNodeId, way.points[i]!));
+
+    for (let i = 1; i < way.osmNodeIds.length; i += 1) {
+      const startOsmId = way.osmNodeIds[i - 1]!;
+      const endOsmId = way.osmNodeIds[i]!;
+
+      if (startOsmId !== endOsmId && (isNear(startOsmId) || isNear(endOsmId))) {
+        const segment = {
+          startOsmId, endOsmId, flags, isUsed: false,
+        };
+
+        segments.push(segment);
+        addToNode(startOsmId, segment);
+        addToNode(endOsmId, segment);
+      }
+    }
+  });
+
+  return { segments, segmentsByOsmNode, positions };
 }
 
 /**
@@ -45,194 +139,224 @@ function flagsOf({ tags }: OsmWay): number {
  * A line leaving the 15 km margin ends at its first OSM node past the limit.
  */
 export function buildGraph(ways: OsmWay[], belgium: Ring[]): Graph {
-  // 50 m is nothing next to the 15 km margin, and leaves about 15 times fewer points to test
-  // against.
-  const outline = belgium.map((ring) => simplify(ring, 50));
-  const at = new Map<number, LonLat>();
-  const near = new Map<number, boolean>();
-  const isNear = (node: number) => {
-    let known = near.get(node);
-    if (known === undefined) {
-      known = isWithin(at.get(node)!, outline, MARGIN_M);
-      near.set(node, known);
-    }
-    return known;
-  };
-
-  interface Segment { a: number; b: number; flags: number; used: boolean }
-  const segments: Segment[] = [];
-  const touching = new Map<number, Segment[]>();
-  const touch = (node: number, segment: Segment) => {
-    const list = touching.get(node);
-    if (list) list.push(segment);
-    else touching.set(node, [segment]);
-  };
-  ways.forEach((way) => {
-    const flags = flagsOf(way);
-    way.nodes.forEach((node, i) => at.set(node, way.points[i]!));
-    for (let i = 1; i < way.nodes.length; i += 1) {
-      const [a, b] = [way.nodes[i - 1]!, way.nodes[i]!];
-      if (a !== b && (isNear(a) || isNear(b))) {
-        const segment = {
-          a, b, flags, used: false,
-        };
-        segments.push(segment);
-        touch(a, segment);
-        touch(b, segment);
-      }
-    }
-  });
-
-  const ids = new Map<number, number>();
-  const idOf = (node: number) => {
-    if (!ids.has(node)) ids.set(node, ids.size);
-    return ids.get(node)!;
-  };
-  const isGraphNode = (node: number) => {
-    const [first, second, ...more] = touching.get(node)!;
-    return !second || more.length > 0 || first!.flags !== second.flags;
-  };
+  const { segments, segmentsByOsmNode, positions } = collectNearbyTracks(ways, belgium);
   const edges: Edge[] = [];
-  const follow = (start: number, first: Segment) => {
-    const points = [at.get(start)!];
-    let node = start;
-    let segment: Segment | undefined = first;
+  const nodeNumbers = new Map<number, number>();
+
+  /** Gives the graph's nodes their numbers, in the order in which they are first asked for. */
+  const nodeNumberOf = (osmNodeId: number) => {
+    if (!nodeNumbers.has(osmNodeId)) nodeNumbers.set(osmNodeId, nodeNumbers.size);
+    return nodeNumbers.get(osmNodeId)!;
+  };
+
+  const isGraphNode = (osmNodeId: number) => {
+    const [first, second, ...others] = segmentsByOsmNode.get(osmNodeId)!;
+    return !second || others.length > 0 || first!.flags !== second.flags;
+  };
+
+  /** Adds the edge that starts with this segment and goes on to the next graph node. */
+  const addEdge = (startOsmId: number, firstSegment: Segment) => {
+    const points = [positions.get(startOsmId)!];
+    let osmNodeId = startOsmId;
+    let segment: Segment | undefined = firstSegment;
+
     while (segment) {
-      segment.used = true;
-      node = segment.a === node ? segment.b : segment.a;
-      points.push(at.get(node)!);
-      segment = isGraphNode(node) ? undefined : touching.get(node)!.find((s) => !s.used);
+      segment.isUsed = true;
+      osmNodeId = segment.startOsmId === osmNodeId ? segment.endOsmId : segment.startOsmId;
+      points.push(positions.get(osmNodeId)!);
+
+      segment = isGraphNode(osmNodeId)
+        ? undefined
+        : segmentsByOsmNode.get(osmNodeId)!.find(({ isUsed }) => !isUsed);
     }
+
     edges.push({
-      from: idOf(start), to: idOf(node), flags: first.flags, lengthM: lineLength(points), points,
+      fromNodeNumber: nodeNumberOf(startOsmId),
+      toNodeNumber: nodeNumberOf(osmNodeId),
+      flags: firstSegment.flags,
+      lengthM: lengthInMetres(points),
+      points,
     });
   };
-  touching.forEach((list, node) => {
-    if (!isGraphNode(node)) return;
-    list.forEach((segment) => {
-      if (!segment.used) follow(node, segment);
+
+  segmentsByOsmNode.forEach((segmentsHere, osmNodeId) => {
+    if (!isGraphNode(osmNodeId)) return;
+
+    segmentsHere.forEach((segment) => {
+      if (!segment.isUsed) addEdge(osmNodeId, segment);
     });
   });
+
   // What's left are closed loops without a junction; they may start anywhere.
   segments.forEach((segment) => {
-    if (!segment.used) follow(segment.a, segment);
+    if (!segment.isUsed) addEdge(segment.startOsmId, segment);
   });
-  return { nodeCount: ids.size, edges };
+
+  return { nodeCount: nodeNumbers.size, edges };
 }
 
-interface Hit {
-  station: number;
+/** The point of an edge that is closest to a station. */
+interface SnapPoint extends ClosestPoint {
+  stationNumber: number;
   edge: Edge;
-  segment: number;
-  t: number;
-  distM: number;
-  point: LonLat;
-  end?: number;
+  /** The segment of the edge that it is on, by the index of the point where that segment ends. */
+  segmentEndIndex: number;
+  position: LonLat;
+  /** The edge's own node here, when the point is at one of its ends. */
+  endNodeNumber?: number;
 }
 
-function closestOnEdge(station: number, p: LonLat, edge: Edge): Hit {
+function closestOnEdge(stationNumber: number, station: LonLat, edge: Edge): SnapPoint {
   const { points } = edge;
-  let best = { segment: 1, t: 0, distM: Infinity };
+  let closest = { segmentEndIndex: 1, share: 0, distanceM: Infinity };
   for (let i = 1; i < points.length; i += 1) {
-    const { t, distM } = closestOnSegment(p, points[i - 1]!, points[i]!);
-    if (distM < best.distM) best = { segment: i, t, distM };
+    const { share, distanceM } = closestOnSegment(station, points[i - 1]!, points[i]!);
+    if (distanceM < closest.distanceM) closest = { segmentEndIndex: i, share, distanceM };
   }
-  const [a, b] = [points[best.segment - 1]!, points[best.segment]!];
-  const point: LonLat = [a[0] + best.t * (b[0] - a[0]), a[1] + best.t * (b[1] - a[1])];
-  let end: number | undefined;
-  if (haversine(point, points[0]!) < SAME_POINT_M) end = edge.from;
-  else if (haversine(point, points.at(-1)!) < SAME_POINT_M) end = edge.to;
+
+  const [startLon, startLat] = points[closest.segmentEndIndex - 1]!;
+  const [endLon, endLat] = points[closest.segmentEndIndex]!;
+
+  const position: LonLat = [
+    startLon + closest.share * (endLon - startLon),
+    startLat + closest.share * (endLat - startLat),
+  ];
+
+  const isAt = (point: LonLat) => distanceInMetres(position, point) < SAME_POINT_M;
+  let endNodeNumber: number | undefined;
+  if (isAt(points[0]!)) endNodeNumber = edge.fromNodeNumber;
+  else if (isAt(points.at(-1)!)) endNodeNumber = edge.toNodeNumber;
+
   return {
-    station, edge, ...best, point, end,
+    stationNumber, edge, ...closest, position, endNodeNumber,
   };
 }
 
-/**
- * Quick bounding-box test, so most edges are never measured. One degree is at least 60 km here in
- * any direction.
- */
-function mayReach(p: LonLat, edge: Edge, radiusM: number): boolean {
-  const pad = radiusM / 60_000;
+/** Quick bounding-box test, so most edges are never measured. */
+function mayReach([lon, lat]: LonLat, edge: Edge, radiusM: number): boolean {
+  const margin = radiusM / MIN_METRES_PER_DEGREE;
   let [west, east, south, north] = [Infinity, -Infinity, Infinity, -Infinity];
+
   for (let i = 0; i < edge.points.length; i += 1) {
-    const [lon, lat] = edge.points[i]!;
-    west = Math.min(west, lon);
-    east = Math.max(east, lon);
-    south = Math.min(south, lat);
-    north = Math.max(north, lat);
+    const [pointLon, pointLat] = edge.points[i]!;
+    west = Math.min(west, pointLon);
+    east = Math.max(east, pointLon);
+    south = Math.min(south, pointLat);
+    north = Math.max(north, pointLat);
   }
-  return p[0] >= west - pad && p[0] <= east + pad && p[1] >= south - pad && p[1] <= north + pad;
+
+  return lon >= west - margin
+    && lon <= east + margin
+    && lat >= south - margin
+    && lat <= north + margin;
 }
 
 /**
- * Links each station to the closest point of every track within the radius, adding a node there.
+ * The closest point of every track within the radius of a station.
  *
  * Junctions cut one track into several edges, which would give a row of links along the same track,
- * and routes that start past the station. So a link at an edge's end is left out when the track
+ * and routes that start past the station. So a point at an edge's end is left out when the track
  * goes on to a closer point.
  */
+function snapPointsOf(
+  stationNumber: number,
+  station: LonLat,
+  edges: Edge[],
+  radiusM: number,
+): SnapPoint[] {
+  const withinRadius: SnapPoint[] = [];
+
+  edges.forEach((edge) => {
+    if (hasFlag(edge, ROUTING_ONLY) || !mayReach(station, edge, radiusM)) return;
+
+    const snapPoint = closestOnEdge(stationNumber, station, edge);
+    if (snapPoint.distanceM <= radiusM) withinRadius.push(snapPoint);
+  });
+
+  const comesCloserFurtherOn = ({ endNodeNumber, distanceM, edge }: SnapPoint) => (
+    withinRadius.some((other) => {
+      const isConnected = other.edge.fromNodeNumber === endNodeNumber
+        || other.edge.toNodeNumber === endNodeNumber;
+
+      // A restricted track doesn't stand in for an ordinary one: ordinary trains can't use its
+      // link.
+      const canStandIn = hasFlag(edge, RESTRICTED) || !hasFlag(other.edge, RESTRICTED);
+
+      return isConnected && canStandIn && other.distanceM < distanceM;
+    })
+  );
+
+  return withinRadius.filter((snapPoint) => (
+    snapPoint.endNodeNumber === undefined || !comesCloserFurtherOn(snapPoint)
+  ));
+}
+
+const inOrderAlongEdge = (first: SnapPoint, second: SnapPoint) => (
+  first.segmentEndIndex - second.segmentEndIndex || first.share - second.share
+);
+
+const byStationThenNode = (first: Link, second: Link) => (
+  first.stationNumber - second.stationNumber || first.nodeNumber - second.nodeNumber
+);
+
+/** Links each station to the tracks within the radius, adding nodes where the links arrive. */
 export function snapStations(
-  g: Graph,
+  graph: Graph,
   stations: LonLat[],
   radiusM: number,
 ): { graph: Graph; links: Link[] } {
-  const hits: Hit[] = [];
-  stations.forEach((p, station) => {
-    const reach: Hit[] = [];
-    g.edges.forEach((edge) => {
-      if (hasFlag(edge, ROUTING_ONLY) || !mayReach(p, edge, radiusM)) return;
-      const hit = closestOnEdge(station, p, edge);
-      if (hit.distM <= radiusM) reach.push(hit);
-    });
-    const continues = (hit: Hit) => reach.some(({ edge, distM }) => (
-      (edge.from === hit.end || edge.to === hit.end)
-      && distM < hit.distM
-      // A restricted track doesn't stand in for an ordinary one: ordinary trains can't use its
-      // link.
-      && (hasFlag(hit.edge, RESTRICTED) || !hasFlag(edge, RESTRICTED))
-    ));
-    hits.push(...reach.filter((hit) => hit.end === undefined || !continues(hit)));
-  });
-
-  let { nodeCount } = g;
   const links = new Map<string, Link>();
-  const link = ({ station, distM }: Hit, node: number) => {
-    const key = `${station}-${node}`;
-    if (!links.has(key)) links.set(key, { station, node, lengthM: distM });
+  const addLink = ({ stationNumber, distanceM }: SnapPoint, nodeNumber: number) => {
+    const key = `${stationNumber}-${nodeNumber}`;
+    if (!links.has(key)) links.set(key, { stationNumber, nodeNumber, lengthM: distanceM });
   };
-  const cuts = new Map<Edge, Hit[]>();
-  hits.forEach((hit) => {
-    if (hit.end !== undefined) link(hit, hit.end);
-    else cuts.set(hit.edge, [...(cuts.get(hit.edge) ?? []), hit]);
+
+  // A point at an edge's end uses the node that is there. The other ones cut their edge in two.
+  const cutsByEdge = new Map<Edge, SnapPoint[]>();
+
+  stations.forEach((station, stationNumber) => {
+    snapPointsOf(stationNumber, station, graph.edges, radiusM).forEach((snapPoint) => {
+      const { edge, endNodeNumber } = snapPoint;
+      if (endNodeNumber !== undefined) addLink(snapPoint, endNodeNumber);
+      else cutsByEdge.set(edge, [...(cutsByEdge.get(edge) ?? []), snapPoint]);
+    });
   });
 
   const edges: Edge[] = [];
-  g.edges.forEach((edge) => {
-    const onEdge = (cuts.get(edge) ?? []).sort((a, b) => a.segment - b.segment || a.t - b.t);
-    let { from } = edge;
+  let { nodeCount } = graph;
+
+  graph.edges.forEach((edge) => {
+    const cuts = (cutsByEdge.get(edge) ?? []).sort(inOrderAlongEdge);
+    let { fromNodeNumber } = edge;
     let points = [edge.points[0]!];
-    let next = 1; // the first original point not yet copied
-    const close = (to: number) => {
+    let nextPointIndex = 1; // the first point of the whole edge that is not in a piece yet
+    let lastCut: SnapPoint | undefined;
+
+    const addPiece = (toNodeNumber: number) => {
       edges.push({
-        from, to, flags: edge.flags, lengthM: lineLength(points), points,
+        fromNodeNumber, toNodeNumber, flags: edge.flags, lengthM: lengthInMetres(points), points,
       });
-      from = to;
+
+      fromNodeNumber = toNodeNumber;
     };
-    let last: Hit | undefined;
-    onEdge.forEach((hit) => {
-      if (!last || haversine(last.point, hit.point) >= SAME_POINT_M) {
-        points.push(...edge.points.slice(next, hit.segment), hit.point);
-        next = hit.segment;
-        close(nodeCount);
+
+    cuts.forEach((cut) => {
+      // Cuts at the same place share one node.
+      if (!lastCut || distanceInMetres(lastCut.position, cut.position) >= SAME_POINT_M) {
+        points.push(...edge.points.slice(nextPointIndex, cut.segmentEndIndex), cut.position);
+        nextPointIndex = cut.segmentEndIndex;
+        addPiece(nodeCount);
         nodeCount += 1;
-        points = [hit.point];
-        last = hit;
+        points = [cut.position];
+        lastCut = cut;
       }
-      link(hit, from);
+
+      addLink(cut, fromNodeNumber);
     });
-    points.push(...edge.points.slice(next));
-    close(edge.to);
+
+    points.push(...edge.points.slice(nextPointIndex));
+    addPiece(edge.toNodeNumber);
   });
-  const sorted = [...links.values()].sort((a, b) => a.station - b.station || a.node - b.node);
-  return { graph: { nodeCount, edges }, links: sorted };
+
+  return { graph: { nodeCount, edges }, links: [...links.values()].sort(byStationThenNode) };
 }

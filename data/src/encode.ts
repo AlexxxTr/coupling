@@ -8,33 +8,37 @@ export const ON_MAP = 1;
 export interface MapInput {
   nodeCount: number;
   edges: Edge[];
-  stations: { at: LonLat; flags: number; rank: number }[];
+  stations: { position: LonLat; flags: number; rank: number }[];
   links: Link[];
-  towns: { at: LonLat; population: number }[];
+  towns: { position: LonLat; population: number }[];
   borders: Border[];
 }
 
 const MAGIC = 0x434d4150;
 const VERSION = 1;
 const HEADER_WORDS = 10;
+const BYTES_PER_WORD = 4;
+const BORDER_KIND_COUNT = 3;
+/** Every number that fits in 32 bits is below this. */
+const U32_LIMIT = 2 ** 32;
 
-/** Header counts after `nodes`, in file order, with the words each item takes. */
-const wordsFor = (
-  edges: number,
-  points: number,
-  stations: number,
-  links: number,
-  towns: number,
-  borders: number,
-  borderPoints: number,
+/** The size of the whole file. The counts are those in the header after `nodes`, in that order. */
+const fileWords = (
+  edgeCount: number,
+  pointCount: number,
+  stationCount: number,
+  linkCount: number,
+  townCount: number,
+  borderCount: number,
+  borderPointCount: number,
 ) => HEADER_WORDS
-  + edges * 6
-  + points * 2
-  + stations * 4
-  + links * 3
-  + towns * 3
-  + borders * 3
-  + borderPoints * 2;
+  + edgeCount * 6
+  + pointCount * 2
+  + stationCount * 4
+  + linkCount * 3
+  + townCount * 3
+  + borderCount * 3
+  + borderPointCount * 2;
 
 const countPoints = (lines: { points: LonLat[] }[]) => lines
   .reduce((sum, { points }) => sum + points.length, 0);
@@ -44,6 +48,7 @@ export function encodeMap(map: MapInput): Uint8Array {
   const {
     nodeCount, edges, stations, links, towns, borders,
   } = map;
+
   const counts = [
     edges.length,
     countPoints(edges),
@@ -53,100 +58,169 @@ export function encodeMap(map: MapInput): Uint8Array {
     borders.length,
     countPoints(borders),
   ] as const;
-  const view = new DataView(new ArrayBuffer(wordsFor(...counts) * 4));
-  let at = 0;
-  /** An unsigned integer below `limit`. */
-  const u = (value: number, limit: number, where: string) => {
+
+  const file = new DataView(new ArrayBuffer(fileWords(...counts) * BYTES_PER_WORD));
+  let byteOffset = 0;
+
+  // Each of these writes at the end of what is there. `item` is for the message when it can't.
+
+  const writeUnsigned = (value: number, limit: number, item: string) => {
     if (!Number.isInteger(value) || value < 0 || value >= limit) {
-      throw new Error(`${where}: ${value} is not below ${limit}`);
+      throw new Error(`${item}: ${value} is not below ${limit}`);
     }
-    view.setUint32(at, value, true);
-    at += 4;
-  };
-  const f = (value: number, where: string) => {
-    if (!Number.isFinite(value)) throw new Error(`${where}: ${value} is not a number`);
-    view.setFloat32(at, value, true);
-    at += 4;
-  };
-  const point = ([lon, lat]: LonLat, where: string) => {
-    f(lon, where);
-    f(lat, where);
-  };
-  const U32 = 2 ** 32;
-  /** Writes where a line's points start and how many there are. Returns the next line's start. */
-  const range = (first: number, { points }: { points: LonLat[] }, where: string) => {
-    if (points.length < 2) throw new Error(`${where}: a line needs two points`);
-    u(first, U32, where);
-    u(points.length, U32, where);
-    return first + points.length;
+
+    file.setUint32(byteOffset, value, true);
+    byteOffset += BYTES_PER_WORD;
   };
 
-  [MAGIC, VERSION, nodeCount, ...counts].forEach((value) => u(value, U32, 'header'));
-  let first = 0;
+  const writeFloat = (value: number, item: string) => {
+    if (!Number.isFinite(value)) throw new Error(`${item}: ${value} is not a number`);
+
+    file.setFloat32(byteOffset, value, true);
+    byteOffset += BYTES_PER_WORD;
+  };
+
+  const writePosition = ([lon, lat]: LonLat, item: string) => {
+    writeFloat(lon, item);
+    writeFloat(lat, item);
+  };
+
+  /** Says for each line where its points are in the section that `writePoints` fills. */
+  const createRangeWriter = () => {
+    let firstPointIndex = 0;
+
+    return ({ points }: { points: LonLat[] }, item: string) => {
+      if (points.length < 2) throw new Error(`${item}: a line needs two points`);
+
+      writeUnsigned(firstPointIndex, U32_LIMIT, item);
+      writeUnsigned(points.length, U32_LIMIT, item);
+      firstPointIndex += points.length;
+    };
+  };
+
+  const writePoints = (lines: { points: LonLat[] }[], itemName: string) => {
+    lines.forEach(({ points }, i) => {
+      points.forEach((point) => writePosition(point, `${itemName} ${i}`));
+    });
+  };
+
+  [MAGIC, VERSION, nodeCount, ...counts].forEach((value) => {
+    writeUnsigned(value, U32_LIMIT, 'header');
+  });
+
+  const writeEdgeRange = createRangeWriter();
+
   edges.forEach((edge, i) => {
-    const where = `edge ${i}`;
-    u(edge.from, nodeCount, where);
-    u(edge.to, nodeCount, where);
-    u(edge.flags, U32, where);
-    f(edge.lengthM, where);
-    first = range(first, edge, where);
+    const item = `edge ${i}`;
+    writeUnsigned(edge.fromNodeNumber, nodeCount, item);
+    writeUnsigned(edge.toNodeNumber, nodeCount, item);
+    writeUnsigned(edge.flags, U32_LIMIT, item);
+    writeFloat(edge.lengthM, item);
+    writeEdgeRange(edge, item);
   });
-  edges.forEach(({ points }, i) => points.forEach((p) => point(p, `edge ${i}`)));
+
+  writePoints(edges, 'edge');
+
   stations.forEach((station, i) => {
-    const where = `station ${i}`;
-    point(station.at, where);
-    u(station.flags, U32, where);
-    f(station.rank, where);
+    const item = `station ${i}`;
+    writePosition(station.position, item);
+    writeUnsigned(station.flags, U32_LIMIT, item);
+    writeFloat(station.rank, item);
   });
+
   links.forEach((link, i) => {
-    const where = `link ${i}`;
-    u(link.station, stations.length, where);
-    u(link.node, nodeCount, where);
-    f(link.lengthM, where);
+    const item = `link ${i}`;
+    writeUnsigned(link.stationNumber, stations.length, item);
+    writeUnsigned(link.nodeNumber, nodeCount, item);
+    writeFloat(link.lengthM, item);
   });
+
   towns.forEach((town, i) => {
-    point(town.at, `town ${i}`);
-    f(town.population, `town ${i}`);
+    const item = `town ${i}`;
+    writePosition(town.position, item);
+    writeFloat(town.population, item);
   });
-  first = 0;
+
+  const writeBorderRange = createRangeWriter();
+
   borders.forEach((border, i) => {
-    u(border.kind, 3, `border ${i}`);
-    first = range(first, border, `border ${i}`);
+    const item = `border ${i}`;
+    writeUnsigned(border.kind, BORDER_KIND_COUNT, item);
+    writeBorderRange(border, item);
   });
-  borders.forEach(({ points }, i) => points.forEach((p) => point(p, `border ${i}`)));
-  return new Uint8Array(view.buffer);
+
+  writePoints(borders, 'border');
+
+  return new Uint8Array(file.buffer);
 }
 
 /** Reads `map.bin` back. Numbers come back as 32-bit floats, so slightly rounded. */
 export function decodeMap(bytes: Uint8Array): MapInput {
-  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-  if (bytes.length < HEADER_WORDS * 4) {
+  if (bytes.length < HEADER_WORDS * BYTES_PER_WORD) {
     throw new Error(`map.bin has a wrong length: ${bytes.length} bytes is less than its header`);
   }
-  let at = 0;
-  const u = () => {
-    const value = view.getUint32(at, true);
-    at += 4;
-    return value;
-  };
-  const f = () => {
-    const value = view.getFloat32(at, true);
-    at += 4;
-    return value;
-  };
-  const point = (): LonLat => [f(), f()];
-  const list = <T>(count: number, read: () => T): T[] => Array.from({ length: count }, read);
 
-  const magic = u();
+  const file = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  let byteOffset = 0;
+
+  // Each of these reads what comes next in the file.
+
+  const readUnsigned = () => {
+    const value = file.getUint32(byteOffset, true);
+    byteOffset += BYTES_PER_WORD;
+
+    return value;
+  };
+
+  const readFloat = () => {
+    const value = file.getFloat32(byteOffset, true);
+    byteOffset += BYTES_PER_WORD;
+
+    return value;
+  };
+
+  const readPosition = (): LonLat => [readFloat(), readFloat()];
+
+  const readIndex = (limit: number, itemName: string) => {
+    const index = readUnsigned();
+    if (index >= limit) throw new Error(`map.bin points to ${itemName} ${index} of ${limit}`);
+
+    return index;
+  };
+
+  /** Where a line's points start and end, as arguments for `slice`. */
+  const readPointRange = (totalPointCount: number) => {
+    const startIndex = readUnsigned();
+    const endIndex = startIndex + readUnsigned();
+    if (endIndex > totalPointCount) {
+      throw new Error(`map.bin has a line that ends at point ${endIndex} of ${totalPointCount}`);
+    }
+
+    return [startIndex, endIndex] as const;
+  };
+
+  const readList = <T>(count: number, readItem: () => T): T[] => (
+    Array.from({ length: count }, readItem)
+  );
+
+  const magic = readUnsigned();
   if (magic !== MAGIC) throw new Error(`Not a map file: wrong magic 0x${magic.toString(16)}`);
-  const version = u();
+
+  const version = readUnsigned();
   if (version !== VERSION) throw new Error(`map.bin has version ${version}, expected ${VERSION}`);
-  const nodeCount = u();
-  const counts = [u(), u(), u(), u(), u(), u(), u()] as const;
-  const expected = wordsFor(...counts) * 4;
-  if (bytes.length !== expected) {
-    throw new Error(`map.bin has a wrong length: ${bytes.length} bytes, expected ${expected}`);
-  }
+
+  const nodeCount = readUnsigned();
+
+  const counts = [
+    readUnsigned(),
+    readUnsigned(),
+    readUnsigned(),
+    readUnsigned(),
+    readUnsigned(),
+    readUnsigned(),
+    readUnsigned(),
+  ] as const;
+
   const [
     edgeCount,
     pointCount,
@@ -157,45 +231,57 @@ export function decodeMap(bytes: Uint8Array): MapInput {
     borderPointCount,
   ] = counts;
 
-  const index = (limit: number, what: string) => {
-    const value = u();
-    if (value >= limit) throw new Error(`map.bin points to ${what} ${value} of ${limit}`);
-    return value;
-  };
-  const pointRange = (total: number) => {
-    const [first, count] = [u(), u()];
-    if (first + count > total) {
-      throw new Error(`map.bin has a line that ends at point ${first + count} of ${total}`);
-    }
-    return [first, first + count] as const;
-  };
+  const expectedBytes = fileWords(...counts) * BYTES_PER_WORD;
+  if (bytes.length !== expectedBytes) {
+    throw new Error(`map.bin has a wrong length: ${bytes.length} bytes, expected ${expectedBytes}`);
+  }
 
-  const edgeRows = list(edgeCount, () => ({
-    from: index(nodeCount, 'node'),
-    to: index(nodeCount, 'node'),
-    flags: u(),
-    lengthM: f(),
-    range: pointRange(pointCount),
+  const edgesWithoutPoints = readList(edgeCount, () => ({
+    fromNodeNumber: readIndex(nodeCount, 'node'),
+    toNodeNumber: readIndex(nodeCount, 'node'),
+    flags: readUnsigned(),
+    lengthM: readFloat(),
+    pointRange: readPointRange(pointCount),
   }));
-  const points = list(pointCount, point);
-  const stations = list(stationCount, () => ({ at: point(), flags: u(), rank: f() }));
-  const links = list(linkCount, () => ({
-    station: index(stationCount, 'station'),
-    node: index(nodeCount, 'node'),
-    lengthM: f(),
+
+  const edgePoints = readList(pointCount, readPosition);
+
+  const stations = readList(stationCount, () => ({
+    position: readPosition(),
+    flags: readUnsigned(),
+    rank: readFloat(),
   }));
-  const towns = list(townCount, () => ({ at: point(), population: f() }));
-  const borderRows = list(borderCount, () => ({
-    kind: index(3, 'border kind') as Border['kind'],
-    range: pointRange(borderPointCount),
+
+  const links = readList(linkCount, () => ({
+    stationNumber: readIndex(stationCount, 'station'),
+    nodeNumber: readIndex(nodeCount, 'node'),
+    lengthM: readFloat(),
   }));
-  const borderPoints = list(borderPointCount, point);
+
+  const towns = readList(townCount, () => ({
+    position: readPosition(),
+    population: readFloat(),
+  }));
+
+  const bordersWithoutPoints = readList(borderCount, () => ({
+    kind: readIndex(BORDER_KIND_COUNT, 'border kind') as Border['kind'],
+    pointRange: readPointRange(borderPointCount),
+  }));
+
+  const borderPoints = readList(borderPointCount, readPosition);
+
   return {
     nodeCount,
-    edges: edgeRows.map(({ range, ...edge }) => ({ ...edge, points: points.slice(...range) })),
+    edges: edgesWithoutPoints.map(({ pointRange, ...edge }) => ({
+      ...edge,
+      points: edgePoints.slice(...pointRange),
+    })),
     stations,
     links,
     towns,
-    borders: borderRows.map(({ kind, range }) => ({ kind, points: borderPoints.slice(...range) })),
+    borders: bordersWithoutPoints.map(({ kind, pointRange }) => ({
+      kind,
+      points: borderPoints.slice(...pointRange),
+    })),
   };
 }

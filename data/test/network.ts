@@ -66,6 +66,7 @@ afterEach(async () => {
     if (refused.length > 0) {
       throw new Error(`This test made requests that it has no answer for:\n${refused.join('\n')}`);
     }
+
     finishedAgent.assertNoPendingInterceptors();
   } finally {
     await finishedAgent.close();
