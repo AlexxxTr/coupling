@@ -78,6 +78,7 @@
 <style>
 	form {
 		display: grid;
+		grid-template-columns: minmax(0, 1fr);
 		gap: 0.9rem;
 	}
 
@@ -98,7 +99,7 @@
 
 	.when {
 		display: grid;
-		grid-template-columns: 3fr 2fr;
+		grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
 		gap: 0.75rem;
 	}
 

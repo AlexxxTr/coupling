@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { overrunning } from './overrunning.ts';
 
 const GHENT = '008892007';
 const LIEGE = '008841004';
@@ -128,6 +129,7 @@ test.describe('without JavaScript', () => {
 			for (const url of urls) {
 				await page.goto(url);
 				expect(await page.evaluate(() => document.documentElement.scrollWidth), url).toBe(width);
+				expect(await overrunning(page), url).toEqual([]);
 			}
 		});
 	}

@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { overrunning } from './overrunning.ts';
 
 const GHENT = '/station/008892007';
 const GHENT_DAMPOORT = '/station/008893120';
@@ -113,6 +114,7 @@ test.describe('without JavaScript', () => {
 			for (const url of ['/', GHENT, `${GHENT}?show=arrivals`, GHENT_DAMPOORT]) {
 				await page.goto(url);
 				expect(await page.evaluate(() => document.documentElement.scrollWidth), url).toBe(width);
+				expect(await overrunning(page), url).toEqual([]);
 			}
 		});
 	}
