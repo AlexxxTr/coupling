@@ -54,7 +54,7 @@ export function buildMap(raw: RawFiles): { map: MapInput; meta: MapMeta } {
     },
     meta: {
       towns: towns.map(({ name }) => name),
-      stations: list.map(({ id, name, altNames, at: [lon, lat] }, i) => ({ id, name, altNames, lat, lon, onMap: linked.has(i) })),
+      stations: list.map(({ id, name, altNames, at: [lon, lat], rank }, i) => ({ id, name, altNames, lat, lon, onMap: linked.has(i), rank })),
     },
   };
 }

@@ -57,9 +57,9 @@ describe("buildMap", () => {
   test("stations get a rank, other names, and are on the map when they have a link", () => {
     const { map, meta } = buildMap(raw());
     expect(meta.stations).toEqual([
-      { id: "008800001", name: "Ghent", altNames: ["Gent", "Gand"], lat: 50.5005, lon: 4.1, onMap: true },
-      { id: "008800002", name: "B", altNames: [], lat: 50.5, lon: 4.2, onMap: true },
-      { id: "008400003", name: "Far", altNames: [], lat: 50, lon: 9, onMap: false },
+      { id: "008800001", name: "Ghent", altNames: ["Gent", "Gand"], lat: 50.5005, lon: 4.1, onMap: true, rank: 12.5 },
+      { id: "008800002", name: "B", altNames: [], lat: 50.5, lon: 4.2, onMap: true, rank: 0 },
+      { id: "008400003", name: "Far", altNames: [], lat: 50, lon: 9, onMap: false, rank: 0 },
     ]);
     expect(map.stations).toEqual([
       { at: [4.1, 50.5005], flags: 1, rank: 12.5 },

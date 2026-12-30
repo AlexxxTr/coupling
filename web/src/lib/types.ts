@@ -12,5 +12,5 @@ export interface Leg { trainId: string; trainName: string; type: string; directi
 export interface Journey { departure: number; arrival: number; durationMin: number; changes: number; legs: Leg[] }
 export interface Fetched<T> { data: T; fetchedAt: number; stale: boolean }
 
-/** A station as in map-meta.json. Its position there is the engine's station index. */
-export interface StationMeta { id: string; name: string; altNames: string[]; lat: number; lon: number; onMap: boolean }
+/** A station as in map-meta.json. Its position there is the engine's station index. A higher rank is a busier station. */
+export interface StationMeta { id: string; name: string; altNames: string[]; lat: number; lon: number; onMap: boolean; rank: number }

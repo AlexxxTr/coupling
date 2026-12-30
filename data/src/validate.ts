@@ -2,7 +2,7 @@ import { ON_MAP, type MapInput } from "./encode";
 import { haversine } from "./geo";
 import { HIGH_SPEED, RESTRICTED } from "./graph";
 
-export interface StationMeta { id: string; name: string; altNames: string[]; lat: number; lon: number; onMap: boolean }
+export interface StationMeta { id: string; name: string; altNames: string[]; lat: number; lon: number; onMap: boolean; rank: number }
 /** `map-meta.json`. Both lists are in the same order as in `map.bin`. */
 export interface MapMeta { towns: string[]; stations: StationMeta[] }
 
@@ -49,14 +49,15 @@ export function validate(map: MapInput, meta: MapMeta, rules: Rules): { problems
 
   const linked = new Set(map.links.map((link) => link.station));
   const unlisted = new Set(Object.keys(rules.expectedUnlinked));
-  meta.stations.forEach(({ id, name, lon, lat, onMap }, i) => {
-    const { at, flags } = map.stations[i]!;
+  meta.stations.forEach(({ id, name, lon, lat, onMap, rank }, i) => {
+    const { at, flags, rank: mapRank } = map.stations[i]!;
     const hasLink = linked.has(i);
     const label = `${name} (${id})`;
     const reason = rules.expectedUnlinked[id];
     unlisted.delete(id);
     // map.bin rounds to 32-bit floats.
     if (Math.fround(at[0]) !== Math.fround(lon) || Math.fround(at[1]) !== Math.fround(lat)) problems.push(`${label} is at another place in map.bin`);
+    if (Math.fround(mapRank) !== Math.fround(rank)) problems.push(`${label} has another rank in map.bin`);
     if (onMap !== hasLink || Boolean(flags & ON_MAP) !== hasLink) problems.push(`${label}: map flag, onMap and links do not agree`);
     if (reason && hasLink) problems.push(`${label} is listed as having no track, but has a link`);
     else if (reason) report.push(`No track: ${label}, ${reason}`);

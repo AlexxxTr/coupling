@@ -33,9 +33,9 @@ const sample = (): { map: MapInput; meta: MapMeta; rules: Rules } => ({
   meta: {
     towns: ["Town"],
     stations: [
-      { id: "008800001", name: "A", altNames: [], lon: 4, lat: 50, onMap: true },
-      { id: "008800002", name: "B", altNames: [], lon: 4.1, lat: 50, onMap: true },
-      { id: "008800003", name: "Closed", altNames: [], lon: 5, lat: 50, onMap: false },
+      { id: "008800001", name: "A", altNames: [], lon: 4, lat: 50, onMap: true, rank: 1 },
+      { id: "008800002", name: "B", altNames: [], lon: 4.1, lat: 50, onMap: true, rank: 1 },
+      { id: "008800003", name: "Closed", altNames: [], lon: 5, lat: 50, onMap: false, rank: 0 },
     ],
   },
   rules: {
@@ -123,6 +123,11 @@ describe("validate", () => {
 
   test("a route to an unknown station fails", () => {
     expect(problemsAfter((s) => { s.rules.routes[0]!.to = "008812345"; })).toEqual(["Route to check: no station 008812345"]);
+  });
+
+  test("the rank must be the same in both files, as far as 32-bit floats go", () => {
+    expect(problemsAfter((s) => { s.map.stations[0]!.rank = Math.fround(12.3); s.meta.stations[0]!.rank = 12.3; })).toEqual([]);
+    expect(problemsAfter((s) => { s.meta.stations[0]!.rank = 7; })).toEqual(["A (008800001) has another rank in map.bin"]);
   });
 
   test("the map flag, the links and onMap must agree", () => {
