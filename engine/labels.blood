@@ -1,0 +1,83 @@
+namespace eng
+
+// Which names are drawn, and where. Names are placed one by one, the most important first, and
+// a name that would overlap an earlier one is left out.
+
+const LABEL: f32 = 3.0
+const TOWN_LABEL: f32 = 5.0
+const STATION_LABEL: f32 = 6.0
+
+/// From this zoom on, every town may be named. Before it, only the large ones.
+const ALL_TOWNS_ZOOM: f64 = 9.0
+const LARGE_TOWN: f32 = 50000.0
+const STATION_NAMES_ZOOM: f64 = 11.0
+
+/// A label's box is 14 px high. Letters like "g" hang below the baseline.
+const ABOVE_BASELINE: f64 = 11.0
+const BELOW_BASELINE: f64 = 3.0
+/// Between a station's dot and the box of its name.
+const DOT_GAP: f64 = 1.0
+
+@derive(Copy) struct LabelBox { left: f64, right: f64, top: f64, bottom: f64 }
+
+/// Label indexes, the most important first: towns by population, then the stations on the map by rank.
+/// Equal ones stay in file order.
+pub fn label_order(towns: [Town], stations: [Station]) -> Vec<u32> {
+    let order: Vec<u32> = Vec.with_capacity(towns.len() + stations.len())
+    for i in 0..towns.len() { order.push(i.to_u32()) }
+    order.sort_by { (a: u32, b: u32) -> Ordering => largest_first(towns[a.to_u64()].population, towns[b.to_u64()].population) }
+    let on_map: Vec<u32> = []
+    for i in 0..stations.len() {
+        if stations[i].flags & ON_MAP != 0 { on_map.push(i.to_u32()) }
+    }
+    on_map.sort_by { (a: u32, b: u32) -> Ordering => largest_first(stations[a.to_u64()].rank, stations[b.to_u64()].rank) }
+    for i in on_map { order.push(towns.len().to_u32() + i) }
+    order
+}
+
+fn largest_first(a: f32, b: f32) -> Ordering {
+    if a > b { .Less } else if a < b { .Greater } else { .Equal }
+}
+
+pub fn draw_labels(map: Map, view: View, mut out: [f32], mut at: u64) fails { BufferFull } {
+    let taken: Vec<LabelBox> = []
+    for index in map.label_order {
+        if may_be_named(map, index, view.zoom) { place_label(map, view, index, mut taken, mut out, mut at)? }
+    }
+}
+
+fn may_be_named(map: Map, index: u32, zoom: f64) -> bool {
+    if index.to_u64() >= map.towns.len() { return zoom >= STATION_NAMES_ZOOM }
+    zoom >= ALL_TOWNS_ZOOM || map.towns[index.to_u64()].population >= LARGE_TOWN
+}
+
+/// Draws the label if its box is still free. Labels out of view take their place too: if they
+/// didn't, names near the edge would come and go while the map is dragged.
+fn place_label(map: Map, view: View, index: u32, mut taken: Vec<LabelBox>, mut out: [f32], mut at: u64) fails { BufferFull } {
+    let i = index.to_u64()
+    let is_town = i < map.towns.len()
+    let place = if is_town { map.towns[i].at } else { map.stations[i - map.towns.len()].at }
+    let x = view.x(place)
+    // A town's name is centred on the town, a station's name sits above its dot.
+    let baseline = if is_town {
+        view.y(place) + (ABOVE_BASELINE - BELOW_BASELINE) / 2.0
+    } else {
+        view.y(place) - station_radius(view.zoom) - DOT_GAP - BELOW_BASELINE
+    }
+    let half = map.label_widths[i].to_f64() / 2.0
+    let box = LabelBox { left: x - half, right: x + half, top: baseline - ABOVE_BASELINE, bottom: baseline + BELOW_BASELINE }
+    for other in taken {
+        if overlaps(box, other) { return }
+    }
+    taken.push(box)
+    if !overlaps(box, LabelBox { left: 0.0, right: view.w, top: 0.0, bottom: view.h }) { return }
+    put(LABEL, mut out, mut at)?
+    put(if is_town { TOWN_LABEL } else { STATION_LABEL }, mut out, mut at)?
+    put(index.to_f32(), mut out, mut at)?
+    put(x.to_f32(), mut out, mut at)?
+    put(baseline.to_f32(), mut out, mut at)?
+}
+
+fn overlaps(a: LabelBox, b: LabelBox) -> bool {
+    a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom
+}

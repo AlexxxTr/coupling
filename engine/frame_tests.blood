@@ -24,12 +24,17 @@ fn drawn_once(lon: f64, lat: f64, zoom: f64) -> Vec<Command> {
 
 fn is_near(a: f32, b: f32) -> bool { std.f32.abs(a - b) <= 0.02 }
 
-test "borders, rail, high-speed rail and station dots, in that order" {
+test "borders, rail, high-speed rail, station dots and labels, in that order" {
     let list = drawn_once(4.1, 50.0, 11.0)
     // Province and Brussels region borders go under the country border.
-    assert styles(list) == [1u32, 1, 0, 2, 2, 2, 3, 4, 4, 4]
+    assert styles(list) == [1u32, 1, 0, 2, 2, 2, 3, 4, 4, 4, 5, 5, 6]
     for command in list {
-        assert command.kind == (if command.style == 4 { 2u32 } else { 1u32 })
+        let kind = match command.style {
+            4 => 2u32,
+            5 | 6 => 3u32,
+            _ => 1u32,
+        }
+        assert command.kind == kind
     }
 }
 

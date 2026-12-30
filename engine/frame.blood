@@ -46,6 +46,7 @@ fn render(map: Map, view: View, mut out: [f32]) -> u32 fails { BufferFull } {
         if edge.flags & (ROUTING_ONLY | HIGH_SPEED) == HIGH_SPEED { draw_line(map, view, edge.line, HIGH_SPEED_RAIL, mut out, mut at)? }
     }
     draw_stations(map, view, mut out, mut at)?
+    draw_labels(map, view, mut out, mut at)?
     at.to_u32()
 }
 

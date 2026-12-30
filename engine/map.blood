@@ -34,6 +34,7 @@ pub struct Map {
     pub towns: Vec<Town>
     pub borders: Vec<Border>
     pub label_widths: Vec<f32>      // towns, then stations
+    pub label_order: Vec<u32>       // label indexes, the most important first
 }
 
 /// Keeps the map in memory and returns its handle, or 0 when the file is not valid.
@@ -134,7 +135,8 @@ pub fn Map.from_file(words: [u32], floats: [f32], label_widths: [f32]) -> Option
         borders.push(Border { kind, line: Line { start: line.start + point_count, end: line.end + point_count, ..line } })
     }
 
-    .Some(Map { node_count, points, edges, stations, links, towns, borders, label_widths: label_widths.to_vec() })
+    let label_order = label_order(towns, stations)
+    .Some(Map { node_count, points, edges, stations, links, towns, borders, label_widths: label_widths.to_vec(), label_order })
 }
 
 fn is_amount(x: f32) -> bool { std.f32.is_finite(x) && x >= 0.0 }

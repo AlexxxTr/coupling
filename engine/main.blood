@@ -14,3 +14,13 @@ pub fn eng_free(hd: u64) { close_map(hd) }
 pub fn eng_frame(hd: u64, cx: f64, cy: f64, zoom: f64, w: f64, h: f64, mut out: [f32]) -> u32 {
     draw_frame(hd, cx, cy, zoom, w, h, mut out)
 }
+
+@export("eng_hit_test")
+pub fn eng_hit_test(hd: u64, cx: f64, cy: f64, zoom: f64, w: f64, h: f64, x: f64, y: f64) -> i32 {
+    station_near(hd, cx, cy, zoom, w, h, x, y)
+}
+
+@export("eng_fit")
+pub fn eng_fit(hd: u64, stations: [u32], w: f64, h: f64, padding: f64, mut out: [f64]) -> u32 {
+    fit_stations(hd, stations, w, h, padding, mut out)
+}
