@@ -1,0 +1,1 @@
+{"exception":"JourneyNotFoundException","message":"Could not find journey with id 'BE.NMBS.IC99999' at 2026-12-31T17:00. Vehicle not found in GTFS data","at":"GtfsVehicleJourneyClient.java:44","stackTrace":[]}

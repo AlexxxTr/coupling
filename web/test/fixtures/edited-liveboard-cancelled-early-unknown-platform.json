@@ -1,0 +1,129 @@
+{
+	"version": "1.4",
+	"timestamp": "1798645026",
+	"station": "Ghent-Sint-Pieters",
+	"stationinfo": {
+		"@id": "http://irail.be/stations/NMBS/008892007",
+		"id": "BE.NMBS.008892007",
+		"name": "Ghent-Sint-Pieters",
+		"locationX": "3.710675",
+		"locationY": "51.035896",
+		"standardname": "Gent-Sint-Pieters"
+	},
+	"departures": {
+		"number": "3",
+		"departure": [
+			{
+				"id": "0",
+				"station": "Geraardsbergen",
+				"stationinfo": {
+					"@id": "http://irail.be/stations/NMBS/008895505",
+					"id": "BE.NMBS.008895505",
+					"name": "Geraardsbergen",
+					"locationX": "3.872328",
+					"locationY": "50.771137",
+					"standardname": "Geraardsbergen"
+				},
+				"time": "1798645020",
+				"delay": "-60",
+				"canceled": "0",
+				"left": "0",
+				"isExtra": "0",
+				"vehicle": "BE.NMBS.P8972",
+				"vehicleinfo": {
+					"name": "BE.NMBS.P8972",
+					"shortname": "P 8972",
+					"number": "8972",
+					"type": "P",
+					"locationX": "0",
+					"locationY": "0",
+					"@id": "http://irail.be/vehicle/P8972"
+				},
+				"platform": "10",
+				"platforminfo": {
+					"name": "10",
+					"normal": "1"
+				},
+				"occupancy": {
+					"@id": "http://api.irail.be/terms/low",
+					"name": "low"
+				},
+				"departureConnection": "http://irail.be/connections/8892007/20261230/P8972"
+			},
+			{
+				"id": "1",
+				"station": "Oostende",
+				"stationinfo": {
+					"@id": "http://irail.be/stations/NMBS/008891702",
+					"id": "BE.NMBS.008891702",
+					"name": "Oostende",
+					"locationX": "2.925809",
+					"locationY": "51.228212",
+					"standardname": "Oostende"
+				},
+				"time": "1798645140",
+				"delay": "0",
+				"canceled": "1",
+				"left": "0",
+				"isExtra": "0",
+				"vehicle": "BE.NMBS.IC537",
+				"vehicleinfo": {
+					"name": "BE.NMBS.IC537",
+					"shortname": "IC 537",
+					"number": "537",
+					"type": "IC",
+					"locationX": "0",
+					"locationY": "0",
+					"@id": "http://irail.be/vehicle/IC537"
+				},
+				"platform": "?",
+				"platforminfo": {
+					"name": "?",
+					"normal": "1"
+				},
+				"occupancy": {
+					"@id": "http://api.irail.be/terms/low",
+					"name": "low"
+				},
+				"departureConnection": "http://irail.be/connections/8892007/20261230/IC537"
+			},
+			{
+				"id": "2",
+				"station": "Lokeren",
+				"stationinfo": {
+					"@id": "http://irail.be/stations/NMBS/008894201",
+					"id": "BE.NMBS.008894201",
+					"name": "Lokeren",
+					"locationX": "3.987794",
+					"locationY": "51.108062",
+					"standardname": "Lokeren"
+				},
+				"time": "1798645260",
+				"delay": "300",
+				"canceled": "0",
+				"left": "0",
+				"isExtra": "0",
+				"vehicle": "BE.NMBS.S53666",
+				"vehicleinfo": {
+					"name": "BE.NMBS.S53666",
+					"shortname": "S53 666",
+					"number": "666",
+					"type": "S53",
+					"locationX": "0",
+					"locationY": "0",
+					"@id": "http://irail.be/vehicle/S53666"
+				},
+				"platform": "5",
+				"platforminfo": {
+					"name": "5",
+					"normal": "1"
+				},
+				"occupancy": {
+					"@id": "http://api.irail.be/terms/low",
+					"name": "low"
+				},
+				"departureConnection": "http://irail.be/connections/8892007/20261230/S53666"
+			}
+		]
+	}
+}

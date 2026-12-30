@@ -1,0 +1,189 @@
+{
+	"version": "1.4",
+	"timestamp": "1798645097",
+	"vehicle": "BE.NMBS.IC508",
+	"vehicleinfo": {
+		"name": "BE.NMBS.IC508",
+		"shortname": "IC 508",
+		"number": "508",
+		"type": "IC",
+		"locationX": "2.925809",
+		"locationY": "51.228212",
+		"@id": "http://irail.be/vehicle/IC508"
+	},
+	"stops": {
+		"number": "5",
+		"stop": [
+			{
+				"id": "0",
+				"station": "Oostende",
+				"stationinfo": {
+					"@id": "http://irail.be/stations/NMBS/008891702",
+					"id": "BE.NMBS.008891702",
+					"name": "Oostende",
+					"locationX": "2.925809",
+					"locationY": "51.228212",
+					"standardname": "Oostende"
+				},
+				"time": "1798702920",
+				"platform": "?",
+				"platforminfo": {
+					"name": "?",
+					"normal": "1"
+				},
+				"scheduledDepartureTime": "1798702920",
+				"scheduledArrivalTime": "1798702920",
+				"delay": "0",
+				"canceled": "0",
+				"departureDelay": "0",
+				"departureCanceled": "0",
+				"arrivalDelay": "0",
+				"arrivalCanceled": "0",
+				"left": "0",
+				"arrived": "0",
+				"isExtraStop": "0",
+				"occupancy": {
+					"@id": "http://api.irail.be/terms/unknown",
+					"name": "unknown"
+				},
+				"departureConnection": "http://irail.be/connections/8891702/20261231/IC508"
+			},
+			{
+				"id": "1",
+				"station": "Brugge",
+				"stationinfo": {
+					"@id": "http://irail.be/stations/NMBS/008891009",
+					"id": "BE.NMBS.008891009",
+					"name": "Brugge",
+					"locationX": "3.216726",
+					"locationY": "51.197226",
+					"standardname": "Brugge"
+				},
+				"time": "1798703880",
+				"platform": "?",
+				"platforminfo": {
+					"name": "?",
+					"normal": "1"
+				},
+				"scheduledDepartureTime": "1798703880",
+				"scheduledArrivalTime": "1798703700",
+				"delay": "360",
+				"canceled": "0",
+				"departureDelay": "360",
+				"departureCanceled": "0",
+				"arrivalDelay": "300",
+				"arrivalCanceled": "0",
+				"left": "0",
+				"arrived": "0",
+				"isExtraStop": "0",
+				"occupancy": {
+					"@id": "http://api.irail.be/terms/low",
+					"name": "low"
+				},
+				"departureConnection": "http://irail.be/connections/8891009/20261231/IC508"
+			},
+			{
+				"id": "2",
+				"station": "Ghent-Sint-Pieters",
+				"stationinfo": {
+					"@id": "http://irail.be/stations/NMBS/008892007",
+					"id": "BE.NMBS.008892007",
+					"name": "Ghent-Sint-Pieters",
+					"locationX": "3.710675",
+					"locationY": "51.035896",
+					"standardname": "Gent-Sint-Pieters"
+				},
+				"time": "1798705560",
+				"platform": "?",
+				"platforminfo": {
+					"name": "?",
+					"normal": "1"
+				},
+				"scheduledDepartureTime": "1798705560",
+				"scheduledArrivalTime": "1798705200",
+				"delay": "0",
+				"canceled": "1",
+				"departureDelay": "0",
+				"departureCanceled": "1",
+				"arrivalDelay": "0",
+				"arrivalCanceled": "1",
+				"left": "0",
+				"arrived": "0",
+				"isExtraStop": "0",
+				"occupancy": {
+					"@id": "http://api.irail.be/terms/low",
+					"name": "low"
+				},
+				"departureConnection": "http://irail.be/connections/8892007/20261231/IC508"
+			},
+			{
+				"id": "3",
+				"station": "Brussels-South/Brussels-Midi",
+				"stationinfo": {
+					"@id": "http://irail.be/stations/NMBS/008814001",
+					"id": "BE.NMBS.008814001",
+					"name": "Brussels-South/Brussels-Midi",
+					"locationX": "4.336531",
+					"locationY": "50.835707",
+					"standardname": "Brussel-Zuid/Bruxelles-Midi"
+				},
+				"time": "1798707360",
+				"platform": "?",
+				"platforminfo": {
+					"name": "?",
+					"normal": "1"
+				},
+				"scheduledDepartureTime": "1798707360",
+				"scheduledArrivalTime": "1798707180",
+				"delay": "0",
+				"canceled": "1",
+				"departureDelay": "0",
+				"departureCanceled": "1",
+				"arrivalDelay": "0",
+				"arrivalCanceled": "0",
+				"left": "0",
+				"arrived": "0",
+				"isExtraStop": "0",
+				"occupancy": {
+					"@id": "http://api.irail.be/terms/low",
+					"name": "low"
+				},
+				"departureConnection": "http://irail.be/connections/8814001/20261231/IC508"
+			},
+			{
+				"id": "4",
+				"station": "Brussels-Central",
+				"stationinfo": {
+					"@id": "http://irail.be/stations/NMBS/008813003",
+					"id": "BE.NMBS.008813003",
+					"name": "Brussels-Central",
+					"locationX": "4.356801",
+					"locationY": "50.845658",
+					"standardname": "Brussel-Centraal/Bruxelles-Central"
+				},
+				"time": "1798707660",
+				"platform": "?",
+				"platforminfo": {
+					"name": "?",
+					"normal": "1"
+				},
+				"scheduledDepartureTime": "1798707660",
+				"scheduledArrivalTime": "1798707600",
+				"delay": "0",
+				"canceled": "1",
+				"departureDelay": "0",
+				"departureCanceled": "1",
+				"arrivalDelay": "0",
+				"arrivalCanceled": "1",
+				"left": "0",
+				"arrived": "0",
+				"isExtraStop": "0",
+				"occupancy": {
+					"@id": "http://api.irail.be/terms/low",
+					"name": "low"
+				},
+				"departureConnection": "http://irail.be/connections/8813003/20261231/IC508"
+			}
+		]
+	}
+}

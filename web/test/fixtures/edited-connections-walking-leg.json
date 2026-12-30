@@ -1,0 +1,164 @@
+{
+	"version": "1.4",
+	"timestamp": "1798645074",
+	"connection": [
+		{
+			"id": "0",
+			"departure": {
+				"delay": "0",
+				"station": "Ghent-Sint-Pieters",
+				"stationinfo": {
+					"@id": "http://irail.be/stations/NMBS/008892007",
+					"id": "BE.NMBS.008892007",
+					"name": "Ghent-Sint-Pieters",
+					"locationX": "3.710675",
+					"locationY": "51.035896",
+					"standardname": "Gent-Sint-Pieters"
+				},
+				"time": "1798706460",
+				"vehicle": "BE.NMBS.IC2808",
+				"vehicleinfo": {
+					"name": "BE.NMBS.IC2808",
+					"shortname": "IC 2808",
+					"number": "2808",
+					"type": "IC",
+					"locationX": "0",
+					"locationY": "0",
+					"@id": "http://irail.be/vehicle/IC2808"
+				},
+				"platform": "10",
+				"platforminfo": {
+					"name": "10",
+					"normal": "1"
+				},
+				"canceled": "0",
+				"stops": {
+					"number": "0",
+					"stop": []
+				},
+				"departureConnection": "http://irail.be/connections/8892007/20261231/IC2808",
+				"direction": {
+					"name": "Liège-Guillemins"
+				},
+				"left": "0",
+				"walking": "0",
+				"occupancy": {
+					"@id": "http://api.irail.be/terms/low",
+					"name": "low"
+				}
+			},
+			"arrival": {
+				"delay": "0",
+				"station": "Liège-Guillemins",
+				"stationinfo": {
+					"@id": "http://irail.be/stations/NMBS/008841004",
+					"id": "BE.NMBS.008841004",
+					"name": "Liège-Guillemins",
+					"locationX": "5.566695",
+					"locationY": "50.62455",
+					"standardname": "Liège-Guillemins"
+				},
+				"time": "1798711860",
+				"platform": "?",
+				"platforminfo": {
+					"name": "?",
+					"normal": "1"
+				},
+				"canceled": "0",
+				"arrived": "0",
+				"walking": "1"
+			},
+			"vias": {
+				"number": "1",
+				"via": [
+					{
+						"id": "0",
+						"arrival": {
+							"delay": "0",
+							"station": "Brussels-South/Brussels-Midi",
+							"stationinfo": {
+								"@id": "http://irail.be/stations/NMBS/008814001",
+								"id": "BE.NMBS.008814001",
+								"name": "Brussels-South/Brussels-Midi",
+								"locationX": "4.336531",
+								"locationY": "50.835707",
+								"standardname": "Brussel-Zuid/Bruxelles-Midi"
+							},
+							"time": "1798708080",
+							"vehicle": "BE.NMBS.IC2808",
+							"vehicleinfo": {
+								"name": "BE.NMBS.IC2808",
+								"shortname": "IC 2808",
+								"number": "2808",
+								"type": "IC",
+								"locationX": "0",
+								"locationY": "0",
+								"@id": "http://irail.be/vehicle/IC2808"
+							},
+							"platform": "8",
+							"platforminfo": {
+								"name": "8",
+								"normal": "1"
+							},
+							"canceled": "0",
+							"direction": {
+								"name": "Liège-Guillemins"
+							},
+							"arrived": "0",
+							"walking": "0",
+							"departureConnection": "http://irail.be/connections/8814001/20261231/IC2808"
+						},
+						"departure": {
+							"delay": "0",
+							"station": "Brussels-South/Brussels-Midi",
+							"stationinfo": {
+								"@id": "http://irail.be/stations/NMBS/008814001",
+								"id": "BE.NMBS.008814001",
+								"name": "Brussels-South/Brussels-Midi",
+								"locationX": "4.336531",
+								"locationY": "50.835707",
+								"standardname": "Brussel-Zuid/Bruxelles-Midi"
+							},
+							"time": "1798709100",
+							"platform": "?",
+							"platforminfo": {
+								"name": "?",
+								"normal": "1"
+							},
+							"canceled": "0",
+							"stops": {
+								"number": "0",
+								"stop": []
+							},
+							"left": "0",
+							"walking": "1",
+							"occupancy": {
+								"@id": "http://api.irail.be/terms/unknown",
+								"name": "unknown"
+							}
+						},
+						"timebetween": "1020",
+						"station": "Brussels-South/Brussels-Midi",
+						"stationinfo": {
+							"@id": "http://irail.be/stations/NMBS/008814001",
+							"id": "BE.NMBS.008814001",
+							"name": "Brussels-South/Brussels-Midi",
+							"locationX": "4.336531",
+							"locationY": "50.835707",
+							"standardname": "Brussel-Zuid/Bruxelles-Midi"
+						}
+					}
+				]
+			},
+			"duration": "5400",
+			"remarks": {
+				"number": "0",
+				"remark": []
+			},
+			"alerts": {
+				"number": "0",
+				"alert": []
+			}
+		}
+	]
+}
