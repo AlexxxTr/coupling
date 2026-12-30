@@ -34,6 +34,17 @@ The site is then on http://localhost:3000. Set `COUPLING_PORT` for another port.
 
 To stop it: `docker compose down`.
 
+## Before putting it on the internet
+
+The site is made to run on your own computer or network. For everyone to use it, these still need to be done:
+
+- **Limit requests per visitor**, at the proxy or in the app. The whole site shares 3 requests per second to iRail, so one visitor who asks for many different trains can now block the train data for all others. In the app this needs the visitor's own address. Behind a proxy, set adapter-node's [`ADDRESS_HEADER`](https://svelte.dev/docs/kit/adapter-node) for that (such as `X-Forwarded-For`, with `XFF_DEPTH` for the number of proxies), or everyone seems to be the proxy. Only set it when visitors can't get around the proxy: they could then make up an address.
+- **Add a Content-Security-Policy.** It has to allow WebAssembly for the map (`script-src 'self' 'wasm-unsafe-eval'`) and SvelteKit's own inline script, which its `csp` option takes care of. The other security headers are set in `web/src/hooks.server.ts`, but only for pages. Files such as the scripts and the map get none, so let the proxy add `X-Content-Type-Options: nosniff` to those.
+- **Use HTTPS**, at the proxy: the container only speaks HTTP.
+- **Run one container only.** The cache and the limit on requests to iRail live in its memory, so a second one would double the requests.
+
+`web/static/robots.txt` asks search engines to stay away from the pages that ask iRail for data. That stops nobody who ignores it.
+
 ## Refreshing the map data
 
 Tracks, stations, towns and borders are stored in `web/static/map`. To make them again from the newest data:

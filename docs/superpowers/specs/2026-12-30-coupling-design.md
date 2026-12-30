@@ -198,11 +198,13 @@ works on reload:
   - send a User-Agent that identifies Coupling, with a contact address:
     `Coupling/0.1 (https://github.com/AlexxxTr/coupling; alexander.truyaert@outlook.com)`,
     set in one config value
-  - cache answers in memory (station list: a day; liveboard: about 30 s;
-    vehicle: about 30 s; connections: about 60 s)
+  - cache answers in memory (liveboard: about 30 s; vehicle: about 30 s;
+    connections: about 60 s). The station list is not asked for here: it is
+    part of `map-meta.json`, a static file made by the data script
   - merge identical requests that are already in progress
   - stay under a global limit of about 3 requests per second, and serve
-    stale data or a friendly message when over it
+    stale data or a friendly message when over it. Stale data has a maximum
+    age: 15 minutes for liveboards, 60 minutes for vehicles and connections
 - Liveboards refresh only while the page is open and visible, about once a
   minute, plus a manual "refresh" button.
 - **Colours:** red is reserved for a single train. Each journey gets one
