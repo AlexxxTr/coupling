@@ -34,13 +34,34 @@ describe('searchStations', () => {
 	});
 
 	test('names starting with the query come first', () => {
-		const found = names('saint', 50);
-		expect(found.length).toBeGreaterThan(5);
-		const starts = found.map((name) => name.startsWith('Saint'));
+		const starts = searchStations('saint', 50).map(({ name, altNames }) =>
+			[name, ...altNames].some((text) => text.startsWith('Saint'))
+		);
+		expect(starts).toContain(true);
+		expect(starts).toContain(false);
 		expect(starts).toEqual([...starts].sort((a, b) => Number(b) - Number(a)));
+	});
 
-		// Mons is bigger, but only an alternative name of it starts with "berg".
-		expect(names('berg', 20).indexOf('Mons')).toBeGreaterThan(0);
+	test('names in other languages count as much as the name we show', () => {
+		// Bergen is the Dutch name of Mons, which is busier than any station called Berg….
+		expect(names('berg')[0]).toBe('Mons');
+	});
+
+	test.each([
+		['gent', ['Ghent-Sint-Pieters', 'Ghent-Dampoort', 'Gentbrugge']],
+		['liege', ['Liège-Guillemins', 'Liège-Carré', 'Liège-Saint-Lambert']],
+		['luik', ['Liège-Guillemins', 'Liège-Carré', 'Liège-Saint-Lambert']]
+	])('%j gives the busiest first, then by name', (query, expected) => {
+		expect(names(query)).toEqual(expected);
+	});
+
+	test.each(['antwerp', 'antwerpen', 'anvers'])('%j gives Antwerp-Central first', (query) => {
+		expect(names(query).slice(0, 2)).toEqual(['Antwerp-Central', 'Antwerp-Berchem']);
+	});
+
+	test.each(['Gentbrugge', 'Mons', 'Halle', 'Aalst'])('the exact name %j comes first', (name) => {
+		expect(names(name)[0]).toBe(name);
+		expect(names(name.toLowerCase())[0]).toBe(name);
 	});
 
 	test.each(['', '   ', '-', "'./"])('an empty query (%j) gives []', (query) => {
@@ -81,8 +102,9 @@ describe('searchStations', () => {
 	});
 
 	test('every full name finds its own station first', () => {
-		for (const { id, name } of meta.stations) {
-			expect(searchStations(name, 1)[0]?.id, name).toBe(id);
+		expect(meta.stations).toHaveLength(715);
+		for (const { id, name, altNames } of meta.stations) {
+			for (const text of [name, ...altNames]) expect(searchStations(text, 1)[0]?.id, text).toBe(id);
 		}
 	});
 
