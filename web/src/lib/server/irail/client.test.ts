@@ -189,6 +189,20 @@ describe('requests', () => {
     await expect(getBoard(GHENT_ID)).rejects.toBeInstanceOf(UnavailableError);
   });
 
+  it('stops the download of an error page', async () => {
+    let downloadController: Dispatcher.DispatchController | undefined;
+    askedFor('liveboard').reply(503, 'the start of a long page');
+
+    // The rest of the page never comes.
+    replaceEndOfBody((_, controller) => {
+      downloadController = controller;
+    });
+
+    await expect(setupClient().getBoard(GHENT_ID)).rejects.toBeInstanceOf(UnavailableError);
+
+    expect(downloadController!.aborted).toBe(true);
+  });
+
   it.each([
     ['refused', Object.assign(new Error('connect ECONNREFUSED'), { code: 'ECONNREFUSED' })],
     ['closed by the other side', new errors.SocketError('other side closed')],

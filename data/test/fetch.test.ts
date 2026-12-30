@@ -8,7 +8,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { gzipSync } from 'node:zlib';
 import { errors, Headers, type HeadersInit } from 'undici';
 import {
-  afterEach, describe, expect, test,
+  afterEach, beforeEach, describe, expect, test, vi,
 } from 'vitest';
 import {
   fetchRaw, parseBelgium, parseBorders, parseTowns, parseWays, USER_AGENT,
@@ -150,6 +150,61 @@ describe('fetchRaw', () => {
 
     expect(await readFile(join(directory, 'rail.json'), 'utf8')).toBe(recorded('overpass-rail.json'));
     expect(readRequests()).toHaveLength(9);
+  });
+
+  describe('with fake timers', () => {
+    const SIX_MINUTES_MS = 6 * 60_000;
+
+    /** In real time: `expect.poll` would move the fake clock. */
+    async function waitForFirstRequest(): Promise<void> {
+      if (readRequests().length > 0) return;
+
+      await sleep(1);
+      await waitForFirstRequest();
+    }
+
+    beforeEach(() => {
+      vi.useFakeTimers();
+
+      // Vitest's fake timers don't change this one.
+      vi.spyOn(AbortSignal, 'timeout').mockImplementation((delayMs) => {
+        const aborter = new AbortController();
+        setTimeout(() => aborter.abort(new DOMException('Too late', 'TimeoutError')), delayMs);
+
+        return aborter.signal;
+      });
+    });
+
+    afterEach(() => {
+      vi.useRealTimers();
+      vi.restoreAllMocks();
+    });
+
+    test('gives up on an answer after 6 minutes, and tries again', async () => {
+      const directory = await tempDirectory();
+
+      askedOverpassFor(RAIL_QUERY_PART)
+        .reply(200, 'too late', JSON_ANSWER)
+        .delay(2 * SIX_MINUTES_MS);
+
+      answerEverything();
+
+      const download = fetchRaw(directory, { pauseMs: 0 });
+      await waitForFirstRequest();
+
+      const firstSignal: AbortSignal = vi.mocked(AbortSignal.timeout).mock.results[0]!.value;
+
+      await vi.advanceTimersByTimeAsync(SIX_MINUTES_MS - 1);
+      expect(firstSignal.aborted).toBe(false);
+
+      await vi.advanceTimersByTimeAsync(1);
+      expect(firstSignal.aborted).toBe(true);
+
+      await download;
+
+      expect(readRequests()).toHaveLength(6);
+      expect(await readFile(join(directory, 'rail.json'), 'utf8')).toBe(recorded('overpass-rail.json'));
+    });
   });
 
   test.each([

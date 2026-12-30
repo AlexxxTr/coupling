@@ -2,10 +2,11 @@
 // requests, and a request without a prepared answer, or a prepared answer without a request, fails
 // the test.
 // web/test/network.ts does the same for the website.
+import { setImmediate as nextTurn } from 'node:timers/promises';
 import {
   MockAgent, mockErrors, setGlobalDispatcher, type Dispatcher,
 } from 'undici';
-import { afterEach } from 'vitest';
+import { afterAll, afterEach } from 'vitest';
 
 let currentAgent: MockAgent;
 let unexpectedRequests: string[];
@@ -13,6 +14,17 @@ let unexpectedRequests: string[];
 /** Prepares answers and knows which requests were made. Every test gets a new one. */
 export default function mockAgent(): MockAgent {
   return currentAgent;
+}
+
+/**
+ * What went wrong since the test started, or since this was last called. Whoever takes it keeps it
+ * from failing the test: only network.test.ts does that.
+ */
+export function takeUnexpectedRequests(): string[] {
+  const takenRequests = unexpectedRequests;
+  unexpectedRequests = [];
+
+  return takenRequests;
 }
 
 /** Does the same as `handler`. For an interceptor that wants to change only a part of it. */
@@ -55,20 +67,29 @@ globalThis.fetch = async (input) => {
   throw new Error(problem);
 };
 
+function failOnUnexpectedRequests(problem: string): void {
+  const requests = takeUnexpectedRequests();
+  if (requests.length > 0) throw new Error(`${problem}:\n${requests.join('\n')}`);
+}
+
 startWithoutAnswers();
 
 afterEach(async () => {
   const finishedAgent = currentAgent;
-  const refused = unexpectedRequests;
-  startWithoutAnswers();
 
   try {
-    if (refused.length > 0) {
-      throw new Error(`This test made requests that it has no answer for:\n${refused.join('\n')}`);
-    }
-
+    failOnUnexpectedRequests('This test made requests that it has no answer for');
     finishedAgent.assertNoPendingInterceptors();
   } finally {
+    startWithoutAnswers();
     await finishedAgent.close();
   }
+});
+
+// Runs after the hooks of the test file itself.
+afterAll(async () => {
+  // A request that was only just made has not been refused yet.
+  await nextTurn();
+
+  failOnUnexpectedRequests('Requests were made after the last test of this file');
 });
