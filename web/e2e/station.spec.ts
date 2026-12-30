@@ -85,6 +85,21 @@ test.describe('without JavaScript', () => {
 		);
 	});
 
+	test('the journey form still has what was filled in after Back', async ({ page }) => {
+		await page.goto('/');
+		await page.getByLabel('From').fill('gent sint');
+		await page.getByLabel('To', { exact: true }).fill('luik');
+		await page.getByLabel('Date').fill('2026-12-31');
+		await page.getByLabel('Time').fill('09:00');
+		await page.getByLabel('Arrive by').check();
+		await page.getByRole('button', { name: 'Find journeys' }).click();
+		await expect(page).toHaveURL(/journey/);
+		await page.goBack();
+		await expect(page.getByLabel('Date')).toHaveValue('2026-12-31');
+		await expect(page.getByLabel('Time')).toHaveValue('09:00');
+		await expect(page.getByLabel('Arrive by')).toBeChecked();
+	});
+
 	test('on a phone the whole list can be scrolled into view', async ({ page }) => {
 		await page.setViewportSize({ width: 390, height: 844 });
 		await page.goto(GHENT);

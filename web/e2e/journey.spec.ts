@@ -297,16 +297,85 @@ test.describe('the form on the journey page', () => {
 		await expect(page.getByLabel('From')).toHaveValue('Ghent-Sint-Pieters');
 	});
 
-	test('keeps a change that was not sent when coming back', async ({ page }) => {
-		await open(page, MORNING);
-		await page.getByText('Change this search').click();
-		await page.getByLabel('Time').fill('15:30');
-		await cards(page).first().getByRole('link', { name: 'IC 508' }).click();
-		await expect(page).toHaveURL('/train/IC508?date=2026-12-31');
-		await page.goBack();
-		await expect(page).toHaveURL(MORNING);
-		await expect(field(page, 'time')).toHaveValue('15:30');
-		await expect(field(page, 'date')).toHaveValue('2026-12-31');
+	/** The form has two searches to choose from in these tests, and must show the one in the address. */
+	async function expectAllToSay(page: Page, url: string) {
+		const isEarlier = url === EARLIER;
+		// The form sends its fields in another order than our links do.
+		const sorted = (search: string) => [...new URLSearchParams(search)].map(String).sort().join();
+		await expect(page).toHaveURL(({ search }) => sorted(search) === sorted(url.split('?')[1]!));
+		await expect(page.getByRole('heading', { level: 1 })).toHaveText(
+			`${isEarlier ? 'Ghent-Sint-Pieters' : 'Brugge'} to Liège-Guillemins`
+		);
+		await expect(main(page)).toContainText(isEarlier ? 'arriving by 10:58' : 'leaving from 09:00');
+		await expect(page.locator('form[action="/journey"] [role=combobox]').first()).toHaveValue(
+			isEarlier ? 'Ghent-Sint-Pieters' : 'Brugge'
+		);
+		await expect(field(page, 'from')).toHaveValue(isEarlier ? GHENT : '008891009');
+		await expect(field(page, 'time')).toHaveValue(isEarlier ? '10:58' : '09:00');
+		await expect(field(page, 'by').and(page.locator(':checked'))).toHaveValue(isEarlier ? 'arrival' : 'departure');
+	}
+
+	for (const how of ['typed', 'picked'] as const) {
+		test(`says what the address says after Back, Forward and a reload (station ${how})`, async ({ page }) => {
+			const reload = async () => {
+				await page.reload();
+				await page.waitForLoadState('networkidle');
+			};
+			await open(page, EARLIER);
+			await page.getByText('Change this search').click();
+			await page.getByLabel('From').fill('brugge');
+			if (how === 'picked') await page.getByRole('option', { name: 'Brugge', exact: true }).click();
+			await page.getByLabel('Time').fill('09:00');
+			await page.getByLabel('Depart at').check();
+			await page.getByRole('button', { name: 'Find journeys' }).click();
+			await expectAllToSay(page, MISSED_CHANGE);
+			await page.goBack();
+			await expectAllToSay(page, EARLIER);
+			await page.goForward();
+			await expectAllToSay(page, MISSED_CHANGE);
+			await reload();
+			await expectAllToSay(page, MISSED_CHANGE);
+			await page.goBack();
+			await expectAllToSay(page, EARLIER);
+			await reload();
+			await expectAllToSay(page, EARLIER);
+		});
+	}
+
+	for (const [where, leave] of [
+		['Later', (page: Page) => page.getByRole('link', { name: 'Later' }).click()],
+		['a train', (page: Page) => cards(page).first().getByRole('link', { name: /^IC / }).first().click()]
+	] as const) {
+		test(`forgets a change that was not sent after ${where} and Back`, async ({ page }) => {
+			await open(page, EARLIER);
+			await page.getByText('Change this search').click();
+			await page.getByLabel('From').fill('brugge');
+			await page.getByLabel('Time').fill('15:30');
+			await page.getByLabel('Depart at').check();
+			await leave(page);
+			await expect(page).not.toHaveURL(EARLIER);
+			await page.goBack();
+			await expectAllToSay(page, EARLIER);
+		});
+	}
+
+	test.describe('without JavaScript', () => {
+		test.use({ javaScriptEnabled: false });
+
+		test('says what the address says after Back', async ({ page }) => {
+			await page.goto(EARLIER);
+			await page.getByText('Change this search').click();
+			await page.getByLabel('From').fill('brugge');
+			await page.getByLabel('Time').fill('09:00');
+			await page.getByLabel('Depart at').check();
+			await page.getByRole('button', { name: 'Find journeys' }).click();
+			await expect(page).toHaveURL(MISSED_CHANGE);
+			await page.goBack();
+			await expect(page).toHaveURL(EARLIER);
+			await expect(page.getByLabel('From')).toHaveValue('Ghent-Sint-Pieters');
+			await expect(field(page, 'time')).toHaveValue('10:58');
+			await expect(page.getByLabel('Arrive by')).toBeChecked();
+		});
 	});
 });
 

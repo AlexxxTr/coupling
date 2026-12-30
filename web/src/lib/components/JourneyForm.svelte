@@ -7,6 +7,7 @@
 
 	The props are what the form starts with. What the visitor changes comes back with the browser's
 	Back button and after a reload; the rest is then as the props say, so an old time doesn't return.
+	With `followsAddress`, nothing comes back: after every navigation the form is as the props say.
 -->
 <script lang="ts">
 	import { untrack } from 'svelte';
@@ -24,7 +25,7 @@
 	interface Props extends Partial<Entries> {
 		date: string;
 		time: string;
-		/** Take over the new props at every navigation, instead of keeping what the visitor filled in. */
+		/** For a page whose address is a search: the form always shows that search. */
 		followsAddress?: boolean;
 	}
 	let { from, to, by = 'departure', date, time, followsAddress = false }: Props = $props();
@@ -35,8 +36,9 @@
 	let start = untrack(fromProps);
 	let entries = $state<Entries>(untrack(fromProps));
 
-	/** Only what the visitor changed. */
+	/** Only what the visitor changed, as far as it must be kept. */
 	function changes(): Partial<Entries> {
+		if (followsAddress) return {};
 		const now = $state.snapshot(entries);
 		const isChanged = (name: string) =>
 			JSON.stringify(now[name as keyof Entries]) !== JSON.stringify(start[name as keyof Entries]);
@@ -53,11 +55,12 @@
 		capture: changes,
 		restore: startAgain,
 		// After a navigation to a new page in the history that also has this form.
-		reset: () => startAgain(followsAddress ? {} : changes())
+		reset: () => startAgain(changes())
 	});
 </script>
 
-<form action="/journey">
+<!-- Without JavaScript, `autocomplete` stops the browser from putting old values back itself. -->
+<form action="/journey" autocomplete={followsAddress ? 'off' : undefined}>
 	<StationSearch label="From" name="from" bind:text={entries.from.text} bind:chosen={entries.from.chosen} required />
 	<StationSearch label="To" name="to" bind:text={entries.to.text} bind:chosen={entries.to.chosen} required />
 	<fieldset>

@@ -66,10 +66,18 @@ describe('the address', () => {
 		['typed text', FULL.replace('008892007', 'gent+sint').replace('008841004', '%20Luik%20'), FULL],
 		['a full name', FULL.replace('008892007', 'Ghent-Sint-Pieters'), FULL],
 		['no by', FULL.replace('&by=departure', ''), FULL],
-		['an unknown by', FULL.replace('by=departure', 'by=banana'), FULL]
+		['an unknown by', FULL.replace('by=departure', 'by=banana'), FULL],
+		['a second value', `${FULL}&from=008813003`, FULL],
+		['an unknown parameter', `${FULL}&utm_source=x`, FULL],
+		['an unknown parameter instead of by', FULL.replace('by=departure', 'x=1'), FULL]
 	])('%s goes to the clean address, without asking iRail', async (_, path, location) => {
 		await expect(open(path)).rejects.toMatchObject({ status: 307, location });
 		expect(getJourneys).not.toHaveBeenCalled();
+	});
+
+	test('the order in which the form sends its fields is clean too', async () => {
+		await open('/journey?from=008892007&to=008841004&by=departure&date=2026-12-31&time=09%3A00');
+		expect(getJourneys).toHaveBeenCalledOnce();
 	});
 
 	test('without date and time it is now in Belgium', async () => {

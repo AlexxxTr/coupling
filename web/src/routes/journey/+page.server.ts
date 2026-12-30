@@ -35,7 +35,10 @@ export const load: PageServerLoad = async ({ url, locals, depends, setHeaders })
 
 	// One address per search, that means the same tomorrow or for someone else.
 	const search = { from: from.chosen.id, to: to.chosen.id, date, time, by } as const;
-	const isClean = Object.entries(search).every(([name, value]) => url.searchParams.get(name) === value);
+	// The order doesn't matter: the form has its own. A second value or an unknown parameter does.
+	const isClean =
+		url.searchParams.size === Object.keys(search).length &&
+		Object.entries(search).every(([name, value]) => url.searchParams.get(name) === value);
 	if (!isClean) redirect(307, journeyUrl(search));
 
 	if (search.from === search.to) return { ...shared, problem: 'same' as const };
