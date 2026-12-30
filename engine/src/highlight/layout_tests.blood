@@ -1,21 +1,21 @@
 namespace engine.highlight
 
-priv fn pairs_without_path(words: [u32]) -> u32 fails { engine.map.InvalidFile, MalformedWords } {
+priv fn count_pathless_pairs(words: [u32]) -> u32 fails { engine.map.InvalidFile, MalformedWords } {
     let map_engine = engine.testing.tiny_engine()?
     map_engine.show_routes(words)?
 }
 
 test "stop pairs without a path along the tracks are counted" {
-    assert pairs_without_path([2u32, 11, 2, 0, 2, 0, 1, 1, 2, 1, 2, 12, 1, 0, 2, 0, 2])? == 0
+    assert count_pathless_pairs([2u32, 11, 2, 0, 2, 0, 1, 1, 2, 1, 2, 12, 1, 0, 2, 0, 2])? == 0
     // D is off the map.
-    assert pairs_without_path(engine.testing.one_leg(10, [0u32, 3]))? == 1
-    assert pairs_without_path(engine.testing.one_leg(10, [3u32, 0]))? == 1
+    assert count_pathless_pairs(engine.testing.one_leg(10, [0u32, 3]))? == 1
+    assert count_pathless_pairs(engine.testing.one_leg(10, [3u32, 0]))? == 1
 }
 
 test "legs of one stop or none, and a stop named twice, have no pair without a path" {
-    assert pairs_without_path(engine.testing.one_leg(10, [3u32]))? == 0
-    assert pairs_without_path(engine.testing.one_leg(10, []))? == 0
-    assert pairs_without_path([1u32, 10, 0])? == 0
-    assert pairs_without_path(engine.testing.one_leg(10, [0u32, 0, 2]))? == 0
-    assert pairs_without_path(engine.testing.one_leg(10, [3u32, 3]))? == 0
+    assert count_pathless_pairs(engine.testing.one_leg(10, [3u32]))? == 0
+    assert count_pathless_pairs(engine.testing.one_leg(10, []))? == 0
+    assert count_pathless_pairs([1u32, 10, 0])? == 0
+    assert count_pathless_pairs(engine.testing.one_leg(10, [0u32, 0, 2]))? == 0
+    assert count_pathless_pairs(engine.testing.one_leg(10, [3u32, 3]))? == 0
 }

@@ -26,7 +26,7 @@ priv const TOWNS_AT: u64 = 97
 pub const BORDERS_AT: u64 = 103
 pub const BORDER_POINTS_AT: u64 = 112
 
-/// The first word of an item.
+/// The position of the first word of an item.
 pub fn edge_at(edge_number: u64) -> u64 { EDGES_AT + edge_number * 6 }
 pub fn point_at(point_number: u64) -> u64 { POINTS_AT + point_number * 2 }
 pub fn station_at(station_number: u64) -> u64 { STATIONS_AT + station_number * 4 }

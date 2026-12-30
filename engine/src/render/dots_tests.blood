@@ -65,7 +65,7 @@ test "every stop has one dot and one name, also with several layers" {
     assert engine.testing.with_style(commands, engine.testing.ROUTE_STOP).len() == 4
 
     // Ends first: A and C, then D. Then B. The towns are in the way of A and B, and give way.
-    assert engine.testing.labels_of(commands) == [2u32, 4, 5, 3]
+    assert engine.testing.label_numbers_of(commands) == [2u32, 4, 5, 3]
 }
 
 test "route stops show and are named at every zoom" {
@@ -76,7 +76,7 @@ test "route stops show and are named at every zoom" {
     assert engine.testing.with_style(commands, engine.testing.ROUTE_STOP).len() == 2
 
     // The name of D would cover that of C.
-    assert engine.testing.labels_of(commands).view_of()[0..1] == [4u32]
+    assert engine.testing.label_numbers_of(commands).view_of()[0..1] == [4u32]
 }
 
 test "legs of one stop or none, and a stop named twice" {

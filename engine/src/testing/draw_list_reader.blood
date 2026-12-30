@@ -68,6 +68,6 @@ pub fn with_style(commands: [Command], style: u32) -> Vec<Command> {
 }
 
 /// The numbers of the labels, in the order of the draw list.
-pub fn labels_of(commands: [Command]) -> Vec<u32> {
+pub fn label_numbers_of(commands: [Command]) -> Vec<u32> {
     [command.rest[0].to_u32() for command in commands if command.kind == LABEL]
 }

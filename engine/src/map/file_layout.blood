@@ -51,12 +51,12 @@ priv const BORDER_POINT_COUNT: u64 = 2
 @derive(Copy)
 priv struct Section { start: u64, count: u64, item_words: u64 }
 
-/// The first word of an item.
-priv fn first_word_of(section: Section, item_number: u64) -> u64 {
+/// The position of the first word of an item.
+priv fn start_of_item(section: Section, item_number: u64) -> u64 {
     section.start + item_number * section.item_words
 }
 
-priv fn end_of(section: Section) -> u64 { first_word_of(section, section.count) }
+priv fn end_of_section(section: Section) -> u64 { start_of_item(section, section.count) }
 
 priv struct FileLayout {
     node_count: u32
@@ -84,13 +84,13 @@ priv fn read_layout(words: [u32]) -> FileLayout fails { InvalidFile } {
 
     // Counts are below 2^32, so none of these u64 sums can overflow.
     let edges = Section { start: HEADER_WORDS, count: edge_count, item_words: EDGE_WORDS }
-    let points = Section { start: end_of(edges), count: point_count, item_words: POINT_WORDS }
-    let stations = Section { start: end_of(points), count: station_count, item_words: STATION_WORDS }
-    let links = Section { start: end_of(stations), count: link_count, item_words: LINK_WORDS }
-    let towns = Section { start: end_of(links), count: town_count, item_words: TOWN_WORDS }
-    let borders = Section { start: end_of(towns), count: border_count, item_words: BORDER_WORDS }
-    let border_points = Section { start: end_of(borders), count: border_point_count, item_words: POINT_WORDS }
-    if words.len() != end_of(border_points) { fail InvalidFile {} }
+    let points = Section { start: end_of_section(edges), count: point_count, item_words: POINT_WORDS }
+    let stations = Section { start: end_of_section(points), count: station_count, item_words: STATION_WORDS }
+    let links = Section { start: end_of_section(stations), count: link_count, item_words: LINK_WORDS }
+    let towns = Section { start: end_of_section(links), count: town_count, item_words: TOWN_WORDS }
+    let borders = Section { start: end_of_section(towns), count: border_count, item_words: BORDER_WORDS }
+    let border_points = Section { start: end_of_section(borders), count: border_point_count, item_words: POINT_WORDS }
+    if words.len() != end_of_section(border_points) { fail InvalidFile {} }
 
     // Every node is the end of an edge. This also keeps memory per node within the size of the file.
     let node_count = words[NODE_COUNT_AT]

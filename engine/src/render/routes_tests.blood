@@ -28,7 +28,7 @@ test "A to C with allowRestricted 0 goes through B; with 1 it takes the shortcut
 test "A to off-map D draws one dashed line and labels D" {
     for station_numbers in [[0u32, 3], [3u32, 0]] {
         let commands = engine.testing.tiny_view(engine.testing.one_leg(10, station_numbers))?
-        assert engine.testing.labels_of(commands).contains(5)
+        assert engine.testing.label_numbers_of(commands).contains(5)
 
         let lines = engine.testing.with_style(commands, 10)
         assert lines.len() == 2

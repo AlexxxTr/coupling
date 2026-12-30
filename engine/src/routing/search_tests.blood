@@ -6,7 +6,7 @@ priv const SHORTCUT_NUMBER: u64 = 3
 priv const CROSSOVER_NUMBER: u64 = 4
 
 /// The edge numbers of the best path, in order. Edges travelled against their stored direction get 100 added.
-priv fn edges_between(
+priv fn edge_numbers_between(
     file: [u32],
     from_station_number: u32,
     to_station_number: u32,
@@ -17,10 +17,10 @@ priv fn edges_between(
     let path = find_path(mut search, map, graph, allow_restricted, from_station_number, to_station_number)
     let .Some(hops) = path else { return .None }
 
-    .Some(numbers_of(hops))
+    .Some(edge_numbers_of(hops))
 }
 
-priv fn numbers_of(hops: [Hop]) -> Vec<u32> {
+priv fn edge_numbers_of(hops: [Hop]) -> Vec<u32> {
     [if hop.forward { hop.edge_number } else { hop.edge_number + 100 } for hop in hops]
 }
 
@@ -31,14 +31,14 @@ priv fn is_path(edge_numbers: Option<Vec<u32>>, wanted_numbers: [u32]) -> bool {
 
 test "A to C goes through B, or takes the shortcut when restricted track is allowed" {
     let file = engine.testing.tiny_file()
-    assert is_path(edges_between(file, 0, 2, false)?, [0u32, 1])
-    assert is_path(edges_between(file, 0, 2, true)?, [3u32])
+    assert is_path(edge_numbers_between(file, 0, 2, false)?, [0u32, 1])
+    assert is_path(edge_numbers_between(file, 0, 2, true)?, [3u32])
 }
 
 test "the way back uses the same edges against their direction" {
     let file = engine.testing.tiny_file()
-    assert is_path(edges_between(file, 2, 0, false)?, [101u32, 100])
-    assert is_path(edges_between(file, 2, 0, true)?, [103u32])
+    assert is_path(edge_numbers_between(file, 2, 0, false)?, [101u32, 100])
+    assert is_path(edge_numbers_between(file, 2, 0, true)?, [103u32])
 }
 
 /// The tiny map with a shortcut from A to C that every train may use. Via B is 14 300 m.
@@ -50,14 +50,14 @@ priv fn file_with_shortcut(metres: f32) -> Vec<u32> {
 }
 
 test "high-speed track counts as 0.9 of its length" {
-    assert is_path(edges_between(file_with_shortcut(15800.0), 0, 2, false)?, [3u32])
-    assert is_path(edges_between(file_with_shortcut(15950.0), 0, 2, false)?, [0u32, 1])
+    assert is_path(edge_numbers_between(file_with_shortcut(15800.0), 0, 2, false)?, [3u32])
+    assert is_path(edge_numbers_between(file_with_shortcut(15950.0), 0, 2, false)?, [0u32, 1])
 }
 
 test "high-speed track counts as 0.6 of its length for a train that may use restricted track" {
-    assert is_path(edges_between(file_with_shortcut(23700.0), 0, 2, true)?, [3u32])
-    assert is_path(edges_between(file_with_shortcut(23700.0), 0, 2, false)?, [0u32, 1])
-    assert is_path(edges_between(file_with_shortcut(23950.0), 0, 2, true)?, [0u32, 1])
+    assert is_path(edge_numbers_between(file_with_shortcut(23700.0), 0, 2, true)?, [3u32])
+    assert is_path(edge_numbers_between(file_with_shortcut(23700.0), 0, 2, false)?, [0u32, 1])
+    assert is_path(edge_numbers_between(file_with_shortcut(23950.0), 0, 2, true)?, [0u32, 1])
 }
 
 test "a path may change track through the links of a station on the way" {
@@ -66,7 +66,7 @@ test "a path may change track through the links of a station on the way" {
     file[engine.testing.edge_at(CROSSOVER_NUMBER) + engine.testing.EDGE_FROM] = 4
     file[engine.testing.link_at(0) + engine.testing.LINK_NODE] = 3
 
-    assert is_path(edges_between(file, 0, 2, false)?, [2u32, 1])
+    assert is_path(edge_numbers_between(file, 0, 2, false)?, [2u32, 1])
 }
 
 test "shared track counts as 0.95 of its length" {
@@ -76,7 +76,7 @@ test "shared track counts as 0.95 of its length" {
         assert false
         return
     }
-    assert numbers_of(hops_before) == [0u32]
+    assert edge_numbers_of(hops_before) == [0u32]
 
     // The second track's links are 22 m longer. 5% of 7150 m is more than that.
     search.mark_shared(2)
@@ -84,12 +84,12 @@ test "shared track counts as 0.95 of its length" {
         assert false
         return
     }
-    assert numbers_of(hops_after) == [2u32]
+    assert edge_numbers_of(hops_after) == [2u32]
 }
 
 test "a station without links has no path, and a station has an empty path to itself" {
     let file = engine.testing.tiny_file()
-    assert edges_between(file, 0, 3, true)?.is_none()
-    assert edges_between(file, 3, 0, true)?.is_none()
-    assert is_path(edges_between(file, 1, 1, false)?, [])
+    assert edge_numbers_between(file, 0, 3, true)?.is_none()
+    assert edge_numbers_between(file, 3, 0, true)?.is_none()
+    assert is_path(edge_numbers_between(file, 1, 1, false)?, [])
 }

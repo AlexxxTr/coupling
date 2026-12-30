@@ -8,7 +8,7 @@ priv fn way_out(file: [u32], from_station_number: u32) -> Option<(u32, Vec<u32>)
     let exit_and_hops = find_way_out(mut search, map, graph, false, from_station_number, destination)
     let .Some((exit_node_number, hops)) = exit_and_hops else { return .None }
 
-    .Some((exit_node_number, numbers_of(hops)))
+    .Some((exit_node_number, edge_numbers_of(hops)))
 }
 
 test "the way out follows the tracks to the end nearest to the foreign station" {

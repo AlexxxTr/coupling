@@ -48,7 +48,7 @@ priv fn read_points(floats: [f32], layout: FileLayout) -> Vec<engine.geometry.Po
 
     for section in [layout.points, layout.border_points] {
         for i in 0..section.count {
-            points.push(read_place(floats, first_word_of(section, i))?)
+            points.push(read_place(floats, start_of_item(section, i))?)
         }
     }
     points
@@ -63,7 +63,7 @@ priv fn read_edges(
     let edges: Vec<Edge> = Vec.with_capacity(layout.edges.count)
 
     for i in 0..layout.edges.count {
-        let edge_start = first_word_of(layout.edges, i)
+        let edge_start = start_of_item(layout.edges, i)
         let from_node_number = words[edge_start + EDGE_FROM]
         let to_node_number = words[edge_start + EDGE_TO]
         let flags = words[edge_start + EDGE_FLAGS]
@@ -85,7 +85,7 @@ priv fn read_stations(words: [u32], floats: [f32], layout: FileLayout) -> Vec<St
     let stations: Vec<Station> = Vec.with_capacity(layout.stations.count)
 
     for i in 0..layout.stations.count {
-        let station_start = first_word_of(layout.stations, i)
+        let station_start = start_of_item(layout.stations, i)
         let place = read_place(floats, station_start)?
         let flags = words[station_start + STATION_FLAGS]
         let rank = floats[station_start + STATION_RANK]
@@ -100,7 +100,7 @@ priv fn read_links(words: [u32], floats: [f32], layout: FileLayout) -> Vec<Link>
     let links: Vec<Link> = Vec.with_capacity(layout.links.count)
 
     for i in 0..layout.links.count {
-        let link_start = first_word_of(layout.links, i)
+        let link_start = start_of_item(layout.links, i)
         let station_number = words[link_start + LINK_STATION]
         let node_number = words[link_start + LINK_NODE]
         let length = floats[link_start + LINK_LENGTH]
@@ -116,7 +116,7 @@ priv fn read_towns(floats: [f32], layout: FileLayout) -> Vec<Town> fails { Inval
     let towns: Vec<Town> = Vec.with_capacity(layout.towns.count)
 
     for i in 0..layout.towns.count {
-        let town_start = first_word_of(layout.towns, i)
+        let town_start = start_of_item(layout.towns, i)
         let place = read_place(floats, town_start)?
         let population = floats[town_start + TOWN_POPULATION]
         if !is_amount(population) { fail InvalidFile {} }
@@ -134,7 +134,7 @@ priv fn read_borders(
     let borders: Vec<Border> = Vec.with_capacity(layout.borders.count)
 
     for i in 0..layout.borders.count {
-        let border_start = first_word_of(layout.borders, i)
+        let border_start = start_of_item(layout.borders, i)
         let kind = read_border_kind(words[border_start + BORDER_KIND])?
 
         let first_point_number = words[border_start + BORDER_FIRST_POINT]

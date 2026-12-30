@@ -25,28 +25,28 @@ test "a name just out of view still keeps its place" {
     let file = file_with_towns((4.0, 50.1, 200000.0), (4.02, 50.1, 500.0))
 
     // Town 0 is at -24 px and town 1 at 5 px.
-    let label_numbers = labels_drawn(file, 4.0 + 424.0 / 1456.36, 50.1, 11.0)?
+    let label_numbers = label_numbers_drawn(file, 4.0 + 424.0 / 1456.36, 50.1, 11.0)?
     assert !label_numbers.contains(0) && !label_numbers.contains(1)
 }
 
 test "a town that gives way to a stop is not replaced by a smaller neighbour" {
     // Upwards from A: its own name, that of town 0 half over it, and that of town 1 half over town 0's.
     let file = file_with_towns((4.0, 50.0353, 200000.0), (4.0, 50.053, 60000.0))
-    assert labels_drawn(file, 4.1, 50.0, 9.0)? == [0u32]
-    assert labels_with_stop(file, 4.1, 50.0, 9.0)? == [2u32]
+    assert label_numbers_drawn(file, 4.1, 50.0, 9.0)? == [0u32]
+    assert label_numbers_with_stop(file, 4.1, 50.0, 9.0)? == [2u32]
 
     // Also when town 1 is 10 px above the name that is missing, but not at 15 px.
     set_town(mut file, 1, (4.0, 50.0777, 60000.0))
-    assert labels_drawn(file, 4.1, 50.0, 9.0)? == [0u32, 1]
-    assert labels_with_stop(file, 4.1, 50.0, 9.0)? == [2u32]
+    assert label_numbers_drawn(file, 4.1, 50.0, 9.0)? == [0u32, 1]
+    assert label_numbers_with_stop(file, 4.1, 50.0, 9.0)? == [2u32]
 
     set_town(mut file, 1, (4.0, 50.0865, 60000.0))
-    assert labels_with_stop(file, 4.1, 50.0, 9.0)? == [2u32, 1]
+    assert label_numbers_with_stop(file, 4.1, 50.0, 9.0)? == [2u32, 1]
 
     set_town(mut file, 1, (4.0, 50.053, 60000.0))
     // On its own, town 1 does have room beside the stop.
     set_town(mut file, 0, (4.4, 50.0353, 200000.0))
-    assert labels_with_stop(file, 4.1, 50.0, 9.0)? == [2u32, 0, 1]
+    assert label_numbers_with_stop(file, 4.1, 50.0, 9.0)? == [2u32, 0, 1]
 }
 
 test "a town that gives way to a stop leaves its room to stations" {
@@ -54,5 +54,5 @@ test "a town that gives way to a stop leaves its room to stations" {
     let file = file_with_towns((4.0, 50.0089, 200000.0), (4.0, 51.0, 500.0))
     engine.testing.set_float(mut file, engine.testing.station_at(1), 4.0)
     engine.testing.set_float(mut file, engine.testing.station_at(1) + engine.testing.LATITUDE, 50.0076)
-    assert labels_with_stop(file, 4.1, 50.0, 11.0)? == [2u32, 3, 4]
+    assert label_numbers_with_stop(file, 4.1, 50.0, 11.0)? == [2u32, 3, 4]
 }
