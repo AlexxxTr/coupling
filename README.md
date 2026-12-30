@@ -77,6 +77,18 @@ bun run test:e2e                 # in a browser, with a stand-in for iRail
 
 Unit tests never use the network. Requests go through [undici](https://undici.nodejs.org), whose `MockAgent` gives the answers. A request that a test has no answer for makes it fail, and so does a call to Node's built-in `fetch`: see `test/network.ts` in `data/` and `web/`.
 
+### Code style
+
+All TypeScript follows the [Airbnb style guide](https://github.com/airbnb/javascript), also inside the `.svelte` files. Deprecated features are errors. ESLint checks it, for the whole project at once, from the main folder:
+
+```sh
+bun install       # once, and also in data/ and web/
+bun run lint      # about 20 seconds, no warnings allowed
+bun run lint:fix  # repairs what can be repaired automatically
+```
+
+The few exceptions are in `eslint.config.js`, each with its reason. To leave the big reformatting out of `git blame`: `git config blame.ignoreRevsFile .git-blame-ignore-revs`.
+
 ## Credits
 
 - Map data © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors, available under the [Open Database License](https://opendatacommons.org/licenses/odbl/) (ODbL). That also goes for `map.bin` and `map-meta.json`, which are made from it.
