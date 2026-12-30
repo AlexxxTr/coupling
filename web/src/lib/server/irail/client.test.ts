@@ -8,14 +8,18 @@ type FakeFetch = (url: string, init: RequestInit) => Promise<Response>;
 const ok: FakeFetch = async (url) => Response.json({ url });
 const parse = (body: unknown) => (body as { url: string }).url;
 
-/** A client on a fake server; `starts` is the moment of each request in ms. */
+/**
+ * A client on a fake server; `starts` is the moment of each request in ms, measured
+ * apart from the wall clock, which some tests change.
+ */
 function setup(answer: FakeFetch = ok) {
+	const origin = performance.now();
 	const starts: number[] = [];
 	const fetch = vi.fn<FakeFetch>((url, init) => {
-		starts.push(Date.now() - START);
+		starts.push(performance.now() - origin);
 		return answer(url, init);
 	});
-	const client = createClient({ fetch: fetch as unknown as typeof globalThis.fetch, now: Date.now });
+	const client = createClient({ fetch: fetch as unknown as typeof globalThis.fetch });
 	return { client, fetch, starts, get: (url: string, ttl = 30) => client.get(url, ttl, parse) };
 }
 
@@ -150,15 +154,15 @@ describe('rate limit', () => {
 		const rest = Promise.all(['/b', '/c', '/d', '/e', '/f'].map((url) => get(url)));
 		await vi.advanceTimersByTimeAsync(3000);
 		await rest;
-		expect(starts).toEqual([0, 900, 900, 1000, 1900, 1900]);
+		expect(starts).toEqual([0, 900, 900, 1050, 1950, 1950]);
 	});
 
 	it('counts failed requests too', async () => {
 		const { get, starts } = setup(async () => new Response('', { status: 500 }));
 		const all = Promise.all(['/a', '/b', '/c', '/d'].map((url) => settle(get(url))));
-		await vi.advanceTimersByTimeAsync(1000);
+		await vi.advanceTimersByTimeAsync(2000);
 		await all;
-		expect(starts).toEqual([0, 0, 0, 1000]);
+		expect(starts).toEqual([0, 0, 0, 1050]);
 	});
 
 	it('a call that waits more than 5 s fails, without a request', async () => {
@@ -166,21 +170,37 @@ describe('rate limit', () => {
 		const all = Array.from({ length: 20 }, (_, i) => settle(get(`/${i}`)));
 		await vi.advanceTimersByTimeAsync(5001);
 		const results = await Promise.all(all);
-		expect(results.slice(0, 18).every((result) => !(result instanceof Error))).toBe(true);
-		expect(results.slice(18)).toEqual([expect.any(UnavailableError), expect.any(UnavailableError)]);
+		expect(results.slice(0, 15).every((result) => !(result instanceof Error))).toBe(true);
+		expect(results.slice(15)).toEqual(Array(5).fill(expect.any(UnavailableError)));
 		await vi.advanceTimersByTimeAsync(10_000);
-		expect(fetch).toHaveBeenCalledTimes(18);
+		expect(fetch).toHaveBeenCalledTimes(15);
 		expect(vi.getTimerCount()).toBe(0);
 	});
 
-	it('keeps working when the system clock is set back', async () => {
-		const { get, fetch } = setup();
+	it('stays clear of 1 s between a start and the third one after it', async () => {
+		const { get, starts } = setup();
+		const all = Promise.all(['/a', '/b', '/c', '/d'].map((url) => get(url)));
+		await vi.advanceTimersByTimeAsync(2000);
+		await all;
+		expect(starts[3]! - starts[0]!).toBeGreaterThanOrEqual(1020);
+	});
+
+	it.each([
+		['2 s back', -2000],
+		['1 h back', -3600_000],
+		['6 s forward', 6000]
+	])('holds when the wall clock is set %s', async (_, change) => {
+		const { get, starts } = setup();
 		await Promise.all(['/a', '/b', '/c'].map((url) => get(url)));
-		vi.setSystemTime(START - 3600_000);
-		const result = get('/d');
-		await vi.advanceTimersByTimeAsync(1000);
-		expect((await result).data).toBe('/d');
-		expect(fetch).toHaveBeenCalledTimes(4);
+		const waiting = Promise.all(['/d', '/e'].map((url) => settle(get(url))));
+		vi.setSystemTime(START + change);
+		const later = Promise.all(['/f', '/g'].map((url) => settle(get(url))));
+		await vi.advanceTimersByTimeAsync(3000);
+		expect([...(await waiting), ...(await later)]).toEqual(
+			['/d', '/e', '/f', '/g'].map((data) => expect.objectContaining({ data }))
+		);
+		expect(starts).toHaveLength(7);
+		expect(busiestSecond(starts)).toBe(3);
 	});
 });
 
@@ -218,7 +238,53 @@ describe('cache', () => {
 		await vi.advanceTimersByTimeAsync(60_000);
 		await get('/a');
 		down(200);
-		expect(await get('/a')).toEqual({ data: '/a', fetchedAt: START_SECONDS + 60, stale: false });
+		await vi.advanceTimersByTimeAsync(30_000);
+		expect(await get('/a')).toEqual({ data: '/a', fetchedAt: START_SECONDS + 90, stale: false });
+	});
+
+	it('for 30 s after a failed refresh the old data comes at once, without a request', async () => {
+		const { get, fetch, down } = flaky();
+		await get('/a');
+		down(503);
+		await vi.advanceTimersByTimeAsync(60_000);
+		await get('/a');
+		await vi.advanceTimersByTimeAsync(29_999);
+		expect(await get('/a')).toEqual({ data: '/a', fetchedAt: START_SECONDS, stale: true });
+		expect(fetch).toHaveBeenCalledTimes(2);
+		await vi.advanceTimersByTimeAsync(1);
+		expect(await get('/a')).toMatchObject({ stale: true });
+		expect(fetch).toHaveBeenCalledTimes(3);
+		await get('/a');
+		expect(fetch).toHaveBeenCalledTimes(3);
+	});
+
+	it('a failure of one URL does not hold back another', async () => {
+		const { get, fetch, down } = flaky();
+		await get('/a');
+		await get('/b');
+		down(503);
+		await vi.advanceTimersByTimeAsync(60_000);
+		await get('/a');
+		await get('/b');
+		expect(fetch).toHaveBeenCalledTimes(4);
+	});
+
+	it('data expires on time when the wall clock is set back', async () => {
+		const { get, fetch } = setup();
+		await get('/a');
+		vi.setSystemTime(START - 3600_000);
+		await vi.advanceTimersByTimeAsync(30_000);
+		expect(await get('/a')).toMatchObject({ fetchedAt: START_SECONDS - 3600 + 30, stale: false });
+		expect(fetch).toHaveBeenCalledTimes(2);
+	});
+
+	it('data stays fresh when the wall clock is set forward', async () => {
+		const { get, fetch } = setup();
+		await get('/a');
+		vi.setSystemTime(START + 3600_000);
+		await vi.advanceTimersByTimeAsync(29_999);
+		expect(await get('/a')).toEqual({ data: '/a', fetchedAt: START_SECONDS, stale: false });
+		expect(fetch).toHaveBeenCalledTimes(1);
 	});
 
 	it('a call that waits too long for the limiter gets the old data', async () => {

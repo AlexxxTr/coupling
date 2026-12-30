@@ -68,6 +68,12 @@ describe('parseBoard', () => {
 		expect(parseBoard(body, 'departure')).toHaveLength(1);
 	});
 
+	it('a bare array instead of the list object is the list itself', () => {
+		const body = fixture('liveboard-ghent-departures');
+		body.departures = body.departures.departure;
+		expect(parseBoard(body, 'departure')).toHaveLength(10);
+	});
+
 	it('a missing or blank platform gives null', () => {
 		const body = fixture('edited-liveboard-cancelled-early-unknown-platform');
 		delete body.departures.departure[0].platform;
@@ -249,6 +255,15 @@ describe('parseJourneys', () => {
 		expect(parseJourneys(body)[0]?.legs[1]?.stops).toEqual([SOUTH, NORTH, LIEGE]);
 	});
 
+	it('vias and stops as bare arrays are the lists themselves', () => {
+		const body = fixture('connections-ghent-liege');
+		const expected = parseJourneys(body);
+		const connection = body.connection[1];
+		connection.vias = connection.vias.via;
+		connection.vias[0].departure.stops = connection.vias[0].departure.stops.stop;
+		expect(parseJourneys(body)).toEqual(expected);
+	});
+
 	it('a leg is cancelled when its departure or its arrival is', () => {
 		const cancelled = (body: Raw) => parseJourneys(body)[0]?.legs.map((leg) => leg.cancelled);
 		expect(cancelled(fixture('edited-connections-cancelled-leg'))).toEqual([true, false]);
@@ -310,6 +325,32 @@ describe('malformed answers throw UnavailableError, never a TypeError', () => {
 		const body = fixture('liveboard-ghent-departures');
 		body.departures.departure[0].time = time;
 		expect(() => parseBoard(body, 'departure')).toThrow(UnavailableError);
+	});
+
+	// None of these may pass for "no items": that would show an empty board or a wrong direct journey.
+	const notLists: unknown[] = ['oops', 7, true, {}, { number: '2' }];
+	describe.each(notLists.map((value) => [JSON.stringify(value), value]))('%s instead of a list', (_, value) => {
+		it('departures', () => {
+			expect(() => parseBoard({ version: '1.4', departures: value }, 'departure')).toThrow(UnavailableError);
+		});
+
+		it('vias', () => {
+			const body = fixture('connections-ghent-liege');
+			body.connection[1].vias = value;
+			expect(() => parseJourneys(body)).toThrow(UnavailableError);
+		});
+
+		it('stops of a leg', () => {
+			const body = fixture('connections-ghent-liege');
+			body.connection[0].departure.stops = value;
+			expect(() => parseJourneys(body)).toThrow(UnavailableError);
+		});
+	});
+
+	it('one bare via instead of the list object', () => {
+		const body = fixture('connections-ghent-liege');
+		body.connection[1].vias = body.connection[1].vias.via[0];
+		expect(() => parseJourneys(body)).toThrow(UnavailableError);
 	});
 
 	it('a via without its two halves', () => {

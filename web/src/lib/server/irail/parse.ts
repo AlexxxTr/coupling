@@ -33,7 +33,7 @@ export function parseTrain(body: unknown): Train {
 
 export function parseJourneys(body: unknown): Journey[] {
 	const root = toRoot(body, 'connection');
-	return toList(root, 'connection').map((connection) => {
+	return toItems(root.connection, 'connection').map((connection) => {
 		// Each via is one change: its arrival ends a leg and its departure starts the next.
 		const vias = toList(connection.vias, 'via');
 		const departures = [connection.departure, ...vias.map((via) => via.departure)];
@@ -163,9 +163,21 @@ function toObject(value: unknown, what: string): Raw {
 	return object;
 }
 
-/** The items of a list such as `{ number: '2', stop: [...] }`. No list means no items. */
+/**
+ * The items of a list such as `{ number: '2', stop: [...] }`, or of just the array.
+ * An object without the items is only a list if it says that it has none.
+ */
 function toList(parent: unknown, key: string): Raw[] {
-	const items = asObject(parent)?.[key] ?? [];
+	const list = asObject(parent);
+	if (!list) return toItems(parent, key);
+	if (!(key in list) && Number(list.number) !== 0) throw malformed(`a list without ${key}`);
+	return toItems(list[key], key);
+}
+
+/** Absent, null and '' are no items, and one bare object is one item. */
+function toItems(value: unknown, key: string): Raw[] {
+	const items = value ?? '';
+	if (items === '') return [];
 	return (Array.isArray(items) ? items : [items]).map((item) => toObject(item, key));
 }
 

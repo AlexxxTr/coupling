@@ -2,9 +2,12 @@ import type { Fetched } from '../../types.ts';
 
 const USER_AGENT = 'Coupling/0.1 (https://github.com/AlexxxTr/coupling; alexander.truyaert@outlook.com)';
 const TIMEOUT_MS = 8000;
-const MAX_PER_SECOND = 3;
+const MAX_PER_WINDOW = 3;
+// iRail counts per second. The extra 50 ms absorb timer rounding and an uneven network.
+const WINDOW_MS = 1050;
 const MAX_WAIT_MS = 5000;
 const MAX_CACHE_ENTRIES = 500;
+const RETRY_AFTER_MS = 30_000;
 
 /** iRail says that what we asked for does not exist. */
 export class NotFoundError extends Error {
@@ -21,17 +24,22 @@ export interface Client {
 	get<T>(url: string, ttl: number, parse: (body: unknown) => T): Promise<Fetched<T>>;
 }
 
+// Ages and waits use performance.now(), because the wall clock can be set back or forward.
 interface CacheEntry {
 	data: unknown;
+	/** Unix seconds, only to show. */
+	fetchedAt: number;
+	/** On performance.now()'s clock, like `failedAt`. */
 	receivedAt: number;
+	/** When the last refresh failed, if it did. */
+	failedAt?: number;
 }
 
-/** `now` gives milliseconds since 1970. Every client has its own cache and rate limit. */
+/** Every client has its own cache and rate limit. */
 export function createClient({
-	fetch = globalThis.fetch,
-	now = Date.now
-}: { fetch?: typeof globalThis.fetch; now?: () => number } = {}): Client {
-	const waitForTurn = createLimiter(now);
+	fetch = globalThis.fetch
+}: { fetch?: typeof globalThis.fetch } = {}): Client {
+	const waitForTurn = createLimiter();
 	const cache = new Map<string, CacheEntry>(); // oldest answer first
 	const inFlight = new Map<string, Promise<Fetched<unknown>>>();
 
@@ -58,7 +66,7 @@ export function createClient({
 	async function refresh(url: string, parse: (body: unknown) => unknown): Promise<Fetched<unknown>> {
 		try {
 			const data = parse(await request(url));
-			const entry = { data, receivedAt: now() };
+			const entry = { data, fetchedAt: Math.floor(Date.now() / 1000), receivedAt: performance.now() };
 			cache.delete(url); // so that it moves to the end
 			cache.set(url, entry);
 			if (cache.size > MAX_CACHE_ENTRIES) cache.delete(cache.keys().next().value!);
@@ -66,7 +74,10 @@ export function createClient({
 		} catch (error) {
 			if (error instanceof NotFoundError) throw error;
 			const old = cache.get(url);
-			if (old) return toFetched(old, true);
+			if (old) {
+				old.failedAt = performance.now();
+				return toFetched(old, true);
+			}
 			if (error instanceof UnavailableError) throw error;
 			throw new UnavailableError(`iRail request failed for ${url}`, { cause: error });
 		}
@@ -75,8 +86,12 @@ export function createClient({
 	return {
 		get<T>(url: string, ttl: number, parse: (body: unknown) => T) {
 			const cached = cache.get(url);
-			if (cached && now() - cached.receivedAt < ttl * 1000) {
+			if (cached && performance.now() - cached.receivedAt < ttl * 1000) {
 				return Promise.resolve(toFetched(cached, false) as Fetched<T>);
+			}
+			// During an outage, don't make every page view wait for a request that will likely fail.
+			if (cached?.failedAt !== undefined && performance.now() - cached.failedAt < RETRY_AFTER_MS) {
+				return Promise.resolve(toFetched(cached, true) as Fetched<T>);
 			}
 			let pending = inFlight.get(url);
 			if (!pending) {
@@ -89,32 +104,31 @@ export function createClient({
 }
 
 function toFetched(entry: CacheEntry, stale: boolean): Fetched<unknown> {
-	return { data: entry.data, fetchedAt: Math.floor(entry.receivedAt / 1000), stale };
+	return { data: entry.data, fetchedAt: entry.fetchedAt, stale };
 }
 
 /**
- * Lets callers through in order, at most MAX_PER_SECOND in any window of one second.
+ * Lets callers through in order, at most MAX_PER_WINDOW in any window of WINDOW_MS.
  * It looks at when callers really went through, so a late timer can't cause a burst.
  */
-function createLimiter(now: () => number): () => Promise<void> {
+function createLimiter(): () => Promise<void> {
 	let starts: number[] = [];
 	const queue: { since: number; go: () => void; fail: (error: Error) => void }[] = [];
 	let timer: ReturnType<typeof setTimeout> | undefined;
 
 	function advance() {
 		clearTimeout(timer);
-		const time = now();
-		// A start in the future means that the system clock was set back.
-		starts = starts.filter((start) => start <= time && time - start < 1000);
+		const time = performance.now();
+		starts = starts.filter((start) => time - start < WINDOW_MS);
 		while (queue[0] && time - queue[0].since > MAX_WAIT_MS) {
 			queue.shift()!.fail(new UnavailableError('Too many requests are waiting for iRail'));
 		}
-		while (queue[0] && starts.length < MAX_PER_SECOND) {
+		while (queue[0] && starts.length < MAX_PER_WINDOW) {
 			starts.push(time);
 			queue.shift()!.go();
 		}
 		if (queue[0]) {
-			const untilFree = starts[0]! + 1000 - time;
+			const untilFree = starts[0]! + WINDOW_MS - time;
 			const untilTooLate = queue[0].since + MAX_WAIT_MS + 1 - time;
 			timer = setTimeout(advance, Math.min(untilFree, untilTooLate));
 		}
@@ -122,7 +136,7 @@ function createLimiter(now: () => number): () => Promise<void> {
 
 	return () =>
 		new Promise((go, fail) => {
-			queue.push({ since: now(), go, fail });
+			queue.push({ since: performance.now(), go, fail });
 			advance();
 		});
 }
