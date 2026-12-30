@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
-import { overrunning } from './overrunning.ts';
+import overrunning from './overrunning.ts';
+import oneByOne from '../test/one-by-one.ts';
 
 const GHENT = '008892007';
 const LIEGE = '008841004';
@@ -45,12 +46,12 @@ test.describe('without JavaScript', () => {
     await expect(departures(page)).toHaveText(['09:26', '09:41', '10:26', '10:41', '11:26', '11:41']);
 
     const colours = new Set<string>();
-    for (let i = 0; i < 6; i++) {
+    await oneByOne([0, 1, 2, 3, 4, 5], async (i) => {
       await expect(cards(page).nth(i).getByRole('heading')).toContainText(`Journey ${i + 1}`);
       const swatch = cards(page).nth(i).locator('.swatch');
       await expect(swatch).toBeVisible();
       colours.add(await swatch.evaluate((element) => getComputedStyle(element).backgroundColor));
-    }
+    });
     expect([...colours]).toEqual([
       'rgb(0, 114, 178)', 'rgb(230, 159, 0)', 'rgb(0, 158, 115)',
       'rgb(204, 121, 167)', 'rgb(86, 180, 233)', 'rgb(240, 228, 66)',
@@ -103,11 +104,11 @@ test.describe('without JavaScript', () => {
   });
 
   test('the refresh button stays on the same search', async ({ page }) => {
-    for (const url of [EARLIER, IRAIL_IS_DOWN]) {
+    await oneByOne([EARLIER, IRAIL_IS_DOWN], async (url) => {
       await page.goto(url);
       await page.getByRole('button', { name: 'Refresh' }).click();
       await expect(page).toHaveURL(url);
-    }
+    });
   });
 
   test('a journey over midnight says "next day", and its night train opens on the right page', async ({ page }) => {
@@ -119,20 +120,20 @@ test.describe('without JavaScript', () => {
     );
   });
 
-  for (const width of [320, 390]) {
+  [320, 390].forEach((width) => {
     test(`nothing sticks out at ${width} px`, async ({ page }) => {
       await page.setViewportSize({ width, height: 700 });
       const urls = [
         MORNING, NIGHT, MISSED_CHANGE, CANCELLED, WALK, NOTHING_FOUND, IRAIL_IS_DOWN, '/journey',
         `/journey?from=${'x'.repeat(100)}&to=gent`,
       ];
-      for (const url of urls) {
+      await oneByOne(urls, async (url) => {
         await page.goto(url);
         expect(await page.evaluate(() => document.documentElement.scrollWidth), url).toBe(width);
         expect(await overrunning(page), url).toEqual([]);
-      }
+      });
     });
-  }
+  });
 });
 
 test('a lost connection is marked', async ({ page }) => {
@@ -164,12 +165,12 @@ test('from equal to to shows "Choose two different stations"', async ({ page }) 
 });
 
 test('no results shows "No journeys found"', async ({ page }) => {
-  for (const url of [NOTHING_FOUND, NOT_KNOWN_TO_IRAIL]) {
+  await oneByOne([NOTHING_FOUND, NOT_KNOWN_TO_IRAIL], async (url) => {
     const response = await page.goto(url);
     expect(response!.status()).toBe(200);
     await expect(page.getByRole('heading', { name: 'No journeys found' })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Find journeys' })).toBeVisible();
-  }
+  });
 });
 
 test('iRail down shows a message, not an error', async ({ page }) => {
@@ -181,12 +182,12 @@ test('iRail down shows a message, not an error', async ({ page }) => {
 });
 
 test('a date or time that does not exist gives a 400 page', async ({ page }) => {
-  for (const url of [address({ date: '2026-02-30' }), address({ time: '25:00' })]) {
+  await oneByOne([address({ date: '2026-02-30' }), address({ time: '25:00' })], async (url) => {
     const response = await page.goto(url);
     expect(response!.status()).toBe(400);
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Not a valid date or time');
     await expect(main(page).getByRole('link', { name: 'home page' })).toBeVisible();
-  }
+  });
 });
 
 test('Book at NMBS opens a new tab', async ({ page, context }) => {
@@ -275,7 +276,9 @@ test.describe('the form on the journey page', () => {
 
   test('sends what was typed before our script had started', async ({ page }) => {
     let start = () => {};
-    const mayStart = new Promise<void>((resolve) => (start = resolve));
+    const mayStart = new Promise<void>((resolve) => {
+      start = resolve;
+    });
     await page.route('**/_app/**/*.js', async (route) => {
       await mayStart;
       await route.continue();
@@ -299,7 +302,9 @@ test.describe('the form on the journey page', () => {
     await expect(page.getByLabel('From')).toHaveValue('Ghent-Sint-Pieters');
   });
 
-  /** The form has two searches to choose from in these tests, and must show the one in the address. */
+  /**
+   * The form has two searches to choose from in these tests, and must show the one in the address.
+   */
   async function expectAllToSay(page: Page, url: string) {
     const isEarlier = url === EARLIER;
     // The form sends its fields in another order than our links do.
@@ -317,7 +322,7 @@ test.describe('the form on the journey page', () => {
     await expect(field(page, 'by').and(page.locator(':checked'))).toHaveValue(isEarlier ? 'arrival' : 'departure');
   }
 
-  for (const how of ['typed', 'picked'] as const) {
+  (['typed', 'picked'] as const).forEach((how) => {
     test(`says what the address says after Back, Forward and a reload (station ${how})`, async ({ page }) => {
       const reload = async () => {
         await page.reload();
@@ -342,13 +347,13 @@ test.describe('the form on the journey page', () => {
       await reload();
       await expectAllToSay(page, EARLIER);
     });
-  }
+  });
 
-  for (const [where, leave] of [
+  ([
     ['Later', (page: Page) => page.getByRole('link', { name: 'Later' }).click()],
     ['a train', (page: Page) => cards(page).first().getByRole('link', { name: /^IC / }).first()
       .click()],
-  ] as const) {
+  ] as const).forEach(([where, leave]) => {
     test(`forgets a change that was not sent after ${where} and Back`, async ({ page }) => {
       await open(page, EARLIER);
       await page.getByText('Change this search').click();
@@ -360,7 +365,7 @@ test.describe('the form on the journey page', () => {
       await page.goBack();
       await expectAllToSay(page, EARLIER);
     });
-  }
+  });
 
   test.describe('without JavaScript', () => {
     test.use({ javaScriptEnabled: false });
@@ -385,7 +390,7 @@ test.describe('the form on the journey page', () => {
 test('refreshes by hand only', async ({ page }) => {
   let requests = 0;
   page.on('request', (request) => {
-    if (request.url().includes('__data.json')) requests++;
+    if (request.url().includes('__data.json')) requests += 1;
   });
   await page.clock.install({ time: new Date('2026-12-31T08:00+01:00') });
   await open(page, MORNING);

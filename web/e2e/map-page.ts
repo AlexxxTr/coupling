@@ -5,15 +5,10 @@ import { worldAt, type View } from '../src/lib/map/view.ts';
 
 export const map = (page: Page) => page.getByRole('application');
 
-/** Opens a page and waits until the map is drawn. */
-export async function open(page: Page, url = '/') {
-  await page.goto(url);
-  await expect(map(page)).toBeVisible();
-  await settled(page);
-}
-
 /** The picture itself, to see whether it changed. */
-export const picture = (page: Page) => map(page).evaluate((canvas: HTMLCanvasElement) => canvas.toDataURL());
+export const picture = (page: Page) => (
+  map(page).evaluate((canvas: HTMLCanvasElement) => canvas.toDataURL())
+);
 
 /** Waits until two pictures, some frames apart, are the same. */
 export async function settled(page: Page) {
@@ -28,19 +23,33 @@ export async function settled(page: Page) {
   return last;
 }
 
+/** Opens a page and waits until the map is drawn. */
+export async function open(page: Page, url = '/') {
+  await page.goto(url);
+  await expect(map(page)).toBeVisible();
+  await settled(page);
+}
+
 /** For each column of CSS pixels, from the left: how many of its pixels have this colour. */
-export const columnsWith = (page: Page, colour: string) => map(page).evaluate((canvas: HTMLCanvasElement, colour) => {
-  const wanted = [1, 3, 5].map((i) => parseInt(colour.slice(i, i + 2), 16));
+export const columnsWith = (
+  page: Page,
+  colour: string,
+) => map(page).evaluate((canvas: HTMLCanvasElement, hex) => {
+  const wanted = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
   const { data, width } = canvas.getContext('2d')!.getImageData(0, 0, canvas.width, canvas.height);
   const columns = Array<number>(canvas.clientWidth).fill(0);
   for (let i = 0; i < data.length; i += 4) {
-    if (wanted.some((value, c) => Math.abs(data[i + c]! - value) > 2)) continue;
-    columns[Math.floor(((i / 4) % width) / (width / canvas.clientWidth))]!++;
+    if (wanted.every((value, c) => Math.abs(data[i + c]! - value) <= 2)) {
+      columns[Math.floor(((i / 4) % width) / (width / canvas.clientWidth))]! += 1;
+    }
   }
   return columns;
 }, colour);
 
-export const amountOf = async (page: Page, colour: string) => (await columnsWith(page, colour)).reduce((sum, count) => sum + count, 0);
+export const amountOf = async (page: Page, colour: string) => {
+  const columns = await columnsWith(page, colour);
+  return columns.reduce((sum, count) => sum + count, 0);
+};
 
 interface Place { id: string; lon: number; lat: number }
 const { stations } = JSON.parse(readFileSync(new URL('../static/map/map-meta.json', import.meta.url), 'utf8')) as { stations: Place[] };

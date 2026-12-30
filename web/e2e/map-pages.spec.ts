@@ -3,6 +3,7 @@ import { JOURNEY_COLOURS, TRAIN_RED } from '../src/lib/palette.ts';
 import {
   amountOf, closeTo, columnsWith, map, open, picture, placeOf, pointOf, settled,
 } from './map-page.ts';
+import oneByOne from '../test/one-by-one.ts';
 
 const GHENT = '008892007';
 const DAMPOORT = '008893120';
@@ -34,7 +35,9 @@ function problemsOf(page: Page) {
   return problems;
 }
 
-/** The view of the train page of IC 508, that goes from Oostende in the west to Eupen in the east. */
+/**
+ * The view of the train page of IC 508, that goes from Oostende in the west to Eupen in the east.
+ */
 async function trainView(page: Page) {
   const [west, east] = [placeOf(OOSTENDE), placeOf(EUPEN)];
   const { width } = (await map(page).boundingBox())!;
@@ -70,7 +73,7 @@ test('clicking the station of the page itself does not add a step to go back', a
   await page.goto(`/station/${GHENT}?show=arrivals`);
   await expect(map(page)).toBeVisible();
   await settled(page);
-  const steps = () => page.evaluate(() => history.length);
+  const steps = () => page.evaluate(() => window.history.length);
   const before = await steps();
   const { x, y } = await pointOf(page, closeTo(GHENT), GHENT);
   await page.mouse.click(x, y);
@@ -103,7 +106,7 @@ test('the train page zooms to fit its route', async ({ page }) => {
 test('the stops on the map are the ones in the panel', async ({ page }) => {
   await open(page, TRAIN);
   const view = await trainView(page);
-  for (const id of [OOSTENDE, '008833001', EUPEN]) {
+  await oneByOne([OOSTENDE, '008833001', EUPEN], async (id) => {
     const name = await page.locator(`main a[href="/station/${id}"]`).innerText();
     const { x, y } = await pointOf(page, view, id);
     await page.mouse.click(x, y);
@@ -112,8 +115,17 @@ test('the stops on the map are the ones in the panel', async ({ page }) => {
     await page.goBack();
     await expect(heading(page)).toContainText('IC 508');
     await settled(page);
-  }
+  });
 });
+
+/** From Brussels-South to the side of the map's data. */
+async function iceView(page: Page) {
+  const west = placeOf('008814001');
+  const east = (6.618 + 180) / 360;
+  const { width } = (await map(page).boundingBox())!;
+  const across = (width - 2 * SIDES) / (east - west.x);
+  return { cx: (west.x + east) / 2, cy: west.y, zoom: Math.log2(across / 256) };
+}
 
 test('a train abroad is red up to the end of the tracks, and dashed after that', async ({ page }) => {
   const problems = problemsOf(page);
@@ -121,33 +133,27 @@ test('a train abroad is red up to the end of the tracks, and dashed after that',
   const { left, columns } = await reach(page, TRAIN_RED);
   expect(Math.abs(left - SIDES)).toBeLessThan(10); // Brussels
   const liege = Math.round((await pointOf(page, await iceView(page), LIEGE)).x);
-  const gaps = (from: number, to?: number) => columns.slice(from, to).filter((count) => count === 0).length;
+  const gaps = (from: number, to?: number) => (
+    columns.slice(from, to).filter((count) => count === 0).length
+  );
   expect(gaps(left + 20, liege - 20)).toBe(0);
   expect(gaps(columns.length - SIDES)).toBeGreaterThan(5);
   expect(columns.slice(-SIDES).some(Boolean)).toBe(true);
   expect(problems).toEqual([]);
-
-  /** From Brussels-South to the side of the map's data. */
-  async function iceView(page: Page) {
-    const west = placeOf('008814001');
-    const east = (6.618 + 180) / 360;
-    const { width } = (await map(page).boundingBox())!;
-    return { cx: (west.x + east) / 2, cy: west.y, zoom: Math.log2((width - 2 * SIDES) / (east - west.x) / 256) };
-  }
 });
 
 test('a train with cancelled stops is drawn as far as it runs', async ({ page }) => {
   const problems = problemsOf(page);
   await open(page, '/train/IC509?date=2026-12-30');
   expect(await red(page)).toBeGreaterThan(500);
-  // It should end in Brussels-South. Brussels-Central, where it no longer goes, is only 2 km further,
-  // so zoom in on the end of the line to tell them apart.
+  // It should end in Brussels-South. Brussels-Central, where it no longer goes, is only 2 km
+  // further, so zoom in on the end of the line to tell them apart.
   const [west, end] = [placeOf(OOSTENDE), placeOf('008814001')];
   const { width } = (await map(page).boundingBox())!;
   const across = (width - 2 * SIDES) / (end.x - west.x);
   const { x, y } = await pointOf(page, { cx: (west.x + end.x) / 2, cy: (west.y + end.y) / 2, zoom: Math.log2(across / 256) }, '008814001');
   await page.mouse.move(x, y);
-  for (let i = 0; i < 4; i++) await page.mouse.wheel(0, -400);
+  await oneByOne(Array(4).fill(-400), (distance) => page.mouse.wheel(0, distance));
   await settled(page);
   expect((await reach(page, TRAIN_RED)).right).toBeLessThan(x + 10);
   await page.mouse.click(x, y);
@@ -190,14 +196,19 @@ test('journeys have their own colours, and never red', async ({ page }) => {
   await open(page, JOURNEYS);
   const cards = await page.locator('main ol > li h2').count();
   expect(cards).toBeGreaterThanOrEqual(2);
-  for (const colour of JOURNEY_COLOURS.slice(0, cards)) expect(await amountOf(page, colour), colour).toBeGreaterThan(100);
+  await oneByOne(JOURNEY_COLOURS.slice(0, cards), async (colour) => {
+    expect(await amountOf(page, colour), colour).toBeGreaterThan(100);
+  });
   expect(await red(page)).toBe(0);
   expect(problems).toEqual([]);
 });
 
 test.describe('emphasis', () => {
   const link = (page: Page, i: number) => page.getByRole('link', { name: 'Book at NMBS' }).nth(i);
-  const strong = async (page: Page) => [(await amountOf(page, FIRST)) > 100, (await amountOf(page, SECOND)) > 100];
+  const strong = async (page: Page) => [
+    (await amountOf(page, FIRST)) > 100,
+    (await amountOf(page, SECOND)) > 100,
+  ];
 
   test('focusing a journey emphasises it', async ({ page }) => {
     await open(page, JOURNEYS);
@@ -238,7 +249,9 @@ test('going back restores the previous route', async ({ page }) => {
 
 test('the map shows the last page when it was still loading during a few', async ({ page }) => {
   let answer = () => {};
-  const wait = new Promise<void>((resolve) => (answer = resolve));
+  const wait = new Promise<void>((resolve) => {
+    answer = resolve;
+  });
   await page.route('**/map.bin', async (route) => {
     await wait;
     await route.continue();
@@ -265,7 +278,9 @@ test.describe('the camera', () => {
     };
     look();
   });
-  const seen = (page: Page) => page.evaluate(() => (window as unknown as { seen: Set<string> }).seen.size);
+  const seenCount = (page: Page) => (
+    page.evaluate(() => (window as unknown as { seen: Set<string> }).seen.size)
+  );
   const toGhent = (page: Page) => page.locator(`main a[href="/station/${GHENT}"]`).click();
   const refresh = async (page: Page) => {
     await page.getByRole('button', { name: 'Refresh' }).click();
@@ -278,7 +293,7 @@ test.describe('the camera', () => {
     await toGhent(page);
     await expect(heading(page)).toHaveText('Ghent-Sint-Pieters');
     await settled(page);
-    expect(await seen(page)).toBeGreaterThan(3);
+    expect(await seenCount(page)).toBeGreaterThan(3);
   });
 
   test('jumps for visitors who want less motion', async ({ page }) => {
@@ -288,7 +303,7 @@ test.describe('the camera', () => {
     await toGhent(page);
     await expect(heading(page)).toHaveText('Ghent-Sint-Pieters');
     await settled(page);
-    expect(await seen(page)).toBe(2);
+    expect(await seenCount(page)).toBe(2);
   });
 
   test('stays where the visitor put it when the page refreshes', async ({ page }) => {
@@ -302,11 +317,11 @@ test.describe('the camera', () => {
     expect(await settled(page)).toBe(moved);
   });
 
-  for (const input of ['key', 'wheel']) {
+  ['key', 'wheel'].forEach((input) => {
     test(`a ${input} during a move stops it at once`, async ({ page }) => {
       await open(page, TRAIN);
       // Comes in the second frame of the move, and keeps every picture after that.
-      await map(page).evaluate((canvas: HTMLCanvasElement, input) => {
+      await map(page).evaluate((canvas: HTMLCanvasElement, wanted) => {
         const start = canvas.toDataURL();
         const seen = new Set<string>();
         const look = () => {
@@ -314,7 +329,7 @@ test.describe('the camera', () => {
           if (seen.size > 0) seen.add(now);
           else if (now !== start) {
             canvas.dispatchEvent(
-              input === 'key'
+              wanted === 'key'
                 ? new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true })
                 : new WheelEvent('wheel', { deltaY: -1, bubbles: true, cancelable: true }), // so little that it takes one frame
             );
@@ -330,9 +345,9 @@ test.describe('the camera', () => {
       await page.waitForFunction(() => 'seen' in window);
       await page.waitForTimeout(500);
       // Only the step of the key or the wheel itself.
-      expect(await seen(page)).toBeLessThanOrEqual(2);
+      expect(await seenCount(page)).toBeLessThanOrEqual(2);
     });
-  }
+  });
 
   test('after a press that stopped a move, another window size does not send it on', async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 720 });
@@ -340,12 +355,15 @@ test.describe('the camera', () => {
     await map(page).evaluate((canvas: HTMLCanvasElement) => {
       const start = canvas.toDataURL();
       const look = () => {
-        if (canvas.toDataURL() === start) return void requestAnimationFrame(look);
-        for (const type of ['pointerdown', 'pointerup']) {
+        if (canvas.toDataURL() === start) {
+          requestAnimationFrame(look);
+          return;
+        }
+        ['pointerdown', 'pointerup'].forEach((type) => {
           canvas.dispatchEvent(new PointerEvent(type, {
             bubbles: true, pointerId: 1, pointerType: 'mouse', clientX: 5, clientY: 5,
           }));
-        }
+        });
         Object.assign(window, { pressed: true });
       };
       look();
@@ -355,7 +373,8 @@ test.describe('the camera', () => {
     await page.waitForFunction(() => 'pressed' in window);
     await settled(page);
     await page.setViewportSize({ width: 1280, height: 700 });
-    await expect.poll(() => map(page).evaluate((canvas: HTMLCanvasElement) => canvas.height)).toBe(700);
+    const height = () => map(page).evaluate((canvas: HTMLCanvasElement) => canvas.height);
+    await expect.poll(height).toBe(700);
     const stopped = await settled(page);
     await page.goto(`/station/${GHENT}`);
     await expect(map(page)).toBeVisible();
@@ -419,7 +438,8 @@ test.describe('the camera', () => {
     await settled(page);
     await page.getByRole('link', { name: 'Later' }).click();
     await expect(page).toHaveURL(/time=11%3A42/);
-    await expect.poll(async () => Math.abs((await reach(page, FIRST)).left - start.left)).toBeLessThan(10);
+    const shifted = async () => Math.abs((await reach(page, FIRST)).left - start.left);
+    await expect.poll(shifted).toBeLessThan(10);
   });
 });
 

@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
-import { overrunning } from './overrunning.ts';
+import overrunning from './overrunning.ts';
+import oneByOne from '../test/one-by-one.ts';
 
 const GHENT = '/station/008892007';
 const GHENT_DAMPOORT = '/station/008893120';
@@ -107,16 +108,16 @@ test.describe('without JavaScript', () => {
     await expect(rows(page).last()).toBeInViewport();
   });
 
-  for (const width of [320, 390]) {
+  [320, 390].forEach((width) => {
     test(`nothing sticks out at ${width} px`, async ({ page }) => {
       await page.setViewportSize({ width, height: 700 });
-      for (const url of ['/', GHENT, `${GHENT}?show=arrivals`, GHENT_DAMPOORT]) {
+      await oneByOne(['/', GHENT, `${GHENT}?show=arrivals`, GHENT_DAMPOORT], async (url) => {
         await page.goto(url);
         expect(await page.evaluate(() => document.documentElement.scrollWidth), url).toBe(width);
         expect(await overrunning(page), url).toEqual([]);
-      }
+      });
     });
-  }
+  });
 });
 
 test.describe('search', () => {
@@ -157,27 +158,31 @@ test.describe('search', () => {
     await expect(search(page)).toHaveValue('');
   });
 
-  for (const [width, height] of [[1280, 600], [844, 390], [320, 256]] as const) {
+  ([[1280, 600], [844, 390], [320, 256]] as const).forEach(([width, height]) => {
     test(`the option chosen with the arrow keys is on screen at ${width}x${height}`, async ({ page }) => {
       await page.setViewportSize({ width, height });
       await open(page, '/');
       await page.getByLabel('To', { exact: true }).pressSequentially('b');
       const options = page.getByRole('option');
       await expect(options).toHaveCount(8);
-      for (const key of ['ArrowUp', 'ArrowDown', ...Array(7).fill('ArrowDown')]) {
+      await oneByOne(['ArrowUp', 'ArrowDown', ...Array(7).fill('ArrowDown')], async (key) => {
         await page.keyboard.press(key);
         await expect(page.getByRole('option', { selected: true })).toBeInViewport({ ratio: 0.95 });
-      }
+      });
       await expect(options.last()).toHaveAttribute('aria-selected', 'true');
     });
-  }
+  });
 
   test('waits for a pause in typing, and ignores an answer that comes too late', async ({ page }) => {
     const asked: string[] = [];
     await page.route('**/search?*', async (route) => {
       const q = new URL(route.request().url()).searchParams.get('q')!;
       asked.push(q);
-      if (q === 'gent') await new Promise((resolve) => setTimeout(resolve, 800));
+      if (q === 'gent') {
+        await new Promise((resolve) => {
+          setTimeout(resolve, 800);
+        });
+      }
       await route.continue().catch(() => {}); // the page may have dropped it
     });
     await open(page, '/');
@@ -293,9 +298,12 @@ test.describe('journey form', () => {
       });
     }
 
-    for (const how of ['Back', 'a reload'] as const) {
+    (['Back', 'a reload'] as const).forEach((how) => {
       const comeBack = async (page: Page) => {
-        if (how === 'a reload') return void (await page.reload());
+        if (how === 'a reload') {
+          await page.reload();
+          return;
+        }
         await search(page).fill('gent sint');
         await page.getByRole('option', { name: 'Ghent-Sint-Pieters' }).click();
         await expect(page).toHaveURL(GHENT);
@@ -323,7 +331,7 @@ test.describe('journey form', () => {
         await expect(page.getByLabel('Time')).toHaveValue('09:05');
         await expect(page.getByLabel('Date')).toHaveValue('2027-02-01');
       });
-    }
+    });
   });
 
   test('starts empty again when the home page is opened anew', async ({ page }) => {
@@ -353,7 +361,7 @@ test.describe('station page', () => {
     await page.setViewportSize({ width: 390, height: 844 });
     await open(page, GHENT);
     const scrollY = () => page.evaluate(() => Math.round(window.scrollY));
-    for (const name of ['Arrivals', 'Departures']) {
+    await oneByOne(['Arrivals', 'Departures'], async (name) => {
       const tab = page.getByRole('link', { name, exact: true });
       await tab.focus();
       await page.evaluate(() => window.scrollTo(0, 150));
@@ -363,7 +371,7 @@ test.describe('station page', () => {
       await page.waitForLoadState('networkidle');
       await expect(tab).toBeFocused();
       expect(await scrollY()).toBe(150);
-    }
+    });
   });
 
   test('a cancelled train says "Cancelled"', async ({ page }) => {
@@ -419,7 +427,7 @@ test.describe('refreshing', () => {
   async function openCounting(page: Page, url: string) {
     let requests = 0;
     page.on('request', (request) => {
-      if (request.url().includes('__data.json')) requests++;
+      if (request.url().includes('__data.json')) requests += 1;
     });
     await page.clock.install();
     await open(page, url);
@@ -427,8 +435,8 @@ test.describe('refreshing', () => {
   }
 
   async function setVisibility(page: Page, value: 'visible' | 'hidden') {
-    await page.evaluate((value) => {
-      Object.defineProperty(document, 'visibilityState', { value, configurable: true });
+    await page.evaluate((state) => {
+      Object.defineProperty(document, 'visibilityState', { value: state, configurable: true });
       document.dispatchEvent(new Event('visibilitychange'));
     }, value);
   }
@@ -472,7 +480,9 @@ test.describe('refreshing', () => {
   test('keeps the list when the site cannot be reached, and does not hammer it', async ({ page }) => {
     await openCounting(page, GHENT);
     let failed = 0;
-    page.on('requestfailed', () => failed++);
+    page.on('requestfailed', () => {
+      failed += 1;
+    });
     await page.context().setOffline(true);
     await page.clock.runFor(61_000);
     await expect(page.getByText('Could not refresh')).toBeVisible();
@@ -499,9 +509,11 @@ test('a refresh that is still busy when leaving the page is the last one', async
   page.on('pageerror', (error) => errors.push(error.message));
   let checks = 0;
   let answer = () => {};
-  const mayAnswer = new Promise<void>((resolve) => (answer = resolve));
+  const mayAnswer = new Promise<void>((resolve) => {
+    answer = resolve;
+  });
   await page.route('**/search?q=', async (route) => {
-    checks++;
+    checks += 1;
     await mayAnswer;
     await route.continue();
   });

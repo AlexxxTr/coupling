@@ -4,7 +4,9 @@
 import { readFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 
-/** Path and the parameters that matter → a fixture, or a fixture with a status, or just a status. */
+/**
+ * Path and the parameters that matter → a fixture, or a fixture with a status, or just a status.
+ */
 const ANSWERS: Record<string, string | number | [status: number, fixture: string]> = {
   // Ghent-Sint-Pieters
   'liveboard?id=BE.NMBS.008892007&arrdep=departure': 'liveboard-ghent-departures.json',
@@ -90,22 +92,31 @@ function findAnswer(url: URL) {
     const [keyPath, params] = key.split('?');
     return (
       keyPath === path
-      && [...new URLSearchParams(params)].every(([name, value]) => url.searchParams.get(name) === value)
+      && [...new URLSearchParams(params)]
+        .every(([name, value]) => url.searchParams.get(name) === value)
     );
   })?.[1];
 }
 
+/**
+ * The status and the body of an answer. Without one, or with just a status, the body isn't JSON.
+ */
+function contentOf(answer: ReturnType<typeof findAnswer>): [status: number, body: string] {
+  if (typeof answer === 'string') return [200, fixture(answer)];
+  if (Array.isArray(answer)) return [answer[0], fixture(answer[1])];
+  return [answer ?? 501, '<h1>Not JSON</h1>'];
+}
+
 const server = createServer((request, response) => {
   const url = new URL(request.url!, 'http://stub');
-  if (url.pathname === '/ready') return void response.end('ready');
+  if (url.pathname === '/ready') {
+    response.end('ready');
+    return;
+  }
 
   const answer = findAnswer(url);
-  if (answer === undefined) console.error(`irail-stub: no answer for ${request.url}`);
-  const [status, body] = typeof answer === 'string'
-    ? [200, fixture(answer)]
-    : Array.isArray(answer)
-      ? [answer[0], fixture(answer[1])]
-      : [answer ?? 501, '<h1>Not JSON</h1>'];
+  if (answer === undefined) process.stderr.write(`irail-stub: no answer for ${request.url}\n`);
+  const [status, body] = contentOf(answer);
   response.writeHead(status, {
     'content-type': body.startsWith('<') ? 'text/html' : 'application/json',
   });
