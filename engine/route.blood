@@ -1,10 +1,13 @@
 namespace eng
 
 // The best way along the tracks: Dijkstra over the edges and the links. data/src/validate.ts uses
-// the same rules (`findRoute`).
+// the same rules for ordinary trains (`findRoute`).
 
 /// Trains prefer a high-speed line over a slightly shorter ordinary one.
 const HIGH_SPEED_COST: f64 = 0.9
+/// Trains that may use restricted track are high-speed trains, which stay on high-speed lines where
+/// they can. On the real map Brussels - Paris leaves over L1 up to 0.62; above that, via Mons.
+const HIGH_SPEED_TRAIN_COST: f64 = 0.6
 /// Track that an earlier layer uses is a little cheaper, so routes stay together where they can.
 const SHARED_COST: f64 = 0.95
 
@@ -106,6 +109,7 @@ fn Search.run(mut s: Search, map: Map, shared: [bool], restricted: bool, start: 
     s.came[start.to_u64()] = Came { cost: 0.0, ..NOWHERE }
     s.open.push(std.Reverse.new(Open { cost: 0.0, place: start }))
 
+    let high_speed_cost = if restricted { HIGH_SPEED_TRAIN_COST } else { HIGH_SPEED_COST }
     let exit: Option<u32> = .None
     // The cost of the whole route when it leaves the tracks at `exit`.
     let exit_cost = match goal {
@@ -137,7 +141,7 @@ fn Search.run(mut s: Search, map: Map, shared: [bool], restricted: bool, start: 
                 let edge = step.edge.to_u64()
                 let flags = map.edges[edge].flags
                 if flags & RESTRICTED != 0 && !restricted { continue }
-                if flags & HIGH_SPEED != 0 { step_cost = step_cost * HIGH_SPEED_COST }
+                if flags & HIGH_SPEED != 0 { step_cost = step_cost * high_speed_cost }
                 if shared[edge] { step_cost = step_cost * SHARED_COST }
             }
             let total = cost + step_cost

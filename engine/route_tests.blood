@@ -51,6 +51,17 @@ test "high-speed track counts as 0.9 of its length" {
     assert path_is(edges_between(words, 0, 2, false)?, [0u32, 1])
 }
 
+test "high-speed track counts as 0.6 of its length for a train that may use restricted track" {
+    let (words, _) = tiny_map()
+    words[EDGES_AT + 3 * 6 + 2] = HIGH_SPEED
+    // Via B is 14 300 m.
+    words[EDGES_AT + 3 * 6 + 3] = std.f32.to_bits(23700.0)
+    assert path_is(edges_between(words, 0, 2, true)?, [3u32])
+    assert path_is(edges_between(words, 0, 2, false)?, [0u32, 1])
+    words[EDGES_AT + 3 * 6 + 3] = std.f32.to_bits(23950.0)
+    assert path_is(edges_between(words, 0, 2, true)?, [0u32, 1])
+}
+
 test "a path may change track through the links of a station on the way" {
     let (words, _) = tiny_map()
     // Without the crossover, and with A linked to the second track only.
