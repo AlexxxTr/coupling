@@ -91,7 +91,7 @@ export default defineConfig(
     files: ['**/*.js', '**/*.mjs', ...withTypes],
     languageOptions: {
       parserOptions: {
-        projectService: { allowDefaultProject: ['eslint.config.js', 'engine/bench.mjs'] },
+        projectService: { allowDefaultProject: ['*.js', 'engine/*.mjs'] },
         extraFileExtensions: ['.svelte'],
       },
     },
