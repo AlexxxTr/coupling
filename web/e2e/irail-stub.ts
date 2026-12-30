@@ -21,7 +21,20 @@ const ANSWERS: Record<string, string | number | [status: number, fixture: string
 	// Braine-Alliance: iRail doesn't know it
 	'liveboard?id=BE.NMBS.8814217&arrdep=departure': [400, 'error-400-unknown-station.json'],
 	// Antwerp-Central: iRail is down
-	'liveboard?id=BE.NMBS.008821006&arrdep=departure': 503
+	'liveboard?id=BE.NMBS.008821006&arrdep=departure': 503,
+
+	'vehicle?id=BE.NMBS.IC508': 'vehicle-ic508.json',
+	'vehicle?id=BE.NMBS.P8972': 'vehicle-p8972.json',
+	// Late nearly everywhere, from the Netherlands
+	'vehicle?id=BE.NMBS.EC9246': 'vehicle-ec9246.json',
+	// IC 508 again, now with cancelled stops
+	'vehicle?id=BE.NMBS.IC509': 'edited-vehicle-cancelled-stops.json',
+	// To Frankfurt. Made by hand: the real iRail doesn't know it.
+	'vehicle?id=BE.NMBS.ICE15': 'edited-vehicle-ice15.json',
+	// A train that iRail lists at stations but has no details of
+	'vehicle?id=BE.NMBS.EUR9423': [404, 'error-404-unknown-vehicle.json'],
+	// iRail is down
+	'vehicle?id=BE.NMBS.IC1': 503
 };
 
 const fixture = (name: string) =>

@@ -47,3 +47,36 @@ export function brusselsNow(): BrusselsTime {
 export function shift(unix: number, minutes: number): BrusselsTime {
 	return toBrussels(unix + minutes * 60);
 }
+
+/**
+ * Whether the text is a real date as YYYY-MM-DD. Only this century: iRail gets two digits of the
+ * year, so for 1926 it would answer with the trains of 2026.
+ */
+export function isDate(text: string): boolean {
+	return /^20\d\d-\d\d-\d\d$/.test(text) && addDays(text, 0) === text;
+}
+
+/** The date a number of days later, or '' if the first one doesn't exist. '2026-02-30' becomes March. */
+export function addDays(date: string, days: number): string {
+	const moment = new Date(`${date}T00:00:00Z`);
+	if (Number.isNaN(moment.getTime())) return '';
+	moment.setUTCDate(moment.getUTCDate() + days);
+	return moment.toISOString().slice(0, 10);
+}
+
+const longDate = new Intl.DateTimeFormat('en-GB', {
+	timeZone: 'UTC',
+	weekday: 'long',
+	day: 'numeric',
+	month: 'long',
+	year: 'numeric'
+});
+
+/** '2026-12-31' becomes 'Thursday 31 December 2026', the same in every browser and on the server. */
+export function formatDate(date: string): string {
+	return longDate
+		.formatToParts(new Date(`${date}T00:00:00Z`))
+		.filter(({ type }) => type !== 'literal')
+		.map(({ value }) => value)
+		.join(' ');
+}

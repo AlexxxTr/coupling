@@ -1,4 +1,5 @@
 <script lang="ts">
+	import BreakableName from '#lib/components/BreakableName.svelte';
 	import { formatTime, shift } from '#lib/time.ts';
 	import type { BoardEntry } from '#lib/types.ts';
 
@@ -26,12 +27,7 @@
 </script>
 
 {#snippet struck(text: string, cancelled: boolean)}
-	{#if cancelled}<s>{@render breakable(text)}</s>{:else}{@render breakable(text)}{/if}
-{/snippet}
-
-<!-- "Schaarbeek/Schaerbeek" may go on two lines, but only after the slash if possible. -->
-{#snippet breakable(text: string)}
-	{#each text.split('/') as part, i (i)}{#if i > 0}/<wbr />{/if}{part}{/each}
+	{#if cancelled}<s><BreakableName {text} /></s>{:else}<BreakableName {text} />{/if}
 {/snippet}
 
 <table>

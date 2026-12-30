@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { brusselsNow, formatTime, shift, toIrailDate, toIrailTime } from './time.ts';
+import { addDays, brusselsNow, formatDate, formatTime, isDate, shift, toIrailDate, toIrailTime } from './time.ts';
 
 const unix = (iso: string) => Date.parse(iso) / 1000;
 
@@ -56,6 +56,22 @@ describe.each([
 		expect(shift(unix('2026-10-25T00:59:00Z'), 0)).toEqual({ date: '2026-10-25', time: '02:59' });
 		expect(shift(unix('2026-10-25T00:59:00Z'), 1)).toEqual({ date: '2026-10-25', time: '02:00' });
 		expect(shift(unix('2026-10-25T00:59:00Z'), 61)).toEqual({ date: '2026-10-25', time: '03:00' });
+	});
+
+	it('knows which dates exist', () => {
+		expect(['2026-12-31', '2028-02-29'].map(isDate)).toEqual([true, true]);
+		expect(['2026-02-30', '2027-02-29', '2026-13-01', '1926-12-30', '2026-12-31\n', ''].some(isDate)).toBe(false);
+	});
+
+	it('counts days over the end of a year and the change to summer time', () => {
+		expect(addDays('2026-12-31', 1)).toBe('2027-01-01');
+		expect(addDays('2027-01-01', -1)).toBe('2026-12-31');
+		expect(addDays('2026-03-28', 2)).toBe('2026-03-30');
+	});
+
+	it('writes a date in full', () => {
+		expect(formatDate('2026-12-31')).toBe('Thursday 31 December 2026');
+		expect(formatDate('2027-03-01')).toBe('Monday 1 March 2027');
 	});
 
 	it('brusselsNow gives the Belgian date, also when the server is on another day', () => {

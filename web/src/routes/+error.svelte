@@ -2,9 +2,14 @@
 	import { page } from '$app/state';
 
 	const unknownStation = $derived(page.status === 404 && page.route.id === '/station/[id]');
-	const title = $derived(
-		unknownStation ? 'Station not found' : page.status === 404 ? 'Page not found' : 'Something went wrong'
-	);
+	const unknownTrain = $derived(page.status === 404 && page.route.id === '/train/[id]');
+	const badDate = $derived(page.status === 400 && page.route.id === '/train/[id]');
+	const title = $derived.by(() => {
+		if (unknownStation) return 'Station not found';
+		if (unknownTrain) return 'Train not found';
+		if (badDate) return 'Not a valid date';
+		return page.status === 404 ? 'Page not found' : 'Something went wrong';
+	});
 </script>
 
 <svelte:head>
@@ -15,6 +20,11 @@
 <p>
 	{#if unknownStation}
 		We don't know a station with this address. Search for it by name above, or
+	{:else if unknownTrain}
+		This can't be the number of a train. Search for a station above to see its trains, or
+	{:else if badDate}
+		The date in this address doesn't exist or can't be used. It should look like 2026-12-31. Search for a
+		station above to see its trains, or
 	{:else if page.status === 404}
 		There is nothing at this address. Search for a station above, or
 	{:else}
