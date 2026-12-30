@@ -1,5 +1,5 @@
 // Times the built engine on the real map: `node engine/bench.mjs`. Exits with 1 when over a limit.
-import { readFileSync } from "node:fs";
+import { readFileSync } from 'node:fs';
 
 const FRAME_LIMIT_MS = 8;
 const HIGHLIGHT_LIMIT_MS = 50;
@@ -8,28 +8,28 @@ const [WIDTH, HEIGHT] = [1280, 800];
 // Six journeys of ten stops, by station id: long lines, in both directions.
 const JOURNEYS = [
   // Oostende, Brugge, Gent, Brussels-South, -Central, -North, Leuven, Liège, Verviers, Welkenraedt
-  ["8891702", "8891009", "8892007", "8814001", "8813003", "8812005", "8833001", "8841004", "8844008", "8844503"],
+  ['8891702', '8891009', '8892007', '8814001', '8813003', '8812005', '8833001', '8841004', '8844008', '8844503'],
   // Arlon, Libramont, Namur, Brussels-North, -Central, -South, Gent, Brugge, Oostende, Brugge
-  ["8866001", "8864501", "8863008", "8812005", "8813003", "8814001", "8892007", "8891009", "8891702", "8891009"],
+  ['8866001', '8864501', '8863008', '8812005', '8813003', '8814001', '8892007', '8891009', '8891702', '8891009'],
   // Antwerp, Mechelen, Brussels-North, -Central, -South, Mons, Tournai, Kortrijk, Gent, Brugge
-  ["8821006", "8822004", "8812005", "8813003", "8814001", "8881000", "8885001", "8896008", "8892007", "8891009"],
+  ['8821006', '8822004', '8812005', '8813003', '8814001', '8881000', '8885001', '8896008', '8892007', '8891009'],
   // Genk, Hasselt, Leuven, Brussels-North, -Central, -South, Gent, Kortrijk, Tournai, Mons
-  ["8831765", "8831005", "8833001", "8812005", "8813003", "8814001", "8892007", "8896008", "8885001", "8881000"],
+  ['8831765', '8831005', '8833001', '8812005', '8813003', '8814001', '8892007', '8896008', '8885001', '8881000'],
   // Tournai, Mons, Charleroi, Namur, Liège, Hasselt, Leuven, Mechelen, Antwerp, Gent
-  ["8885001", "8881000", "8872009", "8863008", "8841004", "8831005", "8833001", "8822004", "8821006", "8892007"],
+  ['8885001', '8881000', '8872009', '8863008', '8841004', '8831005', '8833001', '8822004', '8821006', '8892007'],
   // Far apart, so that every search covers much of the country.
-  ["8891702", "8866001", "8831765", "8885001", "8821006", "8866001", "8891009", "8844503", "8896008", "8863008"],
+  ['8891702', '8866001', '8831765', '8885001', '8821006', '8866001', '8891009', '8844503', '8896008', '8863008'],
 ];
 
 const map = (file) => readFileSync(new URL(`../web/static/map/${file}`, import.meta.url));
-const { instance } = await WebAssembly.instantiate(map("engine.wasm"), {});
+const { instance } = await WebAssembly.instantiate(map('engine.wasm'), {});
 const engine = instance.exports;
 engine.__wasm_call_ctors?.();
 
 /** Copies 32-bit words into the engine's memory and returns [pointer, length]: a slice argument. */
 function slice(words) {
   const pointer = engine.blood_alloc(Math.max(words.byteLength, 4), 16) >>> 0;
-  if (!pointer) throw new Error("The engine is out of memory");
+  if (!pointer) throw new Error('The engine is out of memory');
   new words.constructor(engine.memory.buffer, pointer, words.length).set(words);
   return [pointer, words.length];
 }
@@ -50,15 +50,15 @@ function report(name, { first, average, slowest }, limit) {
   const ok = slowest < limit;
   failed ||= !ok;
   const ms = (duration) => `${duration.toFixed(2)} ms`;
-  console.log(`${ok ? "ok  " : "OVER"} ${name}: average ${ms(average)}, first ${ms(first)}, slowest ${ms(slowest)} (limit ${limit} ms)`);
+  console.log(`${ok ? 'ok  ' : 'OVER'} ${name}: average ${ms(average)}, first ${ms(first)}, slowest ${ms(slowest)} (limit ${limit} ms)`);
 }
 
-const meta = JSON.parse(map("map-meta.json"));
+const meta = JSON.parse(map('map-meta.json'));
 const labels = [...meta.towns, ...meta.stations.map((station) => station.name)];
-const file = map("map.bin");
+const file = map('map.bin');
 const words = slice(new Uint32Array(file.buffer.slice(file.byteOffset, file.byteOffset + file.length)));
 const handle = engine.eng_init(...words, ...words, ...slice(Float32Array.from(labels, (label) => label.length * 6.5)));
-if (handle === 0n) throw new Error("The engine refused map.bin");
+if (handle === 0n) throw new Error('The engine refused map.bin');
 
 const layers = JOURNEYS.map((ids, i) => {
   const stops = ids.map((id) => {
@@ -75,20 +75,20 @@ const y = (lat) => (1 - Math.asinh(Math.tan((lat * Math.PI) / 180)) / Math.PI) /
 let written = 0;
 function frame(zoom, lon, lat) {
   written = engine.eng_frame(handle, (lon + 180) / 360, y(lat), zoom, WIDTH, HEIGHT, ...out) >>> 0;
-  if (written === 0 || written === 0xffffffff) throw new Error("No frame");
+  if (written === 0 || written === 0xffffffff) throw new Error('No frame');
 }
 
-report("country, zoom 7.5", time(100, () => frame(7.5, 4.45, 50.5)), FRAME_LIMIT_MS);
+report('country, zoom 7.5', time(100, () => frame(7.5, 4.45, 50.5)), FRAME_LIMIT_MS);
 report(
-  "eng_set_highlight, 6 journeys of 10 stops",
+  'eng_set_highlight, 6 journeys of 10 stops',
   time(50, () => {
     const missing = engine.eng_set_highlight(handle, ...highlight) >>> 0;
     if (missing !== 0) throw new Error(`${missing} stop pairs without a path`);
   }),
   HIGHLIGHT_LIMIT_MS,
 );
-report("country with 6 journeys, zoom 7.5", time(100, () => frame(7.5, 4.45, 50.5)), FRAME_LIMIT_MS);
+report('country with 6 journeys, zoom 7.5', time(100, () => frame(7.5, 4.45, 50.5)), FRAME_LIMIT_MS);
 console.log(`     ${written} words`);
-report("Brussels with 6 journeys, zoom 12", time(100, () => frame(12, 4.36, 50.85)), FRAME_LIMIT_MS);
+report('Brussels with 6 journeys, zoom 12', time(100, () => frame(12, 4.36, 50.85)), FRAME_LIMIT_MS);
 console.log(`     ${written} words`);
 process.exitCode = failed ? 1 : 0;

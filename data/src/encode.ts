@@ -1,6 +1,6 @@
-import type { Border } from "./fetch.ts";
-import type { LonLat } from "./geo.ts";
-import type { Edge, Link } from "./graph.ts";
+import type { Border } from './fetch.ts';
+import type { LonLat } from './geo.ts';
+import type { Edge, Link } from './graph.ts';
 
 /** Station flag: the station has at least one link. */
 export const ON_MAP = 1;
@@ -19,14 +19,15 @@ const VERSION = 1;
 const HEADER_WORDS = 10;
 
 /** Header counts after `nodes`, in file order, with the words each item takes. */
-const wordsFor = (edges: number, points: number, stations: number, links: number, towns: number, borders: number, borderPoints: number) =>
-  HEADER_WORDS + edges * 6 + points * 2 + stations * 4 + links * 3 + towns * 3 + borders * 3 + borderPoints * 2;
+const wordsFor = (edges: number, points: number, stations: number, links: number, towns: number, borders: number, borderPoints: number) => HEADER_WORDS + edges * 6 + points * 2 + stations * 4 + links * 3 + towns * 3 + borders * 3 + borderPoints * 2;
 
 const countPoints = (lines: { points: LonLat[] }[]) => lines.reduce((sum, { points }) => sum + points.length, 0);
 
 /** Writes `map.bin`: little-endian 32-bit words, laid out as in the plan's "Shared contracts". */
 export function encodeMap(map: MapInput): Uint8Array {
-  const { nodeCount, edges, stations, links, towns, borders } = map;
+  const {
+    nodeCount, edges, stations, links, towns, borders,
+  } = map;
   const counts = [edges.length, countPoints(edges), stations.length, links.length, towns.length, borders.length, countPoints(borders)] as const;
   const view = new DataView(new ArrayBuffer(wordsFor(...counts) * 4));
   let at = 0;
@@ -54,7 +55,7 @@ export function encodeMap(map: MapInput): Uint8Array {
     return first + points.length;
   };
 
-  for (const value of [MAGIC, VERSION, nodeCount, ...counts]) u(value, U32, "header");
+  for (const value of [MAGIC, VERSION, nodeCount, ...counts]) u(value, U32, 'header');
   let first = 0;
   edges.forEach((edge, i) => {
     const where = `edge ${i}`;
@@ -122,13 +123,13 @@ export function decodeMap(bytes: Uint8Array): MapInput {
   };
 
   const edgeRows = list(edgeCount, () => ({
-    from: index(nodeCount, "node"), to: index(nodeCount, "node"), flags: u(), lengthM: f(), range: range(pointCount),
+    from: index(nodeCount, 'node'), to: index(nodeCount, 'node'), flags: u(), lengthM: f(), range: range(pointCount),
   }));
   const points = list(pointCount, point);
   const stations = list(stationCount, () => ({ at: point(), flags: u(), rank: f() }));
-  const links = list(linkCount, () => ({ station: index(stationCount, "station"), node: index(nodeCount, "node"), lengthM: f() }));
+  const links = list(linkCount, () => ({ station: index(stationCount, 'station'), node: index(nodeCount, 'node'), lengthM: f() }));
   const towns = list(townCount, () => ({ at: point(), population: f() }));
-  const borderRows = list(borderCount, () => ({ kind: index(3, "border kind") as Border["kind"], range: range(borderPointCount) }));
+  const borderRows = list(borderCount, () => ({ kind: index(3, 'border kind') as Border['kind'], range: range(borderPointCount) }));
   const borderPoints = list(borderPointCount, point);
   return {
     nodeCount,

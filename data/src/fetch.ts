@@ -1,29 +1,29 @@
-import { existsSync } from "node:fs";
-import { mkdir, rename, writeFile } from "node:fs/promises";
-import { join } from "node:path";
-import { setTimeout as sleep } from "node:timers/promises";
-import { fetch } from "undici";
-import type { LonLat, Ring } from "./geo.ts";
-import type { OsmWay } from "./graph.ts";
+import { existsSync } from 'node:fs';
+import { mkdir, rename, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { setTimeout as sleep } from 'node:timers/promises';
+import { fetch } from 'undici';
+import type { LonLat, Ring } from './geo.ts';
+import type { OsmWay } from './graph.ts';
 
-export const USER_AGENT = "Coupling/0.1 (https://github.com/AlexxxTr/coupling; alexander.truyaert@outlook.com)";
-const OVERPASS_URL = "https://overpass-api.de/api/interpreter";
-const IRAIL_BASE_URL = process.env.IRAIL_BASE_URL ?? "https://api.irail.be/v1";
-const STATIONS_CSV_URL = "https://raw.githubusercontent.com/iRail/stations/master/stations.csv";
+export const USER_AGENT = 'Coupling/0.1 (https://github.com/AlexxxTr/coupling; alexander.truyaert@outlook.com)';
+const OVERPASS_URL = 'https://overpass-api.de/api/interpreter';
+const IRAIL_BASE_URL = process.env.IRAIL_BASE_URL ?? 'https://api.irail.be/v1';
+const STATIONS_CSV_URL = 'https://raw.githubusercontent.com/iRail/stations/master/stations.csv';
 
-const BBOX = "49.36,2.33,51.64,6.62";
+const BBOX = '49.36,2.33,51.64,6.62';
 const USAGE = '[usage!~"^(industrial|military|tourism|test)$"]';
 const QUERIES = {
-  "rail.json": `(
+  'rail.json': `(
     way[railway=rail][!service]${USAGE}(${BBOX});
     way[railway=rail][service=crossover]${USAGE}(${BBOX});
   ); out geom;`,
-  "borders.json": `(
+  'borders.json': `(
     rel[boundary=administrative][admin_level=2]["ISO3166-1"="BE"];
     rel[boundary=administrative][admin_level=6]["ISO3166-2"~"^BE-"];
     rel[boundary=administrative][admin_level=4]["ISO3166-2"="BE-BRU"];
   ); out geom;`,
-  "towns.json": `area[boundary=administrative][admin_level=2]["ISO3166-1"="BE"];
+  'towns.json': `area[boundary=administrative][admin_level=2]["ISO3166-1"="BE"];
     node(area)[place~"^(city|town)$"]; out;`,
 };
 
@@ -48,8 +48,8 @@ const DOWNLOADS: Download[] = [
     check: checkOverpass,
     form: { data: `[out:json][timeout:300];${query}` },
   })),
-  { name: "stations.json", url: `${IRAIL_BASE_URL}/stations/?format=json&lang=en`, check: checkStations },
-  { name: "stations.csv", url: STATIONS_CSV_URL, check: checkStationsCsv },
+  { name: 'stations.json', url: `${IRAIL_BASE_URL}/stations/?format=json&lang=en`, check: checkStations },
+  { name: 'stations.csv', url: STATIONS_CSV_URL, check: checkStationsCsv },
 ];
 
 interface FetchOptions {
@@ -78,27 +78,29 @@ function checkOverpass(text: string): void {
   const answer = JSON.parse(text);
 
   if (answer.remark) throw new Error(answer.remark);
-  if (!answer.elements?.length) throw new Error("no elements in the answer");
+  if (!answer.elements?.length) throw new Error('no elements in the answer');
 }
 
 function checkStations(text: string): void {
-  if (!JSON.parse(text).station?.length) throw new Error("no stations in the answer");
+  if (!JSON.parse(text).station?.length) throw new Error('no stations in the answer');
 }
 
 function checkStationsCsv(text: string): void {
-  if (!text.startsWith("URI,name")) throw new Error("not the stations CSV");
+  if (!text.startsWith('URI,name')) throw new Error('not the stations CSV');
 }
 
-async function getText({ name, url, check, form }: Download, pauseMs: number): Promise<string> {
+async function getText({
+  name, url, check, form,
+}: Download, pauseMs: number): Promise<string> {
   for (let attempt = 1; ; attempt++) {
     let problem: string;
     let canRetry = true;
 
     try {
       const response = await fetch(url, {
-        headers: { "User-Agent": USER_AGENT },
+        headers: { 'User-Agent': USER_AGENT },
         signal: AbortSignal.timeout(TIMEOUT_MS),
-        ...(form && { method: "POST", body: new URLSearchParams(form) }),
+        ...(form && { method: 'POST', body: new URLSearchParams(form) }),
       });
 
       if (response.ok) {
@@ -143,15 +145,19 @@ const toLonLat = ({ lon, lat }: OsmPoint): LonLat => [lon, lat];
 
 /** `rail.json` */
 export function parseWays(osm: OsmJson): OsmWay[] {
-  return osm.elements.filter((e) => e.type === "way").map(({ id, nodes = [], geometry = [], tags = {} }) => {
+  return osm.elements.filter((e) => e.type === 'way').map(({
+    id, nodes = [], geometry = [], tags = {},
+  }) => {
     if (nodes.length !== geometry.length) throw new Error(`Way ${id} has nodes without a position`);
-    return { id, nodes, points: geometry.map(toLonLat), tags };
+    return {
+      id, nodes, points: geometry.map(toLonLat), tags,
+    };
   });
 }
 
 /** `borders.json`: the country's outline, including its part of the sea. */
 export function parseBelgium(osm: OsmJson): Ring[] {
-  const rings = joinLines([...waysOf(osm, "2").values()].flat());
+  const rings = joinLines([...waysOf(osm, '2').values()].flat());
   if (!rings.length || rings.some((ring) => !samePoint(ring[0]!, ring.at(-1)!))) {
     throw new Error("Belgium's outline is not closed");
   }
@@ -163,9 +169,9 @@ export function parseBelgium(osm: OsmJson): Ring[] {
  * province has, because the country relation itself runs through the sea instead of along the coast.
  */
 export function parseBorders(osm: OsmJson): Border[] {
-  const brussels = waysOf(osm, "4");
+  const brussels = waysOf(osm, '4');
   const kinds: [LonLat[][], LonLat[][], LonLat[][]] = [[], [], []];
-  for (const [id, lines] of waysOf(osm, "6")) {
+  for (const [id, lines] of waysOf(osm, '6')) {
     kinds[brussels.has(id) ? 2 : lines.length > 1 ? 1 : 0].push(lines[0]!);
   }
   return ([0, 1, 2] as const).flatMap((kind) => joinLines(kinds[kind]).map((points) => ({ kind, points })));
@@ -173,11 +179,13 @@ export function parseBorders(osm: OsmJson): Border[] {
 
 /** `towns.json` */
 export function parseTowns(osm: OsmJson): Town[] {
-  return osm.elements.map(({ id, tags = {}, lon, lat }) => {
-    const name = tags["name:en"] ?? tags.name;
+  return osm.elements.map(({
+    id, tags = {}, lon, lat,
+  }) => {
+    const name = tags['name:en'] ?? tags.name;
     if (!name || lon === undefined || lat === undefined) throw new Error(`Town ${id} has no name or position`);
     // Some mappers write "18 337".
-    return { name, at: [lon, lat], population: Number.parseInt((tags.population ?? "").replace(/\s/g, "")) || 0 };
+    return { name, at: [lon, lat], population: Number.parseInt((tags.population ?? '').replace(/\s/g, '')) || 0 };
   });
 }
 
@@ -185,9 +193,9 @@ export function parseTowns(osm: OsmJson): Town[] {
 function waysOf(osm: OsmJson, adminLevel: string): Map<number, LonLat[][]> {
   const ways = new Map<number, LonLat[][]>();
   for (const relation of osm.elements) {
-    if (relation.type !== "relation" || relation.tags?.admin_level !== adminLevel) continue;
+    if (relation.type !== 'relation' || relation.tags?.admin_level !== adminLevel) continue;
     for (const { type, ref, geometry } of relation.members ?? []) {
-      if (type !== "way" || !geometry) continue;
+      if (type !== 'way' || !geometry) continue;
       ways.set(ref, [...(ways.get(ref) ?? []), geometry.map(toLonLat)]);
     }
   }

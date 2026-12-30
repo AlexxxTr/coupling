@@ -104,9 +104,13 @@ export default defineConfig(
   },
   {
     files: ['data/test/**', 'web/**'],
-    // Only exist inside SvelteKit. svelte-check finds a wrong name.
-    settings: { 'import-x/core-modules': ['$app/navigation', '$app/state'] },
     rules: {
+      // $app/... only exists inside SvelteKit. svelte-check finds a wrong name.
+      'import-x/no-unresolved': ['error', { commonjs: true, caseSensitive: true, ignore: ['^\\$app/'] }],
+      'import-x/extensions': ['error', 'always', {
+        ignorePackages: true,
+        pathGroupOverrides: [{ pattern: '$app/**', action: 'ignore' }],
+      }],
       // Vite puts every package inside the build, so web/package.json only has devDependencies.
       'import-x/no-extraneous-dependencies': ['error', { devDependencies: true }],
     },

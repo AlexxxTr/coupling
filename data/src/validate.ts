@@ -1,6 +1,6 @@
-import { ON_MAP, type MapInput } from "./encode.ts";
-import { haversine } from "./geo.ts";
-import { HIGH_SPEED, RESTRICTED } from "./graph.ts";
+import { ON_MAP, type MapInput } from './encode.ts';
+import { haversine } from './geo.ts';
+import { HIGH_SPEED, RESTRICTED } from './graph.ts';
 
 export interface StationMeta { id: string; name: string; altNames: string[]; lat: number; lon: number; onMap: boolean; rank: number }
 /** `map-meta.json`. Both lists are in the same order as in `map.bin`. */
@@ -15,32 +15,32 @@ export interface Rules {
 
 export const BELGIUM: Rules = {
   routes: [
-    { from: "008892007", to: "008814001" }, // Gent-Sint-Pieters – Brussels-South
-    { from: "008814001", to: "008821006" }, // Brussels-South – Antwerp-Central
-    { from: "008833001", to: "008841004", highSpeed: true }, // Leuven – Liège-Guillemins
-    { from: "008863008", to: "008866001" }, // Namur – Arlon
-    { from: "008891702", to: "008891009" }, // Oostende – Brugge
-    { from: "008831005", to: "008831765" }, // Hasselt – Genk
-    { from: "008881000", to: "008885001" }, // Mons – Tournai
-    { from: "008872009", to: "008863008" }, // Charleroi-Central – Namur
+    { from: '008892007', to: '008814001' }, // Gent-Sint-Pieters – Brussels-South
+    { from: '008814001', to: '008821006' }, // Brussels-South – Antwerp-Central
+    { from: '008833001', to: '008841004', highSpeed: true }, // Leuven – Liège-Guillemins
+    { from: '008863008', to: '008866001' }, // Namur – Arlon
+    { from: '008891702', to: '008891009' }, // Oostende – Brugge
+    { from: '008831005', to: '008831765' }, // Hasselt – Genk
+    { from: '008881000', to: '008885001' }, // Mons – Tournai
+    { from: '008872009', to: '008863008' }, // Charleroi-Central – Namur
   ],
   expectedUnlinked: {
-    "008865128": "railway closed, now a cycle path (RAVeL L163)", // Bastogne-Nord
-    "008865110": "railway closed, now a cycle path (RAVeL L163)", // Bastogne-Sud
+    '008865128': 'railway closed, now a cycle path (RAVeL L163)', // Bastogne-Nord
+    '008865110': 'railway closed, now a cycle path (RAVeL L163)', // Bastogne-Sud
   },
 };
 
 const MAX_DETOUR = 1.6;
 /** Trains prefer a high-speed line over a slightly shorter ordinary one. The map engine uses the same factor: engine/src/routing/track_cost.blood. */
 const HIGH_SPEED_COST = 0.9;
-const BELGIAN_ID = "0088";
-const BORDER_KINDS = ["country", "province", "Brussels region"];
+const BELGIAN_ID = '0088';
+const BORDER_KINDS = ['country', 'province', 'Brussels region'];
 
 /** Checks the map. `problems` is empty for a good one; `report` is worth printing either way. */
 export function validate(map: MapInput, meta: MapMeta, rules: Rules): { problems: string[]; report: string[] } {
   const problems: string[] = [];
   const report: string[] = [];
-  for (const list of ["stations", "towns"] as const) {
+  for (const list of ['stations', 'towns'] as const) {
     if (map[list].length !== meta[list].length) {
       problems.push(`map.bin has ${map[list].length} ${list}, map-meta.json ${meta[list].length}`);
     }
@@ -49,7 +49,9 @@ export function validate(map: MapInput, meta: MapMeta, rules: Rules): { problems
 
   const linked = new Set(map.links.map((link) => link.station));
   const unlisted = new Set(Object.keys(rules.expectedUnlinked));
-  meta.stations.forEach(({ id, name, lon, lat, onMap, rank }, i) => {
+  meta.stations.forEach(({
+    id, name, lon, lat, onMap, rank,
+  }, i) => {
     const { at, flags, rank: mapRank } = map.stations[i]!;
     const hasLink = linked.has(i);
     const label = `${name} (${id})`;

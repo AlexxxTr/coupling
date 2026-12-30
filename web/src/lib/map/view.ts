@@ -12,7 +12,7 @@ const MIN_ZOOM = 6.5;
 const MAX_ZOOM = 14;
 
 export function worldAt(lon: number, lat: number): Point {
-	return { x: (lon + 180) / 360, y: (1 - Math.asinh(Math.tan((lat * Math.PI) / 180)) / Math.PI) / 2 };
+  return { x: (lon + 180) / 360, y: (1 - Math.asinh(Math.tan((lat * Math.PI) / 180)) / Math.PI) / 2 };
 }
 
 /** The boxes around the country's border, and around everything in map.bin: [north-west, south-east]. */
@@ -27,46 +27,46 @@ const clamp = (value: number, min: number, max: number) => Math.min(Math.max(val
 
 /** The nearest view that is allowed. */
 export function limit({ cx, cy, zoom }: View): View {
-	const [first, last] = SURROUNDINGS;
-	return {
-		cx: clamp(cx, first.x, last.x),
-		cy: clamp(cy, first.y, last.y),
-		zoom: clamp(zoom, MIN_ZOOM, MAX_ZOOM)
-	};
+  const [first, last] = SURROUNDINGS;
+  return {
+    cx: clamp(cx, first.x, last.x),
+    cy: clamp(cy, first.y, last.y),
+    zoom: clamp(zoom, MIN_ZOOM, MAX_ZOOM),
+  };
 }
 
 /** Brings the place at `from` to `to`, at another zoom if given. */
 export function move(view: View, { w, h }: Size, from: Point, to: Point, zoom = view.zoom): View {
-	zoom = clamp(zoom, MIN_ZOOM, MAX_ZOOM);
-	const before = pixelsAcross(view.zoom);
-	const after = pixelsAcross(zoom);
-	return limit({
-		cx: view.cx + (from.x - w / 2) / before - (to.x - w / 2) / after,
-		cy: view.cy + (from.y - h / 2) / before - (to.y - h / 2) / after,
-		zoom
-	});
+  zoom = clamp(zoom, MIN_ZOOM, MAX_ZOOM);
+  const before = pixelsAcross(view.zoom);
+  const after = pixelsAcross(zoom);
+  return limit({
+    cx: view.cx + (from.x - w / 2) / before - (to.x - w / 2) / after,
+    cy: view.cy + (from.y - h / 2) / before - (to.y - h / 2) / after,
+    zoom,
+  });
 }
 
 /** All of Belgium, as large as possible. */
 export function fitBelgium({ w, h }: Size): View {
-	return fitBox(BELGIUM, { w, h }, MARGIN);
+  return fitBox(BELGIUM, { w, h }, MARGIN);
 }
 
 /** The closest view with all these places at least `padding` from the sides. */
 export function fitBox(places: readonly Point[], { w, h }: Size, padding: number): View {
-	const [xs, ys] = [places.map(({ x }) => x), places.map(({ y }) => y)];
-	const [west, east, north, south] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
-	const across = Math.min(
-		Math.max(w - 2 * padding, 1) / (east - west),
-		Math.max(h - 2 * padding, 1) / (south - north)
-	);
-	return limit({ cx: (west + east) / 2, cy: (north + south) / 2, zoom: Math.log2(across / 256) });
+  const [xs, ys] = [places.map(({ x }) => x), places.map(({ y }) => y)];
+  const [west, east, north, south] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
+  const across = Math.min(
+    Math.max(w - 2 * padding, 1) / (east - west),
+    Math.max(h - 2 * padding, 1) / (south - north),
+  );
+  return limit({ cx: (west + east) / 2, cy: (north + south) / 2, zoom: Math.log2(across / 256) });
 }
 
 /** How much one wheel event zooms. A trackpad pinch arrives as a wheel with ctrlKey, in small steps. */
 export function wheelZoom({ deltaY, deltaMode, ctrlKey }: Pick<WheelEvent, 'deltaY' | 'deltaMode' | 'ctrlKey'>, pageHeight: number): number {
-	const pixels = deltaY * (deltaMode === 1 ? 16 : deltaMode === 2 ? pageHeight : 1);
-	return clamp(-pixels * (ctrlKey ? 0.01 : 0.003), -1, 1);
+  const pixels = deltaY * (deltaMode === 1 ? 16 : deltaMode === 2 ? pageHeight : 1);
+  return clamp(-pixels * (ctrlKey ? 0.01 : 0.003), -1, 1);
 }
 
 /** A press may move this far and still be a tap. */
@@ -74,46 +74,47 @@ const TAP_REACH = 6;
 
 /** Follows the mouse button or the fingers that are on the map. */
 export class Gesture {
-	#pointers = new Map<number, Point>();
-	/** Where it was pressed, as long as this can still become a tap. */
-	#pressed: Point | null = null;
+  #pointers = new Map<number, Point>();
 
-	down(id: number, at: Point) {
-		this.#pressed = this.#pointers.size === 0 ? at : null;
-		this.#pointers.set(id, at);
-	}
+  /** Where it was pressed, as long as this can still become a tap. */
+  #pressed: Point | null = null;
 
-	/** How the map should move along, or null when it shouldn't. */
-	move(id: number, at: Point): Move | null {
-		if (!this.#pointers.has(id)) return null;
-		if (this.#pressed) {
-			// The pointer stays where it was, so once this is a drag, the map catches up.
-			if (Math.hypot(at.x - this.#pressed.x, at.y - this.#pressed.y) <= TAP_REACH) return null;
-			this.#pressed = null;
-		}
-		const before = this.#grip();
-		this.#pointers.set(id, at);
-		const after = this.#grip();
-		const zoom = before.spread > 0 && after.spread > 0 ? Math.log2(after.spread / before.spread) : 0;
-		return { from: before.middle, to: after.middle, zoom };
-	}
+  down(id: number, at: Point) {
+    this.#pressed = this.#pointers.size === 0 ? at : null;
+    this.#pointers.set(id, at);
+  }
 
-	/** Where the tap was, or null when it was a drag or a pinch. */
-	up(id: number): Point | null {
-		const tap = this.#pointers.has(id) ? this.#pressed : null;
-		this.cancel(id);
-		return tap;
-	}
+  /** How the map should move along, or null when it shouldn't. */
+  move(id: number, at: Point): Move | null {
+    if (!this.#pointers.has(id)) return null;
+    if (this.#pressed) {
+      // The pointer stays where it was, so once this is a drag, the map catches up.
+      if (Math.hypot(at.x - this.#pressed.x, at.y - this.#pressed.y) <= TAP_REACH) return null;
+      this.#pressed = null;
+    }
+    const before = this.#grip();
+    this.#pointers.set(id, at);
+    const after = this.#grip();
+    const zoom = before.spread > 0 && after.spread > 0 ? Math.log2(after.spread / before.spread) : 0;
+    return { from: before.middle, to: after.middle, zoom };
+  }
 
-	cancel(id: number) {
-		if (this.#pointers.delete(id)) this.#pressed = null;
-	}
+  /** Where the tap was, or null when it was a drag or a pinch. */
+  up(id: number): Point | null {
+    const tap = this.#pointers.has(id) ? this.#pressed : null;
+    this.cancel(id);
+    return tap;
+  }
 
-	/** The middle of the fingers, and how far they are from it on average. */
-	#grip() {
-		const all = [...this.#pointers.values()];
-		const mean = (values: number[]) => values.reduce((sum, value) => sum + value, 0) / all.length;
-		const middle = { x: mean(all.map(({ x }) => x)), y: mean(all.map(({ y }) => y)) };
-		return { middle, spread: mean(all.map(({ x, y }) => Math.hypot(x - middle.x, y - middle.y))) };
-	}
+  cancel(id: number) {
+    if (this.#pointers.delete(id)) this.#pressed = null;
+  }
+
+  /** The middle of the fingers, and how far they are from it on average. */
+  #grip() {
+    const all = [...this.#pointers.values()];
+    const mean = (values: number[]) => values.reduce((sum, value) => sum + value, 0) / all.length;
+    const middle = { x: mean(all.map(({ x }) => x)), y: mean(all.map(({ y }) => y)) };
+    return { middle, spread: mean(all.map(({ x, y }) => Math.hypot(x - middle.x, y - middle.y))) };
+  }
 }

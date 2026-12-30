@@ -1,4 +1,6 @@
-import { closestOnSegment, haversine, isWithin, lineLength, simplify, type LonLat, type Ring } from "./geo.ts";
+import {
+  closestOnSegment, haversine, isWithin, lineLength, simplify, type LonLat, type Ring,
+} from './geo.ts';
 
 export interface OsmWay {
   id: number;
@@ -22,11 +24,11 @@ const MARGIN_M = 15_000;
 const SAME_POINT_M = 1;
 
 function flagsOf({ tags }: OsmWay): number {
-  if (tags.service === "crossover") return ROUTING_ONLY;
+  if (tags.service === 'crossover') return ROUTING_ONLY;
   // Infrabel's high-speed lines carry ref L1–L4. One way on L3 lacks highspeed=yes, so the ref counts too.
-  const refs = (tags.ref ?? "").split(";").map((ref) => ref.trim());
-  const restricted = refs.includes("L1") || refs.includes("L3");
-  const highSpeed = restricted || refs.includes("L2") || refs.includes("L4") || tags.highspeed === "yes";
+  const refs = (tags.ref ?? '').split(';').map((ref) => ref.trim());
+  const restricted = refs.includes('L1') || refs.includes('L3');
+  const highSpeed = restricted || refs.includes('L2') || refs.includes('L4') || tags.highspeed === 'yes';
   return (highSpeed ? HIGH_SPEED : 0) | (restricted ? RESTRICTED : 0);
 }
 
@@ -59,7 +61,9 @@ export function buildGraph(ways: OsmWay[], belgium: Ring[]): Graph {
     for (let i = 1; i < way.nodes.length; i++) {
       const [a, b] = [way.nodes[i - 1]!, way.nodes[i]!];
       if (a === b || !(isNear(a) || isNear(b))) continue;
-      const segment = { a, b, flags, used: false };
+      const segment = {
+        a, b, flags, used: false,
+      };
       segments.push(segment);
       touch(a, segment);
       touch(b, segment);
@@ -86,7 +90,9 @@ export function buildGraph(ways: OsmWay[], belgium: Ring[]): Graph {
       points.push(at.get(node)!);
       segment = isGraphNode(node) ? undefined : touching.get(node)!.find((s) => !s.used);
     }
-    edges.push({ from: idOf(start), to: idOf(node), flags: first.flags, lengthM: lineLength(points), points });
+    edges.push({
+      from: idOf(start), to: idOf(node), flags: first.flags, lengthM: lineLength(points), points,
+    });
   };
   for (const [node, list] of touching) {
     if (isGraphNode(node)) for (const segment of list) if (!segment.used) follow(node, segment);
@@ -109,8 +115,10 @@ function closestOnEdge(station: number, p: LonLat, edge: Edge): Hit {
   const point: LonLat = [a[0] + best.t * (b[0] - a[0]), a[1] + best.t * (b[1] - a[1])];
   const end = haversine(point, points[0]!) < SAME_POINT_M ? edge.from
     : haversine(point, points.at(-1)!) < SAME_POINT_M ? edge.to
-    : undefined;
-  return { station, edge, ...best, point, end };
+      : undefined;
+  return {
+    station, edge, ...best, point, end,
+  };
 }
 
 /**
@@ -129,14 +137,13 @@ export function snapStations(g: Graph, stations: LonLat[], radiusM: number): { g
       if (hit.distM <= radiusM) reach.push(hit);
     }
     // A restricted track doesn't stand in for an ordinary one: ordinary trains can't use its link.
-    const continues = (hit: Hit) => reach.some((other) =>
-      (other.edge.from === hit.end || other.edge.to === hit.end)
+    const continues = (hit: Hit) => reach.some((other) => (other.edge.from === hit.end || other.edge.to === hit.end)
       && other.distM < hit.distM
       && (hit.edge.flags & RESTRICTED || !(other.edge.flags & RESTRICTED)));
     hits.push(...reach.filter((hit) => hit.end === undefined || !continues(hit)));
   });
 
-  let nodeCount = g.nodeCount;
+  let { nodeCount } = g;
   const links = new Map<string, Link>();
   const link = ({ station, distM }: Hit, node: number) => {
     const key = `${station}-${node}`;
@@ -151,11 +158,13 @@ export function snapStations(g: Graph, stations: LonLat[], radiusM: number): { g
   const edges: Edge[] = [];
   for (const edge of g.edges) {
     const onEdge = (cuts.get(edge) ?? []).sort((a, b) => a.segment - b.segment || a.t - b.t);
-    let from = edge.from;
+    let { from } = edge;
     let points = [edge.points[0]!];
     let next = 1; // the first original point not yet copied
     const close = (to: number) => {
-      edges.push({ from, to, flags: edge.flags, lengthM: lineLength(points), points });
+      edges.push({
+        from, to, flags: edge.flags, lengthM: lineLength(points), points,
+      });
       from = to;
     };
     let last: Hit | undefined;

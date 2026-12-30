@@ -1,11 +1,19 @@
-import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
-import { join } from "node:path";
-import { Agent, setGlobalDispatcher } from "undici";
-import { decodeMap, encodeMap, ON_MAP, type MapInput } from "./encode.ts";
-import { fetchRaw, parseBelgium, parseBorders, parseTowns, parseWays, TIMEOUT_MS, type OsmJson } from "./fetch.ts";
-import { lineLength, simplify, type LonLat } from "./geo.ts";
-import { buildGraph, snapStations } from "./graph.ts";
-import { BELGIUM, validate, type MapMeta, type Rules } from "./validate.ts";
+import {
+  mkdir, readFile, rename, writeFile,
+} from 'node:fs/promises';
+import { join } from 'node:path';
+import { Agent, setGlobalDispatcher } from 'undici';
+import {
+  decodeMap, encodeMap, ON_MAP, type MapInput,
+} from './encode.ts';
+import {
+  fetchRaw, parseBelgium, parseBorders, parseTowns, parseWays, TIMEOUT_MS, type OsmJson,
+} from './fetch.ts';
+import { lineLength, simplify, type LonLat } from './geo.ts';
+import { buildGraph, snapStations } from './graph.ts';
+import {
+  BELGIUM, validate, type MapMeta, type Rules,
+} from './validate.ts';
 
 interface IrailStation { id: string; name: string; standardname: string; locationX: string; locationY: string }
 /** What `fetchRaw` saved. */
@@ -24,7 +32,7 @@ const SIMPLIFY_M = 15;
  * holes, most of them a few fields wide: at any useful zoom they are specks. Its two biggest pieces stay.
  */
 const MIN_COUNTRY_RING_M = 3000;
-const ID_PREFIX = "BE.NMBS.";
+const ID_PREFIX = 'BE.NMBS.';
 
 export function buildMap(raw: RawFiles): { map: MapInput; meta: MapMeta } {
   const info = parseStationsCsv(raw.stationsCsv);
@@ -34,12 +42,12 @@ export function buildMap(raw: RawFiles): { map: MapInput; meta: MapMeta } {
     const { rank = 0, names = [] } = info.get(id) ?? {};
     const altNames = [...new Set([station.standardname, ...names])].filter((name) => name && name !== station.name);
     const at: LonLat = [Number(station.locationX), Number(station.locationY)];
-    return { id, name: station.name, altNames, at, rank };
+    return {
+      id, name: station.name, altNames, at, rank,
+    };
   });
 
-  const { graph, links } = snapStations(
-    buildGraph(parseWays(raw.rail), parseBelgium(raw.borders)), list.map(({ at }) => at), LINK_RADIUS_M,
-  );
+  const { graph, links } = snapStations(buildGraph(parseWays(raw.rail), parseBelgium(raw.borders)), list.map(({ at }) => at), LINK_RADIUS_M);
   const linked = new Set(links.map((link) => link.station));
   const towns = parseTowns(raw.towns);
   return {
@@ -55,28 +63,32 @@ export function buildMap(raw: RawFiles): { map: MapInput; meta: MapMeta } {
     },
     meta: {
       towns: towns.map(({ name }) => name),
-      stations: list.map(({ id, name, altNames, at: [lon, lat], rank }, i) => ({ id, name, altNames, lat, lon, onMap: linked.has(i), rank })),
+      stations: list.map(({
+        id, name, altNames, at: [lon, lat], rank,
+      }, i) => ({
+        id, name, altNames, lat, lon, onMap: linked.has(i), rank,
+      })),
     },
   };
 }
 
 /** The iRail/stations CSV: id -> how busy the station is, and its names in four languages. */
 function parseStationsCsv(csv: string): Map<string, { rank: number; names: string[] }> {
-  if (csv.includes('"')) throw new Error("stations.csv has quotes, which this simple reader cannot handle");
-  const [header = "", ...lines] = csv.trim().split(/\r?\n/);
-  const columns = header.split(",");
+  if (csv.includes('"')) throw new Error('stations.csv has quotes, which this simple reader cannot handle');
+  const [header = '', ...lines] = csv.trim().split(/\r?\n/);
+  const columns = header.split(',');
   const column = (name: string) => {
     const i = columns.indexOf(name);
     if (i < 0) throw new Error(`stations.csv has no column ${name}`);
     return i;
   };
-  const uri = column("URI");
-  const rank = column("avg_stop_times");
-  const names = ["fr", "nl", "de", "en"].map((language) => column(`alternative-${language}`));
+  const uri = column('URI');
+  const rank = column('avg_stop_times');
+  const names = ['fr', 'nl', 'de', 'en'].map((language) => column(`alternative-${language}`));
   return new Map(lines.map((line) => {
-    const cells = line.split(",");
+    const cells = line.split(',');
     if (cells.length !== columns.length) throw new Error(`stations.csv has a broken line: ${line}`);
-    return [cells[uri]!.split("/").at(-1)!, { rank: Number(cells[rank]), names: names.map((i) => cells[i]!) }];
+    return [cells[uri]!.split('/').at(-1)!, { rank: Number(cells[rank]), names: names.map((i) => cells[i]!) }];
   }));
 }
 
@@ -84,10 +96,10 @@ function parseStationsCsv(csv: string): Map<string, { rank: number; names: strin
 export async function writeMap({ map, meta }: { map: MapInput; meta: MapMeta }, dir: string, rules: Rules): Promise<string[]> {
   const bytes = encodeMap(map);
   const { problems, report } = validate(decodeMap(bytes), meta, rules);
-  if (problems.length) throw new Error(["The map is not good enough, nothing was written:", ...problems].join("\n  "));
+  if (problems.length) throw new Error(['The map is not good enough, nothing was written:', ...problems].join('\n  '));
 
   await mkdir(dir, { recursive: true });
-  const files = { "map.bin": bytes, "map-meta.json": `${JSON.stringify(meta)}\n` };
+  const files = { 'map.bin': bytes, 'map-meta.json': `${JSON.stringify(meta)}\n` };
   for (const [name, content] of Object.entries(files)) await writeFile(join(dir, `${name}.part`), content);
   for (const name of Object.keys(files)) await rename(join(dir, `${name}.part`), join(dir, name));
   return [...report, `map.bin: ${bytes.length} bytes`];
@@ -97,19 +109,19 @@ if (import.meta.main) {
   // Undici gives up after 5 minutes without an answer, which is sooner than fetchRaw does.
   setGlobalDispatcher(new Agent({ headersTimeout: TIMEOUT_MS, bodyTimeout: TIMEOUT_MS }));
 
-  const rawDirectory = join(import.meta.dirname, "../raw");
+  const rawDirectory = join(import.meta.dirname, '../raw');
   await fetchRaw(rawDirectory);
 
-  const readText = (name: string) => readFile(join(rawDirectory, name), "utf8");
+  const readText = (name: string) => readFile(join(rawDirectory, name), 'utf8');
   const readJson = async (name: string) => JSON.parse(await readText(name));
   const built = buildMap({
-    rail: await readJson("rail.json"),
-    borders: await readJson("borders.json"),
-    towns: await readJson("towns.json"),
-    stations: await readJson("stations.json"),
-    stationsCsv: await readText("stations.csv"),
+    rail: await readJson('rail.json'),
+    borders: await readJson('borders.json'),
+    towns: await readJson('towns.json'),
+    stations: await readJson('stations.json'),
+    stationsCsv: await readText('stations.csv'),
   });
 
-  const report = await writeMap(built, join(import.meta.dirname, "../../web/static/map"), BELGIUM);
-  console.log(report.join("\n"));
+  const report = await writeMap(built, join(import.meta.dirname, '../../web/static/map'), BELGIUM);
+  console.log(report.join('\n'));
 }

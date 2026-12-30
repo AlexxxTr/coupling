@@ -9,48 +9,53 @@ import type { PageServerLoad } from './$types';
 
 /** The value is a station id, or text as typed. */
 function toField(value: string | null): StationField {
-	const text = (value ?? '').trim().slice(0, 100);
-	const station = stationById(text) ?? searchStations(text, 1)[0];
-	return station ? { text: station.name, chosen: { id: station.id, name: station.name } } : { text, chosen: null };
+  const text = (value ?? '').trim().slice(0, 100);
+  const station = stationById(text) ?? searchStations(text, 1)[0];
+  return station ? { text: station.name, chosen: { id: station.id, name: station.name } } : { text, chosen: null };
 }
 
-export const load: PageServerLoad = async ({ url, locals, depends, setHeaders }) => {
-	const now = brusselsNow();
-	const date = url.searchParams.get('date') ?? now.date;
-	const time = url.searchParams.get('time') ?? now.time;
-	if (!isDate(date) || !isTime(time)) error(400, 'Not a valid date or time');
-	const by = url.searchParams.get('by') === 'arrival' ? 'arrival' : 'departure';
+export const load: PageServerLoad = async ({
+  url, locals, depends, setHeaders,
+}) => {
+  const now = brusselsNow();
+  const date = url.searchParams.get('date') ?? now.date;
+  const time = url.searchParams.get('time') ?? now.time;
+  if (!isDate(date) || !isTime(time)) error(400, 'Not a valid date or time');
+  const by = url.searchParams.get('by') === 'arrival' ? 'arrival' : 'departure';
 
-	depends('coupling:journeys');
-	// The server has its own cache. A browser that keeps the page would show old delays.
-	setHeaders({ 'cache-control': 'private, no-store' });
+  depends('coupling:journeys');
+  // The server has its own cache. A browser that keeps the page would show old delays.
+  setHeaders({ 'cache-control': 'private, no-store' });
 
-	const from = toField(url.searchParams.get('from'));
-	const to = toField(url.searchParams.get('to'));
-	const shared = { from, to, date, time, by, journeys: null } as const;
-	if (!from.chosen || !to.chosen) {
-		const isUnknown = [from, to].some(({ text, chosen }) => text && !chosen);
-		return { ...shared, problem: isUnknown ? ('unmatched' as const) : ('incomplete' as const) };
-	}
+  const from = toField(url.searchParams.get('from'));
+  const to = toField(url.searchParams.get('to'));
+  const shared = {
+    from, to, date, time, by, journeys: null,
+  } as const;
+  if (!from.chosen || !to.chosen) {
+    const isUnknown = [from, to].some(({ text, chosen }) => text && !chosen);
+    return { ...shared, problem: isUnknown ? ('unmatched' as const) : ('incomplete' as const) };
+  }
 
-	// One address per search, that means the same tomorrow or for someone else.
-	const search = { from: from.chosen.id, to: to.chosen.id, date, time, by } as const;
-	// The order doesn't matter: the form has its own. A second value or an unknown parameter does.
-	const isClean =
-		url.searchParams.size === Object.keys(search).length &&
-		Object.entries(search).every(([name, value]) => url.searchParams.get(name) === value);
-	if (!isClean) redirect(307, journeyUrl(search));
+  // One address per search, that means the same tomorrow or for someone else.
+  const search = {
+    from: from.chosen.id, to: to.chosen.id, date, time, by,
+  } as const;
+  // The order doesn't matter: the form has its own. A second value or an unknown parameter does.
+  const isClean = url.searchParams.size === Object.keys(search).length
+    && Object.entries(search).every(([name, value]) => url.searchParams.get(name) === value);
+  if (!isClean) redirect(307, journeyUrl(search));
 
-	if (search.from === search.to) return { ...shared, problem: 'same' as const };
-	try {
-		const { data, ...rest } = await getJourneys(search);
-		const journeys = { ...rest, data: pickJourneys(data, search) };
-		return { ...shared, journeys, problem: data.length === 0 ? ('none' as const) : null };
-	} catch (cause) {
-		if (cause instanceof NotFoundError) return { ...shared, problem: 'none' as const };
-		if (!(cause instanceof UnavailableError)) throw cause;
-		console.warn(cause.message);
-		locals.status = 503;
-		return { ...shared, problem: 'unavailable' as const };
-	}
+  if (search.from === search.to) return { ...shared, problem: 'same' as const };
+  try {
+    const { data, ...rest } = await getJourneys(search);
+    const journeys = { ...rest, data: pickJourneys(data, search) };
+    return { ...shared, journeys, problem: data.length === 0 ? ('none' as const) : null };
+  } catch (cause) {
+    if (cause instanceof NotFoundError) return { ...shared, problem: 'none' as const };
+    if (!(cause instanceof UnavailableError)) throw cause;
+    console.warn(cause.message);
+    locals.status = 503;
+    return { ...shared, problem: 'unavailable' as const };
+  }
 };
