@@ -97,6 +97,13 @@ test.describe('without JavaScript', () => {
     await expect(departureTimes(page)).toHaveText(['06:26', '06:41', '07:26', '07:41', '08:26', '08:41']);
   });
 
+  test('Later and Earlier ask robots not to follow them, because the chain never ends', async ({ page }) => {
+    await page.goto(MORNING_PATH);
+
+    await expect(page.getByRole('link', { name: 'Later' })).toHaveAttribute('rel', 'nofollow');
+    await expect(page.getByRole('link', { name: 'Earlier' })).toHaveAttribute('rel', 'nofollow');
+  });
+
   test('typed names lead to the stations that were found', async ({ page }) => {
     await page.goto('/');
 

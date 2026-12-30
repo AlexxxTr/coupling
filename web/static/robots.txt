@@ -1,0 +1,5 @@
+User-agent: *
+Disallow: /journey
+Disallow: /train/
+Disallow: /station/
+Disallow: /search

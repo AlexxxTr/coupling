@@ -154,8 +154,9 @@
     <p class="advice">Try another time or day, or a station nearby.</p>
   {:else if !hasNoJourneys}
     <nav aria-label="Earlier or later" data-sveltekit-reset="false">
-      <a href={earlierUrl(journeys, search)}>Earlier</a>
-      <a href={laterUrl(journeys, search)}>Later</a>
+      <!-- An endless chain, in which every step is a request to iRail: not for robots. -->
+      <a href={earlierUrl(journeys, search)} rel="nofollow">Earlier</a>
+      <a href={laterUrl(journeys, search)} rel="nofollow">Later</a>
     </nav>
 
     <!-- The role is for Safari, which stops calling it a list when it has no numbers. -->
