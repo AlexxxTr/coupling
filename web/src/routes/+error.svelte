@@ -1,0 +1,30 @@
+<script lang="ts">
+	import { page } from '$app/state';
+
+	const unknownStation = $derived(page.status === 404 && page.route.id === '/station/[id]');
+	const title = $derived(
+		unknownStation ? 'Station not found' : page.status === 404 ? 'Page not found' : 'Something went wrong'
+	);
+</script>
+
+<svelte:head>
+	<title>{title} – Coupling</title>
+</svelte:head>
+
+<h1>{title}</h1>
+<p>
+	{#if unknownStation}
+		We don't know a station with this address. Search for it by name above, or
+	{:else if page.status === 404}
+		There is nothing at this address. Search for a station above, or
+	{:else}
+		That is our mistake, not yours. Try again in a moment, or
+	{/if}
+	go to the <a href="/">home page</a>.
+</p>
+
+<style>
+	p {
+		margin-top: 0.75rem;
+	}
+</style>

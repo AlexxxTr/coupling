@@ -11,3 +11,6 @@ export interface Train { id: string; name: string; type: string; stops: TrainSto
 export interface Leg { trainId: string; trainName: string; type: string; direction: string; from: StationRef; to: StationRef; departure: number; arrival: number; departureDelayMin: number; arrivalDelayMin: number; departurePlatform: string | null; arrivalPlatform: string | null; cancelled: boolean; stops: StationRef[] }
 export interface Journey { departure: number; arrival: number; durationMin: number; changes: number; legs: Leg[] }
 export interface Fetched<T> { data: T; fetchedAt: number; stale: boolean }
+
+/** A station as in map-meta.json. Its position there is the engine's station index. */
+export interface StationMeta { id: string; name: string; altNames: string[]; lat: number; lon: number; onMap: boolean }

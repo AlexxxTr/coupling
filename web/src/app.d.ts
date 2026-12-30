@@ -3,7 +3,10 @@
 declare global {
 	namespace App {
 		// interface Error {}
-		// interface Locals {}
+		interface Locals {
+			/** The status of the page, when it isn't 200. See hooks.server.ts. */
+			status?: number;
+		}
 		// interface PageData {}
 		// interface PageState {}
 		// interface Platform {}

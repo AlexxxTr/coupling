@@ -1,0 +1,112 @@
+import { render } from 'svelte/server';
+import { beforeEach, describe, expect, test, vi } from 'vitest';
+import type { BoardEntry, Fetched } from '#lib/types.ts';
+
+const getBoard = vi.hoisted(() => vi.fn());
+vi.mock('#lib/server/irail/index.ts', async (original) => ({ ...(await original<object>()), getBoard }));
+
+const { NotFoundError, UnavailableError } = await import('#lib/server/irail/index.ts');
+const { load } = await import('./+page.server.ts');
+const { default: Page } = await import('./+page.svelte');
+
+const entry: BoardEntry = {
+	trainId: 'IC537',
+	trainName: 'IC 537',
+	other: { id: '008891702', name: 'Oostende' },
+	time: Date.UTC(2026, 11, 30, 23, 30) / 1000, // 00:30 the next day in Belgium
+	delayMin: 0,
+	platform: '12',
+	cancelled: false
+};
+const fetched = (data: BoardEntry[], stale = false): Fetched<BoardEntry[]> => ({
+	data,
+	fetchedAt: Date.UTC(2026, 11, 30, 15, 37) / 1000,
+	stale
+});
+
+async function open(path: string) {
+	const url = new URL(path, 'http://localhost');
+	const locals: App.Locals = {};
+	const event = { params: { id: url.pathname.split('/').at(-1)! }, url, locals, depends() {}, setHeaders() {} };
+	const data = await load(event as unknown as Parameters<typeof load>[0]);
+	const { body } = render(Page, { props: { data, params: event.params } as never });
+	const text = body.replace(/<!--.*?-->/g, '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
+	return { body, text, locals };
+}
+
+beforeEach(() => {
+	getBoard.mockReset();
+	vi.spyOn(console, 'warn').mockImplementation(() => {});
+});
+
+describe('station page', () => {
+	test('asks for departures, or for arrivals on that tab', async () => {
+		getBoard.mockResolvedValue(fetched([entry]));
+		await open('/station/008892007');
+		await open('/station/008892007?show=arrivals');
+		await open('/station/008892007?show=nonsense');
+		expect(getBoard.mock.calls).toEqual([
+			['008892007', 'departure'],
+			['008892007', 'arrival'],
+			['008892007', 'departure']
+		]);
+	});
+
+	test('links a train with its Belgian date', async () => {
+		getBoard.mockResolvedValue(fetched([entry]));
+		const { body, text } = await open('/station/008892007');
+		expect(text).toContain('00:30');
+		expect(body).toContain('href="/train/IC537?date=2026-12-31"');
+	});
+
+	test('does not link a train without id', async () => {
+		getBoard.mockResolvedValue(fetched([{ ...entry, trainId: '', trainName: 'Bus' }]));
+		const { body, text } = await open('/station/008892007');
+		expect(text).toContain('Bus');
+		expect(body).not.toContain('/train/');
+	});
+
+	test('two identical entries do not break the page', async () => {
+		getBoard.mockResolvedValue(fetched([entry, entry]));
+		expect((await open('/station/008892007')).body.match(/IC537/g)).toHaveLength(2);
+	});
+
+	test('old data says how old it is', async () => {
+		getBoard.mockResolvedValue(fetched([entry], true));
+		const { text, locals } = await open('/station/008892007');
+		expect(text).toContain('Oostende');
+		expect(text).toContain('This is the information from 16:37');
+		expect(locals.status).toBeUndefined();
+	});
+
+	test('fresh data has no such notice', async () => {
+		getBoard.mockResolvedValue(fetched([entry]));
+		expect((await open('/station/008892007')).text).not.toContain('This is the information from');
+	});
+
+	test('an unknown station is a 404, without asking iRail', async () => {
+		await expect(open('/station/000000000')).rejects.toMatchObject({ status: 404 });
+		expect(getBoard).not.toHaveBeenCalled();
+	});
+
+	test('a station that iRail does not know', async () => {
+		getBoard.mockRejectedValue(new NotFoundError('no'));
+		const { text, locals } = await open('/station/8814217');
+		expect(text).toContain('There is no train information for this station.');
+		expect(locals.status).toBeUndefined();
+	});
+
+	test('iRail down', async () => {
+		getBoard.mockRejectedValue(new UnavailableError('secret detail'));
+		const { text, locals } = await open('/station/008892007');
+		expect(text).toContain('Ghent-Sint-Pieters');
+		expect(text).toContain('Train information is unavailable right now');
+		expect(text).not.toContain('secret detail');
+		expect(locals.status).toBe(503);
+	});
+
+	test('a bug is not mistaken for an outage', async () => {
+		getBoard.mockRejectedValue(new TypeError('bug'));
+		await expect(open('/station/008892007')).rejects.toThrow('bug');
+	});
+});
