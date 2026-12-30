@@ -1,8 +1,9 @@
 import { render } from 'svelte/server';
 import {
-  beforeEach, describe, expect, test, vi,
+  afterEach, beforeEach, describe, expect, test, vi,
 } from 'vitest';
 import type { BoardEntry, Fetched } from '#lib/types.ts';
+import unixAt from '../../../../test/unix-at.ts';
 import visibleText from '../../../../test/visible-text.ts';
 
 const getBoard = vi.hoisted(() => vi.fn());
@@ -50,6 +51,8 @@ beforeEach(() => {
   vi.spyOn(console, 'warn').mockImplementation(() => {});
 });
 
+afterEach(() => vi.useRealTimers());
+
 describe('station page', () => {
   test('asks for departures, or for arrivals on that tab', async () => {
     getBoard.mockResolvedValue(fetched([entry]));
@@ -94,6 +97,19 @@ describe('station page', () => {
     expect(text).toContain('Oostende');
     expect(text).toContain('This is the information from 16:37');
     expect(locals.status).toBeUndefined();
+  });
+
+  test('old data names its day when that is not today in Belgium', async () => {
+    getBoard.mockResolvedValue({ ...fetched([entry], true), fetchedAt: unixAt(30, 23, 55) });
+
+    vi.useFakeTimers({ now: unixAt(30, 23, 59) * 1000 });
+    expect((await openPage('/station/008892007')).text).toContain('This is the information from 23:55.');
+
+    vi.setSystemTime(unixAt(31, 0, 5) * 1000);
+
+    expect((await openPage('/station/008892007')).text).toContain(
+      'This is the information from 23:55 on Wednesday 30 December 2026.',
+    );
   });
 
   test('fresh data has no such notice', async () => {

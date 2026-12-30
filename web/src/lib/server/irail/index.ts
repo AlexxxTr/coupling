@@ -2,7 +2,7 @@ import { toIrailDate, toIrailTime } from '../../time.ts';
 import type {
   BoardEntry, Fetched, Journey, JourneySearch, Train,
 } from '../../types.ts';
-import { createClient } from './client.ts';
+import { createClient, type CacheTimes } from './client.ts';
 import NotFoundError from './not-found-error.ts';
 import { parseBoard, parseJourneys, parseTrain } from './parse.ts';
 
@@ -11,10 +11,25 @@ export { default as UnavailableError } from './unavailable-error.ts';
 
 const DEFAULT_BASE_URL = 'https://api.irail.be/v1';
 
-// How old an answer may be before we ask again.
-const BOARD_MAX_AGE_SECONDS = 30;
-const TRAIN_MAX_AGE_SECONDS = 30;
-const JOURNEYS_MAX_AGE_SECONDS = 60;
+const BOARD_TIMES: CacheTimes = {
+  maxAgeSeconds: 30,
+  maxStaleAgeSeconds: 15 * 60,
+  maxNotFoundAgeSeconds: 60,
+};
+
+const TRAIN_TIMES: CacheTimes = {
+  maxAgeSeconds: 30,
+  maxStaleAgeSeconds: 60 * 60,
+  // Longer than the minute between two refreshes of the train page, which may look for the train of
+  // the day before each time.
+  maxNotFoundAgeSeconds: 90,
+};
+
+const JOURNEYS_TIMES: CacheTimes = {
+  maxAgeSeconds: 60,
+  maxStaleAgeSeconds: 60 * 60,
+  maxNotFoundAgeSeconds: 60,
+};
 
 /** For tests. The site uses the one shared instance below. */
 export function createIrail({ baseUrl }: { baseUrl?: string } = {}) {
@@ -32,7 +47,7 @@ export function createIrail({ baseUrl }: { baseUrl?: string } = {}) {
     getBoard(stationId: string, direction: 'departure' | 'arrival'): Promise<Fetched<BoardEntry[]>> {
       return client.get(
         urlOf('liveboard', { id: withPrefix(stationId), arrdep: direction }),
-        BOARD_MAX_AGE_SECONDS,
+        BOARD_TIMES,
         (body) => parseBoard(body, direction),
       );
     },
@@ -40,7 +55,7 @@ export function createIrail({ baseUrl }: { baseUrl?: string } = {}) {
     getTrain(trainId: string, date: string): Promise<Fetched<Train>> {
       return client.get(
         urlOf('vehicle', { id: withPrefix(trainId), date: toIrailDate(date) }),
-        TRAIN_MAX_AGE_SECONDS,
+        TRAIN_TIMES,
         parseTrain,
       );
     },
@@ -59,7 +74,7 @@ export function createIrail({ baseUrl }: { baseUrl?: string } = {}) {
           time: toIrailTime(time),
           timesel: by,
         }),
-        JOURNEYS_MAX_AGE_SECONDS,
+        JOURNEYS_TIMES,
         parseJourneys,
       );
     },

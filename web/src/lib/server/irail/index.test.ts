@@ -1,7 +1,13 @@
-import { expect, it } from 'vitest';
-import { askedFor, JSON_HEADERS, recorded } from '../../../../test/irail.ts';
+import {
+  afterEach, expect, it, vi,
+} from 'vitest';
+import {
+  askedFor, errorAnswer, JSON_HEADERS, recorded,
+} from '../../../../test/irail.ts';
 import { mockAgent } from '../../../../test/network.ts';
-import { createIrail, NotFoundError } from './index.ts';
+import { createIrail, NotFoundError, UnavailableError } from './index.ts';
+
+afterEach(() => vi.useRealTimers());
 
 /** The addresses that were asked, in order. */
 const readRequestedUrls = () => mockAgent().getCallHistory()!.calls()
@@ -96,4 +102,37 @@ it.each(['http://localhost:4000/v1', 'http://localhost:4000/v1/'])('the base URL
   const [url] = readRequestedUrls();
 
   expect(url!.origin + url!.pathname).toBe('http://localhost:4000/v1/vehicle/');
+});
+
+type Irail = ReturnType<typeof createIrail>;
+
+it.each([
+  ['a board', 15, 'liveboard', 'liveboard-ghent-departures', (irail: Irail) => irail.getBoard('008892007', 'departure')],
+  ['a train', 60, 'vehicle', 'vehicle-ic508', (irail: Irail) => irail.getTrain('IC508', '2026-12-31')],
+  ['journeys', 60, 'connections', 'connections-ghent-liege', (irail: Irail) => irail.getJourneys(search)],
+] as const)('during an outage the last answer for %s is shown for %i minutes', async (_, minutes, endpoint, fixtureName, ask) => {
+  vi.useFakeTimers();
+  const irail = createIrail();
+  askedFor(endpoint).reply(200, recorded(fixtureName), { headers: JSON_HEADERS });
+  askedFor(endpoint).reply(() => errorAnswer(503)).persist();
+
+  await ask(irail);
+  await vi.advanceTimersByTimeAsync(minutes * 60_000 - 1);
+  expect(await ask(irail)).toMatchObject({ stale: true });
+
+  await vi.advanceTimersByTimeAsync(1);
+  await expect(ask(irail)).rejects.toBeInstanceOf(UnavailableError);
+});
+
+// The page of a night train looks for the train of the day before every time it refreshes.
+it('a train that is not found is not asked for again when the page refreshes after a minute', async () => {
+  vi.useFakeTimers();
+  const irail = createIrail();
+  askedFor('vehicle').reply(() => errorAnswer(404)).persist();
+
+  await expect(irail.getTrain('IC523', '2026-12-30')).rejects.toBeInstanceOf(NotFoundError);
+  await vi.advanceTimersByTimeAsync(65_000);
+  await expect(irail.getTrain('IC523', '2026-12-30')).rejects.toBeInstanceOf(NotFoundError);
+
+  expect(readRequestedUrls()).toHaveLength(1);
 });

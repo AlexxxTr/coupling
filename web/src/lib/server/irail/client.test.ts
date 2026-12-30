@@ -48,8 +48,10 @@ function setupClient() {
   const client = createClient();
 
   return {
-    getBoard: (stationId: string, maxAgeSeconds = 30) => (
-      client.get(liveboardUrl(stationId), maxAgeSeconds, parseStationId)
+    getBoard: (stationId: string, maxAgeSeconds = 30) => client.get(
+      liveboardUrl(stationId),
+      { maxAgeSeconds, maxStaleAgeSeconds: 15 * 60, maxNotFoundAgeSeconds: 60 },
+      parseStationId,
     ),
   };
 }
@@ -529,6 +531,51 @@ describe('cache', () => {
     expect(askedStationIds).toHaveLength(1);
   });
 
+  it('data of 15 minutes old is not shown any more, not even just after a failure', async () => {
+    const { getBoard, askedStationIds, setStatus } = setup();
+
+    await getBoard(GHENT_ID);
+    setStatus(503);
+    await vi.advanceTimersByTimeAsync(15 * 60_000 - 1);
+    expect(await getBoard(GHENT_ID)).toMatchObject({ fetchedAt: START_UNIX, stale: true });
+    expect(askedStationIds).toHaveLength(2);
+
+    await vi.advanceTimersByTimeAsync(1);
+    await expect(getBoard(GHENT_ID)).rejects.toBeInstanceOf(UnavailableError);
+    expect(askedStationIds, 'and iRail is asked again').toHaveLength(3);
+
+    setStatus(200);
+    expect(await getBoard(GHENT_ID)).toMatchObject({ stale: false });
+  });
+
+  it('data that becomes too old while waiting for iRail is not shown', async () => {
+    const { getBoard } = setup();
+
+    await getBoard(GHENT_ID);
+    await vi.advanceTimersByTimeAsync(15 * 60_000 - 1000);
+
+    const otherBoards = settleBoards(getBoard, createStationIds(20));
+    const outcome = settle(getBoard(GHENT_ID));
+    await vi.advanceTimersByTimeAsync(5001);
+    await otherBoards;
+
+    expect(await outcome).toBeInstanceOf(UnavailableError);
+  });
+
+  it('setting the wall clock does not change when data is too old', async () => {
+    const { getBoard, setStatus } = setup();
+
+    await getBoard(GHENT_ID);
+    setStatus(503);
+    vi.setSystemTime(START_MS + 24 * 3600_000);
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(await getBoard(GHENT_ID)).toMatchObject({ stale: true });
+
+    vi.setSystemTime(START_MS - 24 * 3600_000);
+    await vi.advanceTimersByTimeAsync(14 * 60_000);
+    await expect(getBoard(GHENT_ID)).rejects.toBeInstanceOf(UnavailableError);
+  });
+
   it('a call that waits too long for the limiter gets the old data', async () => {
     const { getBoard } = setup();
 
@@ -588,6 +635,91 @@ describe('cache', () => {
     expect(askedStationIds).toHaveLength(502);
 
     await getBoard(oldestId!, 3600);
+    expect(askedStationIds).toHaveLength(502);
+  });
+});
+
+describe('"not found"', () => {
+  it('is remembered for 60 s', async () => {
+    const { getBoard, askedStationIds } = setup({ status: 404 });
+
+    await expect(getBoard(GHENT_ID)).rejects.toBeInstanceOf(NotFoundError);
+    await vi.advanceTimersByTimeAsync(59_999);
+    await expect(getBoard(GHENT_ID)).rejects.toBeInstanceOf(NotFoundError);
+    expect(askedStationIds).toHaveLength(1);
+
+    await vi.advanceTimersByTimeAsync(1);
+    await expect(getBoard(GHENT_ID)).rejects.toBeInstanceOf(NotFoundError);
+    expect(askedStationIds).toHaveLength(2);
+  });
+
+  it('is shared by callers at the same time, and says nothing about other URLs', async () => {
+    const { getBoard, askedStationIds } = setup({ status: 404 });
+
+    const outcomes = await settleBoards(getBoard, [GHENT_ID, GHENT_ID, LIEGE_ID]);
+
+    expect(outcomes).toEqual(Array(3).fill(expect.any(NotFoundError)));
+    expect(askedStationIds).toEqual([GHENT_ID, LIEGE_ID]);
+  });
+
+  it('gives way to a later good answer', async () => {
+    const { getBoard, askedStationIds, setStatus } = setup({ status: 404 });
+
+    await settle(getBoard(GHENT_ID));
+    setStatus(200);
+    await vi.advanceTimersByTimeAsync(60_000);
+
+    expect(await getBoard(GHENT_ID)).toMatchObject({ data: GHENT_ID, stale: false });
+    expect(await getBoard(GHENT_ID)).toMatchObject({ data: GHENT_ID, stale: false });
+    expect(askedStationIds).toHaveLength(2);
+  });
+
+  it('counts for more than old data and an earlier failure', async () => {
+    const { getBoard, askedStationIds, setStatus } = setup();
+
+    await getBoard(GHENT_ID);
+    setStatus(503);
+    await vi.advanceTimersByTimeAsync(60_000);
+    await getBoard(GHENT_ID);
+
+    setStatus(404);
+    await vi.advanceTimersByTimeAsync(30_000);
+    await expect(getBoard(GHENT_ID)).rejects.toBeInstanceOf(NotFoundError);
+    await expect(getBoard(GHENT_ID)).rejects.toBeInstanceOf(NotFoundError);
+    expect(askedStationIds).toHaveLength(3);
+  });
+
+  it('does not throw away old data: that still helps in an outage after it', async () => {
+    const { getBoard, setStatus } = setup();
+
+    await getBoard(GHENT_ID);
+    setStatus(404);
+    await vi.advanceTimersByTimeAsync(60_000);
+    await settle(getBoard(GHENT_ID));
+
+    setStatus(503);
+    await vi.advanceTimersByTimeAsync(60_000);
+
+    expect(await getBoard(GHENT_ID)).toEqual({
+      data: GHENT_ID, fetchedAt: START_UNIX, stale: true,
+    });
+  });
+
+  it('counts for the 500 entries of the cache', async () => {
+    const { getBoard, askedStationIds, setStatus } = setup();
+    const [firstId, ...unknownIds] = createStationIds(501);
+
+    await getBoard(firstId!, 3600);
+    await vi.advanceTimersByTimeAsync(400);
+    setStatus(404);
+
+    await oneByOne(unknownIds, async (stationId) => {
+      await settle(getBoard(stationId));
+      await vi.advanceTimersByTimeAsync(400);
+    });
+
+    setStatus(200);
+    await getBoard(firstId!, 3600);
     expect(askedStationIds).toHaveLength(502);
   });
 });

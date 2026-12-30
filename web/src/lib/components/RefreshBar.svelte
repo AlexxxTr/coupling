@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount, tick, type Snippet } from 'svelte';
   import StaleNotice from '#lib/components/StaleNotice.svelte';
-  import { formatTime } from '#lib/time.ts';
+  import { brusselsNow, formatTime } from '#lib/time.ts';
   import type { Fetched } from '#lib/types.ts';
   import { afterNavigate, invalidate } from '$app/navigation';
 
@@ -30,6 +30,8 @@
   /** Our own server could not be reached, so what we show is what we had. */
   let isUnreachable = $state(false);
   let isRefreshing = $state(false);
+  /** Follows every attempt, because the page can stay open past midnight. */
+  let today = $state(brusselsNow().date);
   let announcement = $state('');
   let heading = $state<HTMLElement>();
 
@@ -91,6 +93,7 @@
     if (visitNumber !== startVisitNumber) return;
 
     isUnreachable = !isReachable;
+    today = brusselsNow().date;
     const focusedBefore = document.activeElement;
     if (isReachable) await invalidate(dependency);
     await tick();
@@ -127,6 +130,7 @@
     lastAttemptMs = Date.now();
     isRefreshing = false;
     isUnreachable = false;
+    today = brusselsNow().date;
     announcement = '';
     scheduleRefresh();
   });
@@ -164,9 +168,9 @@
 {:else if !fetched}
   <p class="message">Train information is unavailable right now. Try again in a minute.</p>
 {:else if isUnreachable}
-  <StaleNotice reason="Could not refresh." fetchedAtUnix={fetched.fetchedAt} />
+  <StaleNotice reason="Could not refresh." fetchedAtUnix={fetched.fetchedAt} {today} />
 {:else if fetched.stale}
-  <StaleNotice reason="iRail is not answering." fetchedAtUnix={fetched.fetchedAt} />
+  <StaleNotice reason="iRail is not answering." fetchedAtUnix={fetched.fetchedAt} {today} />
 {/if}
 
 <style>

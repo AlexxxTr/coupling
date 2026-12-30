@@ -1,10 +1,20 @@
 <script lang="ts">
-  import { formatTime } from '#lib/time.ts';
+  import { formatDate, toBrussels } from '#lib/time.ts';
 
-  let { reason, fetchedAtUnix }: { reason: string; fetchedAtUnix: number } = $props();
+  interface Props {
+    reason: string;
+    fetchedAtUnix: number;
+    /** The date in Belgium: information from another day is shown with its date. */
+    today: string;
+  }
+
+  let { reason, fetchedAtUnix, today }: Props = $props();
+
+  const fetchedAt = $derived(toBrussels(fetchedAtUnix));
+  const otherDay = $derived(fetchedAt.date === today ? '' : ` on ${formatDate(fetchedAt.date)}`);
 </script>
 
-<p>{reason} This is the information from {formatTime(fetchedAtUnix)}.</p>
+<p>{reason} This is the information from {fetchedAt.time}{otherDay}.</p>
 
 <style>
   p {

@@ -14,23 +14,45 @@ const MAX_WAIT_MS = 5000;
 const MAX_CACHE_ENTRIES = 500;
 const RETRY_AFTER_MS = 30_000;
 
+/** How long an answer can be used, by age. */
+export interface CacheTimes {
+  /** Until this age, an answer is used without asking iRail again. */
+  maxAgeSeconds: number;
+  /** Until this age, an answer is still used when iRail fails. */
+  maxStaleAgeSeconds: number;
+  /** Until this age, "not found" is used without asking iRail again. */
+  maxNotFoundAgeSeconds: number;
+}
+
 export interface Client {
-  /** Gets and parses JSON, from the cache when it is less than `maxAgeSeconds` old. */
-  get<T>(url: string, maxAgeSeconds: number, parse: (body: unknown) => T): Promise<Fetched<T>>;
+  /** Gets and parses JSON, from the cache when that is allowed. */
+  get<T>(url: string, times: CacheTimes, parse: (body: unknown) => T): Promise<Fetched<T>>;
 }
 
 // Ages and waits (…Ms) use performance.now(): the wall clock can be set back or forward.
-interface CacheEntry {
+interface Answer {
   data: unknown;
   /** Unix seconds, only to show. */
   fetchedAtUnix: number;
   receivedAtMs: number;
+}
+
+/** What we know about one URL. */
+interface CacheEntry {
+  /** The last good answer. "Not found" doesn't remove it: it still helps in a later outage. */
+  answer?: Answer | undefined;
+  /** Set when iRail's last word was "not found". */
+  notFound?: { error: NotFoundError; receivedAtMs: number };
   /** When the last refresh failed, if it did. */
   failedAtMs?: number;
 }
 
-function toFetched(entry: CacheEntry, isStale: boolean): Fetched<unknown> {
-  return { data: entry.data, fetchedAt: entry.fetchedAtUnix, stale: isStale };
+const isYoungerThan = (seconds: number, { receivedAtMs }: { receivedAtMs: number }) => (
+  performance.now() - receivedAtMs < seconds * 1000
+);
+
+function toFetched(answer: Answer, isStale: boolean): Fetched<unknown> {
+  return { data: answer.data, fetchedAt: answer.fetchedAtUnix, stale: isStale };
 }
 
 /**
@@ -81,7 +103,7 @@ function createLimiter(): () => Promise<void> {
 /** Every client has its own cache and rate limit. */
 export function createClient(): Client {
   const waitForTurn = createLimiter();
-  const cache = new Map<string, CacheEntry>(); // oldest answer first
+  const cache = new Map<string, CacheEntry>(); // oldest answer or "not found" first
   const pendingRequests = new Map<string, Promise<Fetched<unknown>>>();
 
   async function request(url: string): Promise<unknown> {
@@ -110,35 +132,44 @@ export function createClient(): Client {
     }
   }
 
+  function remember(url: string, entry: CacheEntry) {
+    cache.delete(url); // so that it moves to the end
+    cache.set(url, entry);
+
+    const [oldestUrl] = cache.keys();
+    if (cache.size > MAX_CACHE_ENTRIES) cache.delete(oldestUrl!);
+  }
+
   async function refresh(
     url: string,
+    { maxStaleAgeSeconds }: CacheTimes,
     parse: (body: unknown) => unknown,
   ): Promise<Fetched<unknown>> {
     try {
       const data = parse(await request(url));
 
-      const entry = {
+      const answer = {
         data,
         fetchedAtUnix: Math.floor(Date.now() / 1000),
         receivedAtMs: performance.now(),
       };
 
-      cache.delete(url); // so that it moves to the end
-      cache.set(url, entry);
+      remember(url, { answer });
 
-      const [oldestUrl] = cache.keys();
-      if (cache.size > MAX_CACHE_ENTRIES) cache.delete(oldestUrl!);
-
-      return toFetched(entry, false);
+      return toFetched(answer, false);
     } catch (error) {
-      if (error instanceof NotFoundError) throw error;
-
       const oldEntry = cache.get(url);
+      const oldAnswer = oldEntry?.answer;
 
-      if (oldEntry) {
+      if (error instanceof NotFoundError) {
+        remember(url, { answer: oldAnswer, notFound: { error, receivedAtMs: performance.now() } });
+        throw error;
+      }
+
+      if (oldAnswer && isYoungerThan(maxStaleAgeSeconds, oldAnswer)) {
         oldEntry.failedAtMs = performance.now();
 
-        return toFetched(oldEntry, true);
+        return toFetched(oldAnswer, true);
       }
 
       if (error instanceof UnavailableError) throw error;
@@ -147,23 +178,29 @@ export function createClient(): Client {
   }
 
   return {
-    get<T>(url: string, maxAgeSeconds: number, parse: (body: unknown) => T) {
-      const entry = cache.get(url);
-      const nowMs = performance.now();
+    get<T>(url: string, times: CacheTimes, parse: (body: unknown) => T) {
+      const { answer, notFound, failedAtMs } = cache.get(url) ?? {};
 
-      const isFresh = !!entry && nowMs - entry.receivedAtMs < maxAgeSeconds * 1000;
-      if (isFresh) return Promise.resolve(toFetched(entry, false) as Fetched<T>);
+      if (notFound && isYoungerThan(times.maxNotFoundAgeSeconds, notFound)) {
+        return Promise.reject(notFound.error);
+      }
+
+      if (answer && isYoungerThan(times.maxAgeSeconds, answer)) {
+        return Promise.resolve(toFetched(answer, false) as Fetched<T>);
+      }
 
       // During an outage, don't make every page view wait for a request that will likely fail.
-      const hasJustFailed = entry?.failedAtMs !== undefined
-        && nowMs - entry.failedAtMs < RETRY_AFTER_MS;
+      const hasJustFailed = failedAtMs !== undefined
+        && performance.now() - failedAtMs < RETRY_AFTER_MS;
 
-      if (hasJustFailed) return Promise.resolve(toFetched(entry, true) as Fetched<T>);
+      if (hasJustFailed && answer && isYoungerThan(times.maxStaleAgeSeconds, answer)) {
+        return Promise.resolve(toFetched(answer, true) as Fetched<T>);
+      }
 
       let pendingRequest = pendingRequests.get(url);
 
       if (!pendingRequest) {
-        pendingRequest = refresh(url, parse).finally(() => pendingRequests.delete(url));
+        pendingRequest = refresh(url, times, parse).finally(() => pendingRequests.delete(url));
         pendingRequests.set(url, pendingRequest);
       }
 

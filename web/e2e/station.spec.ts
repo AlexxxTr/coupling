@@ -570,6 +570,16 @@ test.describe('refreshing', () => {
     await expect(page.getByText('Could not refresh')).toBeHidden();
   });
 
+  test('names the day of old information when the page stays open past midnight', async ({ page }) => {
+    await openWithClock(page, GHENT_PATH);
+    await page.context().setOffline(true);
+    await page.clock.runFor(61_000);
+    await expect(page.getByText('Could not refresh')).toBeVisible();
+
+    await page.clock.fastForward('24:00:00');
+    await expect(page.getByText(/This is the information from \d\d:\d\d on \w+day \d+ \w+ \d{4}\./)).toBeVisible();
+  });
+
   test('stops after leaving the page', async ({ page }) => {
     const readRequestCount = await openWithClock(page, GHENT_PATH);
     await page.getByRole('link', { name: 'Coupling' }).click();
