@@ -45,7 +45,7 @@ test('gives the address that the NMBS site itself uses for a search', () => {
   const journey = createJourney(NEW_YEARS_EVE, [TIELT, BRUSSELS_SOUTH]);
 
   expect(bookingUrl(journey)).toBe(
-    'https://www.belgiantrain.be/nl/buy/tickets/search?DepartureStationReference=8892254&ArrivalStationReference=8814001&TravelClassCode=2&JourneyTypeCode=1&DepartureDate=31/12/2026&ReturnDate=31/12/2026&rp=1&isUic=True',
+    'https://www.belgiantrain.be/en/buy/tickets/search?DepartureStationReference=8892254&ArrivalStationReference=8814001&TravelClassCode=2&JourneyTypeCode=1&DepartureDate=31/12/2026&ReturnDate=31/12/2026&rp=1&isUic=True',
   );
 });
 

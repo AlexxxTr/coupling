@@ -4,8 +4,8 @@ import type { Journey, StationRef } from './types.ts';
 /** Where the NMBS site starts, for a journey that its search can't be filled in with. */
 const START_PAGE = 'https://www.belgiantrain.be/en';
 
-/** The address of a real search on the site. Only the Dutch one is known to work. */
-const SEARCH_PAGE = 'https://www.belgiantrain.be/nl/buy/tickets/search';
+/** The ticket search on the site. */
+const SEARCH_PAGE = 'https://www.belgiantrain.be/en/buy/tickets/search';
 
 /** '008892254' becomes '8892254', the international station number that the NMBS site uses. */
 function toUicNumber(station: StationRef | undefined): string | null {
@@ -28,7 +28,7 @@ export default function bookingUrl(journey: Journey): string {
     `DepartureStationReference=${fromNumber}`,
     `ArrivalStationReference=${toNumber}`,
     'TravelClassCode=2', // second class
-    'JourneyTypeCode=1', // as in the search that this format comes from
+    'JourneyTypeCode=1', // a single journey
     `DepartureDate=${departureDate}`,
     `ReturnDate=${departureDate}`,
     'rp=1',

@@ -243,7 +243,7 @@ test('Book at NMBS opens a new tab', async ({ page, context }) => {
   await link.click();
 
   await expect(await newTab).toHaveURL(
-    /^https:\/\/www\.belgiantrain\.be\/nl\/buy\/tickets\/search\?DepartureStationReference=8892007&ArrivalStationReference=8841004&.*&DepartureDate=31\/12\/2026&/,
+    /^https:\/\/www\.belgiantrain\.be\/en\/buy\/tickets\/search\?DepartureStationReference=8892007&ArrivalStationReference=8841004&.*&DepartureDate=31\/12\/2026&/,
   );
 
   await expect(page).toHaveURL(MORNING_PATH);
