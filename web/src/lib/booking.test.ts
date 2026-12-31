@@ -71,7 +71,9 @@ test('takes a station id without leading zeros', () => {
 
 test('is the start page when a station has no international number', () => {
   const zwijndrecht = { id: '000000252', name: 'Zwijndrecht-Dorp' };
-  const journey = createJourney(NEW_YEARS_EVE, [zwijndrecht, BRUSSELS_SOUTH]);
+  const journeyFrom = createJourney(NEW_YEARS_EVE, [zwijndrecht, BRUSSELS_SOUTH]);
+  const journeyTo = createJourney(NEW_YEARS_EVE, [BRUSSELS_SOUTH, zwijndrecht]);
 
-  expect(bookingUrl(journey)).toBe('https://www.belgiantrain.be/en');
+  expect(bookingUrl(journeyFrom)).toBe('https://www.belgiantrain.be/en');
+  expect(bookingUrl(journeyTo)).toBe('https://www.belgiantrain.be/en');
 });

@@ -13,8 +13,8 @@ function toUicNumber(station: StationRef | undefined): string | null {
 }
 
 /**
- * Where to buy a ticket: the search on the NMBS site, filled in with the stations and the day. It
- * has no field for the time.
+ * Where to buy a ticket: the search on the NMBS site, filled in with the stations and the day. The
+ * address we know has no field for the time.
  */
 export default function bookingUrl(journey: Journey): string {
   const fromNumber = toUicNumber(journey.legs.at(0)?.from);
@@ -28,7 +28,7 @@ export default function bookingUrl(journey: Journey): string {
     `DepartureStationReference=${fromNumber}`,
     `ArrivalStationReference=${toNumber}`,
     'TravelClassCode=2', // second class
-    'JourneyTypeCode=1', // as in a search for a single journey
+    'JourneyTypeCode=1', // as in the search that this format comes from
     `DepartureDate=${departureDate}`,
     `ReturnDate=${departureDate}`,
     'rp=1',

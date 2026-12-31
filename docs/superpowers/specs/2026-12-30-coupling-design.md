@@ -252,9 +252,9 @@ works on reload:
   container, not as part of the app image.
 - The interface is in English for v1, with station names as iRail's English
   names.
-- The "Book at NMBS" link opens the NMBS journey planner, filled in with
-  from/to/date/time if NMBS has a stable URL format for that, and otherwise
-  just the NMBS website.
+- The "Book at NMBS" link opens the NMBS ticket search, filled in with the
+  stations and the day. The address we know has no field for the time. For a
+  station without an international number it opens just the NMBS website.
 - Liveboard: refreshes about once a minute while visible, plus a manual
   refresh.
 - Single-train routing: shortest path through the track graph, with
